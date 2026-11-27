@@ -26,6 +26,7 @@ document.documentElement.classList.toggle('touch', TOUCH);
 // 맥: 단축키 안내를 맥 키 이름(⌥ · ⌘)으로 보이고, OS 가 먼저 가져가는 조합(Ctrl+↑↓ = Mission Control 등)은 ⌘ 조합도 받는다
 const IS_MAC = /mac|iphone|ipad/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
 const ALT_KEY = IS_MAC ? '⌥' : 'Alt';
+const IS_WIN = !IS_MAC && /win/i.test(navigator.userAgentData?.platform || navigator.platform || navigator.userAgent);
 // 휴대폰 폭: 상세 머리줄이 두 줄(이름 · 버튼)이 되고 미터는 그 아래 한 줄(style.css) — 미터 자리를 재지 않는다(placeMeters)
 const NARROW = matchMedia('(max-width: 640px)');
 
@@ -2544,7 +2545,11 @@ function fileActs(box, cur) {
     e.stopPropagation();
     const b = e.target.closest('[data-fa]');
     if (!b) return;
-    api('/api/file-open', { url: cur(), folder: b.dataset.fa === 'folder' }); // 없으면 api 가 서버 안내를 띄운다
+    const folder = b.dataset.fa === 'folder';
+    const r = await api('/api/file-open', { url: cur(), folder }); // 없으면 api 가 서버 안내를 띄운다
+    // Windows 는 맨 앞 프로그램(브라우저)이 아닌 서버가 띄운 창을 앞으로 올려 주지 않아 탐색기가 브라우저 뒤에 열린다(포그라운드 잠금).
+    // 키 입력 흉내 · user32 직접 호출 같은 우회는 사내 보안 솔루션이 막아(2026-11-27 보안팀 가이드) 표준 명령만 쓰고 어디서 찾을지 알려 준다
+    if (folder && r?.ok && IS_WIN) toast(_t('탐색기를 열었어요. 앞에 안 보이면 작업 표시줄에서 깜빡이는 탐색기 창을 누르세요'), 4000);
   });
   bar.addEventListener('pointerdown', (e) => e.stopPropagation());
   (box.querySelector('.tv-head') || box).append(bar);

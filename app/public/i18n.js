@@ -480,6 +480,7 @@ const EN = {
   '복사했습니다': "Copied",
   '복사하지 못했습니다': "Couldn't copy",
   '코드 복사': 'Copy code', '답 전체 복사': 'Copy whole reply', '계획 복사': 'Copy plan', '인용 복사': 'Copy quote',
+  '탐색기를 열었어요. 앞에 안 보이면 작업 표시줄에서 깜빡이는 탐색기 창을 누르세요': 'Opened File Explorer. If it is not in front, click the flashing Explorer window on the taskbar.',
   '단축키 안내': 'Shortcuts', '클릭': 'click',
   '채팅 대화 스크롤 (꾹 누르면 이어서)': 'Scroll the chat (hold to keep scrolling)',
   '입력칸 맨 윗줄 · 맨 아랫줄에서 지난 지시 · Backlog 목록': 'On the top / bottom line of the input: past messages / Backlog',
