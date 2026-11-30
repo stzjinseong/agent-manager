@@ -4014,8 +4014,10 @@ function onEnterKey(ta, send) {
       timer ??= setTimeout(() => { timer = null; send(); }, 40);
       return;
     }
-    if (composing) return;
+    // 목록 줄이면 다음 줄에 같은 기호를 붙인다(채팅 입력칸만 — mdinput.js). 조합 중이면 입력기가 줄을 바꾼 뒤에 붙인다
+    if (composing) { if (act === 'newline') ta._mdNewlineLate?.(); return; }
     if (!act) { e.preventDefault(); return; }
+    if (ta._mdNewline?.()) { e.preventDefault(); return; }
     // 그냥·Shift+Enter 는 칸이 알아서 줄을 바꾼다. Ctrl·Alt·⌘+Enter 는 안 바꿔서 직접 넣는다(execCommand 라 ⌘Z 로 되돌릴 수 있다)
     if (e.ctrlKey || e.altKey || e.metaKey) { e.preventDefault(); document.execCommand('insertText', false, '\n'); }
   });
@@ -4052,6 +4054,8 @@ function keysGuideHtml() {
     [kb(`${mod}+↑↓`), _t('채팅 대화 스크롤 (꾹 누르면 이어서)')],
     [`${kb('↑')} ${kb('↓')}`, _t('입력칸 맨 윗줄 · 맨 아랫줄에서 지난 지시 · Backlog 목록')],
     [kb('/'), _t('채팅 입력칸으로 가기')],
+    [kb(`${mod}+B ${mod}+I ${mod}+E ${mod}+K`), _t('입력칸 서식: 굵게 · 기울임 · 코드 · 링크')],
+    ['', `${kb(`${mod}+Shift+X`)} ${_t('취소선')} · ${kb(`${mod}+Shift+7 8 9`)} ${_t('번호 · 글머리 · 체크리스트')} · ${kb(`${mod}+Shift+.`)} ${_t('인용')}`],
     [kb('1 2 3'), _t('채팅 글을 드래그한 뒤 물어보기 · 입력칸에 넣기 · 복사')],
     [kb(`${mod}+${_t('클릭')}`),_t('결과물을 앱이나 새 탭으로 열기')],
     [kb('← →'), _t('그림 크게 보기에서 옆 그림으로')],
@@ -5462,6 +5466,19 @@ function chatMd(text) {
   }
   return `<div class="cv-md cv-plain">${esc(text)}</div>`;
 }
+// 내 말풍선 · 입력칸 미리보기(mdinput.js)의 마크다운 — 입력칸 서식 툴바로 넣은 기호가 보낸 뒤 그대로 보이지 않게.
+// 쓴 글 그대로 보여야 하는 것은 살린다: 한 줄 바꿈은 줄바꿈(breaks), 경로의 '\' 는 이스케이프로 먹히지 않게 두 번, '<' 는 태그가 아닌 글자로.
+// 코드(``` 블록 · `한 줄`) 안은 원문 그대로 둔다
+let chatUserMarked = null;
+const USER_MD_CODE_RE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
+function chatUserMd(text) {
+  if (!window.marked || !window.DOMPurify) return `<div class="cv-plain">${esc(text)}</div>`;
+  try {
+    chatUserMarked ??= new marked.Marked({ gfm: true, breaks: true });
+    const src = String(text).split(USER_MD_CODE_RE).map((s, i) => (i % 2 ? s : s.replace(/\\/g, '\\\\').replace(/</g, '&lt;'))).join('');
+    return `<div class="cv-md cv-umd">${withCodeCopy(DOMPurify.sanitize(chatUserMarked.parse(src)))}</div>`;
+  } catch { return `<div class="cv-plain">${esc(text)}</div>`; }
+}
 const chatTime = (ts) => fmtDate(ts + clockSkew, TIME_HM);
 function chatChip(x) {
   const st = x.st === 'err' ? ' err' : x.st === 'ok' ? '' : ' run';
@@ -5651,7 +5668,7 @@ function chatItemHtml(x) {
   let h = '';
   const relay = x.k === 'u' && RELAY_RE.exec(x.text || '');
   if (relay) h = `<div class="cv-ev cv-u cv-relay"><div class="cv-lab"><button type="button" class="cv-relay-from" data-goto-worker="${esc(relay[1])}" title="${esc(_t('{id} 로 가기', { id: relay[1] }))}">${LINK_SVG}${esc(_t('{id} 에게서', { id: relay[1] }))}</button>${chatTime(x.ts)}</div><div class="cv-msg">${esc(x.text.slice(relay[0].length).trim())}${chatAtt(x)}</div></div>`;
-  else if (x.k === 'u') h = `<div class="cv-ev cv-u"><div class="cv-lab"><b>${_t('나')}</b>${chatTime(x.ts)}</div><div class="cv-msg">${esc(x.text)}${chatAtt(x)}</div></div>`;
+  else if (x.k === 'u') h = `<div class="cv-ev cv-u"><div class="cv-lab"><b>${_t('나')}</b>${chatTime(x.ts)}</div><div class="cv-msg cv-msg-md">${chatUserMd(x.text)}${chatAtt(x)}</div></div>`;
   else if (x.k === 'a') h = chatMd(x.text);
   else if (x.k === 'n') h = `<div class="cv-ev cv-n"><span class="cv-dot"></span><div class="cv-sys">${esc(x.text)}</div></div>`;
   else if (x.k === 'x') h = `<div class="cv-ev cv-n"><span class="cv-dot"></span><div class="cv-sys">${_t('사용자가 중단함')} · ${chatTime(x.ts)}</div></div>`;
@@ -5799,7 +5816,7 @@ function renderChat() {
   if (list._wid !== w.id) chatWin = CHAT_WIN; // 워커를 바꾸면 다시 최근 것만
   const html = (items.length || waiting.length ? chatBlocks(chatWithDocs(items), chatWin) : `<div class="cv-empty">${_t(chatLoading ? '불러오는 중…' : w.status === 'starting' ? '부팅 중… (처음 여는 폴더면 터미널에서 신뢰 여부를 선택하세요)' : '아직 대화가 없어요')}</div>`)
     + (waiting.length ? `<div class="cv-wait-sep"><span>${_t('대기 중 · 클로드가 아직 읽지 않음')} ${waiting.length}</span></div>` : '')
-    + waiting.map((x) => `<div class="cv-ev cv-u cv-pending"${x.qi >= 0 ? '' : ` title="${_t('이미 CLI 입력에 넣은 글이라 뺄 수 없어요')}"`}><div class="cv-lab">${waitActs(x)}<b>${_t('나')}</b>${esc(x.label)}</div><div class="cv-msg">${esc(x.text)}${chatAtt({ text: x.text })}</div></div>`).join('')
+    + waiting.map((x) => `<div class="cv-ev cv-u cv-pending"${x.qi >= 0 ? '' : ` title="${_t('이미 CLI 입력에 넣은 글이라 뺄 수 없어요')}"`}><div class="cv-lab">${waitActs(x)}<b>${_t('나')}</b>${esc(x.label)}</div><div class="cv-msg cv-msg-md">${chatUserMd(x.text)}${chatAtt({ text: x.text })}</div></div>`).join('')
     + chatTail(w, items, waiting.length);
   if (list._html === html) return;
   const stick = list._wid !== w.id || list._atBottom !== false, older = chatOlder;
@@ -6317,6 +6334,7 @@ function chatGrow() {
   if (fit()) { box.classList.add('cv-tall'); fit(); }
   ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden';
   syncAttach(ta);
+  window.mdInput?.sync(); // 미리보기 중이면 바뀐 글로(mdinput.js)
 }
 chatForm.text.addEventListener('input', chatGrow);
 chatForm.text.addEventListener('input', segHint);
@@ -6354,6 +6372,7 @@ async function chatSend(mode) {
     const l = $('#cv-list'); l.scrollTop = l.scrollHeight;
   }
   ta.value = '';
+  window.mdInput?.close(); // 붙여넣기 제안 띠(mdinput.js)
   draftsSave(); // 보낸 글이 다음에 열 때 초안으로 되살아나지 않게 바로 지운다
   slashClose(); histClose(); // 값만 비우면 input 이 안 나서 / 목록(인자 힌트 · 마우스로 보낸 경우)이 떠 있었다
   chatGrow();
