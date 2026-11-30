@@ -2776,7 +2776,7 @@ button.cv-more:hover { color: var(--text); }
 .cv-codebox > pre { margin: 0; }
 .cv-codebox > .cv-copy { position: absolute; top: 6px; right: 6px; z-index: 1; }
 .cv-md blockquote.cv-quote-box { position: relative; padding-right: 36px; }
-.cv-quote-box > .cv-copy { position: absolute; top: 4px; right: 4px; z-index: 1; }
+.cv-quote-box > .cv-copy { position: absolute; top: -2px; right: 0; z-index: 1; }
 .cv-codebox:hover > .cv-copy, .cv-quote-box:hover > .cv-copy,.cv-a:hover .cv-lab > .cv-copy, .cv-plan:hover .cv-q > .cv-copy { opacity: 1; }
 .cv-a .cv-lab { display: flex; align-items: center; min-height: 24px; }
 .cv-lab > .cv-copy, .cv-q > .cv-copy { margin-left: auto; }
@@ -2787,7 +2787,10 @@ button.cv-more:hover { color: var(--text); }
 .cv-md a { color: var(--accent-hi); }
 .cv-md img.cv-img { display: block; max-width: min(100%, 480px); max-height: 360px; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; background: var(--surface); }
 .cv-md .cv-img-miss { display: inline-block; font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px dashed var(--line-2); border-radius: 6px; padding: 2px 8px; overflow-wrap: anywhere; }
-.cv-md blockquote { color: var(--text-2); margin: 6px 0 6px 2px; padding: 2px 10px; background: var(--surface); border-radius: 6px; }
+/* 인용: 배경 없이 작고 옅은 글 + 앞에 '인용' 표시(withCodeCopy 의 data-q). 박스 안쪽 여백 때문에 아래 본문이 왼쪽에 붙어 보였다 — 본문과 시작선을 같게 */
+.cv-md blockquote { color: var(--dim); font-size: 12.5px; margin: 6px 0; padding: 0; background: none; }
+.cv-md blockquote.cv-quote-box::before { content: attr(data-q); display: inline-block; font-size: 10.5px; font-weight: 600; line-height: 17px; padding: 0 5px; margin-right: 6px; border-radius: 4px; background: var(--surface-3); color: var(--text-2); vertical-align: 1px; }
+.cv-md blockquote.cv-quote-box > p:first-of-type { display: inline; } /* 첫 문단은 표시 옆에 이어서 */
 .cv-perm { background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
 .cv-q { font-weight: 600; margin-bottom: 6px; }
 .cv-q::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--decision); margin-right: 8px; vertical-align: 1px; }

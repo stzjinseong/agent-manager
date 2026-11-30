@@ -5456,6 +5456,7 @@ function withCodeCopy(html) {
   }
   for (const q of t.content.querySelectorAll('blockquote')) if (!q.parentElement?.closest('blockquote')) {
     q.classList.add('cv-quote-box');
+    q.dataset.q = _t('인용');
     q.insertAdjacentHTML('afterbegin', copyBtn('quote', _t('인용 복사')));
   }
   return t.innerHTML;
