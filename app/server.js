@@ -2358,6 +2358,7 @@ const STATIC = {
   '/directives.js': ['public/directives.js', 'text/javascript; charset=utf-8'],
   '/stash.js': ['public/stash.js', 'text/javascript; charset=utf-8'],
   '/mdinput.js': ['public/mdinput.js', 'text/javascript; charset=utf-8'],
+  '/richinput.js': ['public/richinput.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['public/style.css', 'text/css; charset=utf-8'],
   '/vendor/xterm.js': ['node_modules/@xterm/xterm/lib/xterm.js', 'text/javascript'],
   '/vendor/xterm.css': ['node_modules/@xterm/xterm/css/xterm.css', 'text/css'],
@@ -2366,6 +2367,8 @@ const STATIC = {
   // 마크다운 렌더 — npm 패키지(marked 12.0.2 · dompurify 3.1.6)에서 꺼낸 사본. 업데이트가 npm install 없이 되므로 의존성 대신 저장소에 둔다
   '/vendor/marked.min.js': ['public/vendor/marked.min.js', 'text/javascript'],
   '/vendor/purify.min.js': ['public/vendor/purify.min.js', 'text/javascript'],
+  // 채팅 입력칸 서식 보기(richinput.js) — Tiptap 3.33.1(MIT)을 esbuild-wasm 으로 한 파일로 묶은 사본. 켤 때만 불러온다
+  '/vendor/tiptap.min.js': ['public/vendor/tiptap.min.js', 'text/javascript'],
 };
 
 const BODY_LIMIT = 16 * 1024 * 1024; // 붙여 넣은 긴 글도 넉넉히 — 끝없는 본문으로 메모리를 채우지 못하게만

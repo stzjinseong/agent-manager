@@ -451,7 +451,7 @@ function setCliPeek(on) {
   if (on) {
     term.scrollToBottom();
     const a = document.activeElement;
-    const typing = a?.matches?.('textarea, input, [contenteditable="true"]') && !a.closest('#term') && (a !== chatForm.text || chatForm.text.value);
+    const typing = a?.matches?.('textarea, input, [contenteditable="true"]') && !a.closest('#term') && (!isChatInput(a) || chatForm.text.value);
     if (!typing) term.focus();
   }
   else if (chatOpen && document.activeElement?.closest?.('#term')) chatForm.text.focus();
@@ -5890,7 +5890,7 @@ window.addEventListener('keydown', (e) => {
   const list = $('#cv-list');
   if (!chatOpen || $('#detail').hidden || !list || list.offsetParent === null || document.querySelector('.modal-back:not([hidden]), .shot-view')) return;
   const a = document.activeElement;
-  if (a && a !== chatForm.text && (a.matches('input, textarea, select, [contenteditable="true"]') || a.closest('.modal-back:not([hidden])'))) return;
+  if (a && !isChatInput(a) && (a.matches('input, textarea, select, [contenteditable="true"]') || a.closest('.modal-back:not([hidden])'))) return;
   e.preventDefault(); e.stopPropagation();
   const dir = e.key === 'ArrowUp' ? -1 : 1;
   if (!e.repeat) { cvHoldStop(); list.scrollBy({ top: dir * Math.max(40, list.clientHeight * CV_KEY_STEP), behavior: 'smooth' }); return; }
@@ -6323,6 +6323,8 @@ function setChatOpen(on, keepPref = false) {
 }
 for (const b of document.querySelectorAll('.btn-chat')) b.onclick = () => setChatOpen(!chatOpen);
 const chatForm = $('#chat-form');
+// 채팅 입력칸에 포커스가 있나 — 서식 보기(richinput.js)가 켜져 있으면 실제 포커스는 textarea 가 아니라 편집기(_richEl 안)에 있다
+function isChatInput(el) { return !!el && (el === chatForm.text || !!chatForm.text._richEl?.contains(el)); }
 function chatGrow() {
   const ta = chatForm.text;
   // 30줄까지 늘어난다(예전 180px ≈ 8~9줄). 창이 낮으면 화면 높이의 70% 까지 — 대화 목록이 다 가려지지 않게
@@ -6566,7 +6568,7 @@ function slashFill(send) {
 chatForm.text.addEventListener('input', slashUpdate);
 chatForm.text.addEventListener('click', slashUpdate);
 chatForm.text.addEventListener('keyup', (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') slashUpdate(); });
-chatForm.text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== chatForm.text) slashClose(); }, 150));
+chatForm.text.addEventListener('blur', () => setTimeout(() => { if (!isChatInput(document.activeElement)) slashClose(); }, 150));
 // 입력칸의 다른 키 처리(Enter 보내기 · Tab 버튼 이동 · Esc 중단)보다 먼저 받는다
 chatForm.text.addEventListener('keydown', (e) => {
   if (!slashMenu.open || e.isComposing) return;
@@ -7013,8 +7015,9 @@ function caretTop(ta, idx) {
 }
 // 커서가 화면상 맨 윗줄 · 맨 아랫줄인지(접힌 줄 포함). 반 줄 높이보다 덜 차이 나면 같은 줄
 const caretLineH = (ta) => parseFloat(getComputedStyle(ta).lineHeight) || 16;
-const caretOnFirstLine = (ta) => !ta.value || caretTop(ta, ta.selectionStart) - caretTop(ta, 0) < caretLineH(ta) / 2;
-const caretOnLastLine = (ta) => !ta.value || caretTop(ta, ta.value.length) - caretTop(ta, ta.selectionEnd) < caretLineH(ta) / 2;
+// 서식 보기(richinput.js)가 켜져 있으면 편집기 화면 기준으로 판정한다(_caretLine)
+const caretOnFirstLine = (ta) => !ta.value || (ta._caretLine?.('first') ?? (caretTop(ta, ta.selectionStart) - caretTop(ta, 0) < caretLineH(ta) / 2));
+const caretOnLastLine = (ta) => !ta.value || (ta._caretLine?.('last') ?? (caretTop(ta, ta.value.length) - caretTop(ta, ta.selectionEnd) < caretLineH(ta) / 2));
 // / 목록 처리보다도 먼저 받는다(목록이 열려 있을 때만 키를 가로챈다)
 chatForm.text.addEventListener('keydown', (e) => {
   if (e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -7035,7 +7038,7 @@ chatForm.text.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape') { take(); histClose(); }
   else if (!['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(e.key)) histClose(); // 다른 글자를 치면 목록만 닫고 그대로 입력
 }, true);
-chatForm.text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== chatForm.text) { histClose(); blClose(); } }, 150));
+chatForm.text.addEventListener('blur', () => setTimeout(() => { if (!isChatInput(document.activeElement)) { histClose(); blClose(); } }, 150));
 // ---------- ↓ Backlog 꺼내기 ----------
 // 입력칸 마지막 줄에서 ↓ → 이 역할의 Backlog 목록. ↓↑ 로 고르고 Enter · Tab(또는 클릭) = Backlog 에서 빼서 입력칸에 넣기(쓰던 글이 있으면 그 아래 줄에).
 // ↑ 기록 목록과 헷갈리지 않게 머리 줄 · 번호 · 색을 따로 준다
@@ -7147,7 +7150,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !chatOpen || !selected || $('#detail').hidden) return;
   if (document.querySelector('.modal-back:not([hidden]), .shot-view')) return;
   const f = document.activeElement;
-  if (f?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') && (f !== chatForm.text || f.value)) return;
+  if (f?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])') && (isChatInput(f) ? chatForm.text.value : true)) return;
   if (f && f !== document.body && !f.closest('#chat-view, .cv-bar, #detail')) return;
   const w = state.workers.find((x) => x.id === selected);
   if (!w || viewStatus(w) !== 'working') return;

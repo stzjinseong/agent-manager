@@ -3097,3 +3097,27 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-md del { color: var(--dim); }
 /* 기울임: 한글 글꼴엔 기울임 모양이 없어 티가 안 났다 — 옅은 색을 같이 준다(답 글 · 내 말풍선 공통) */
 .cv-md em { color: color-mix(in srgb, var(--text) 68%, transparent); }
+
+/* ---------- 채팅 입력칸 서식 보기 (richinput.js · Tiptap) ---------- */
+/* 켜면 textarea 는 숨기고(값의 원본으로는 그대로 쓴다) 같은 자리에 편집기를 둔다 */
+.cv-box.cv-rich-on > textarea { display: none !important; }
+.cv-box.cv-rich-on .mf-prev { display: none; }
+.cv-fmt .mf-rich { width: auto; padding: 0 8px; display: inline-flex; gap: 5px; font-size: 11.5px; font-weight: 600; }
+.cv-rich { flex: 1; min-width: 0; }
+.cv-rich-ed { outline: none; padding: 4px 0; min-height: 29.6px; max-height: min(70vh, calc(1.6em * 30 + 8px)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); line-height: 1.6; cursor: text; }
+.cv-rich-ed p { margin: 0; }
+.cv-rich-ed :is(h1, h2, h3, h4, h5, h6) { margin: 2px 0; font-size: 15px; line-height: 1.5; }
+.cv-rich-ed :is(h3, h4, h5, h6) { font-size: 14px; }
+.cv-rich-ed :is(ul, ol) { margin: 0; padding-left: 20px; }
+.cv-rich-ed ul[data-type="taskList"] { list-style: none; padding-left: 2px; }
+.cv-rich-ed ul[data-type="taskList"] > li { display: flex; align-items: flex-start; gap: 6px; }
+.cv-rich-ed ul[data-type="taskList"] > li > label { position: relative; flex: none; user-select: none; margin-top: 1px; }
+.cv-rich-ed ul[data-type="taskList"] > li > label input { display: inline-block; width: auto; height: auto; padding: 0; margin: 0; border: 0; box-shadow: none; accent-color: var(--accent); cursor: pointer; vertical-align: -2px; }
+.cv-rich-ed ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
+.cv-rich-ed ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--dim); text-decoration: line-through; }
+.cv-rich-ed code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
+.cv-rich-ed pre { font-family: var(--mono); font-size: 12px; background: var(--term-bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 2px 0; color: var(--text-2); white-space: pre-wrap; }
+.cv-rich-ed pre code { background: none; border: 0; padding: 0; }
+.cv-rich-ed blockquote { margin: 0; padding: 0; color: var(--dim); font-size: 12.5px; } /* 말풍선의 인용과 같은 결(옅고 작게) */
+.cv-rich-ed s { color: var(--dim); }
+:root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }

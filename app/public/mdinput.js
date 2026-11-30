@@ -45,7 +45,7 @@
     bar.setAttribute('aria-label', T('서식'));
     bar.innerHTML = TOOLS.map((t) => (t === '|' ? '<span class="mf-sep"></span>'
       : `<button type="button" tabindex="-1" data-mf="${t[0]}" title="${esc(T(t[2]) + (t[3] ? ` (${keyName(t[3])})` : ''))}" aria-label="${esc(T(t[2]))}">${t[1]}</button>`)).join('')
-      + `<span class="mf-grow"></span><button type="button" tabindex="-1" class="mf-prev" data-mf="prev" aria-pressed="${!prev.hidden}" title="${esc(T('미리 보기 (보낸 뒤 모습)'))}">${SVG('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>${esc(T('미리 보기'))}</span></button>`;
+      + `<span class="mf-grow"></span><button type="button" tabindex="-1" class="mf-rich" data-mf="rich" aria-pressed="${!!window.richInput?.on}" title="${esc(T('서식 보기 — 쓰는 그대로 서식이 보이는 입력칸 (시험 기능)'))}">${SVG('<path d="M4 7V5h16v2M9 19h6M12 5v14"/>')}<span>${esc(T('서식 보기'))}</span></button><button type="button" tabindex="-1" class="mf-prev" data-mf="prev" aria-pressed="${!prev.hidden}" title="${esc(T('미리 보기 (보낸 뒤 모습)'))}">${SVG('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>${esc(T('미리 보기'))}</span></button>`;
   }
   paintBar();
   document.addEventListener('langchange', paintBar);
@@ -53,6 +53,16 @@
   // ---- 글 넣기 ----
   let selfInput = false; // 우리가 넣은 글의 input 이벤트는 붙여넣기 제안 띠를 닫지 않는다
   function put(s, e, text, selFrom, selTo) {
+    if (window.richInput?.on) { // 서식 보기(richinput.js): 마크다운 글을 바꿔 다시 불러온다 — textarea 에 넣은 것과 같은 글이 된다
+      const v = ta.value;
+      selfInput = true;
+      ta._richReplace(v.slice(0, s) + text + v.slice(e));
+      ta.setSelectionRange(s + (selFrom ?? text.length), s + (selTo ?? text.length));
+      ta.dispatchEvent(new Event('input', { bubbles: true }));
+      selfInput = false;
+      ta.focus();
+      return;
+    }
     ta.focus();
     ta.setSelectionRange(s, e);
     selfInput = true;
@@ -122,6 +132,7 @@
     const b = e.target.closest('[data-mf]');
     if (!b) return;
     if (b.dataset.mf === 'prev') setPreview(prev.hidden);
+    else if (b.dataset.mf === 'rich') window.richInput?.set(!window.richInput.on);
     else apply(b.dataset.mf);
   });
 
@@ -224,6 +235,7 @@
 
   // ---- 미리보기 ----
   function setPreview(on) {
+    if (on && window.richInput?.on) return; // 서식 보기 중엔 미리보기가 필요 없다
     if (on && !ta.value.trim()) { toast(T('미리 볼 내용이 없어요'), 1500); return; }
     prev.hidden = !on;
     ta.hidden = on;
@@ -240,5 +252,7 @@
       else prev.innerHTML = chatUserMd(ta.value);
     },
     close: closeOffer,
+    paint: paintBar,
+    previewOff: () => { if (!prev.hidden) setPreview(false); },
   };
 })();
