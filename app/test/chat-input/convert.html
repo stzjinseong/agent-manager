@@ -1,0 +1,11 @@
+<!doctype html><meta charset="utf-8"><title>poc</title>
+<style>body{font:14px/1.6 sans-serif;background:#111;color:#eee}#ed{border:1px solid #555;min-height:80px;padding:6px} .ProseMirror{outline:none;white-space:pre-wrap} p{margin:0}</style>
+<div id="ed"></div>
+<script src="../../public/vendor/tiptap.min.js"></script>
+<script src="../../public/richinput.js"></script>
+<script>
+window.ed = new Tiptap.Editor({ element: document.getElementById('ed'), extensions: RichMD.makeExtensions(), content: '' });
+window.md = () => RichMD.serialize(ed.state.doc).md;
+window.load = (s) => { ed.commands.setContent(RichMD.parse(s, ed.schema), { emitUpdate: false }); return md(); };
+window.types = () => { const o=[]; ed.state.doc.descendants(n=>{ if(!n.isText) o.push(n.type.name + (n.attrs.checked!==undefined?`(${n.attrs.checked})`:'')); }); return o.join(','); };
+</script>
