@@ -1,6 +1,6 @@
 // ---------- 채팅 입력칸 서식 (마크다운 도우미) ----------
 // 입력칸은 그대로 textarea 이고, 툴바 · 단축키가 마크다운 기호를 넣어 준다. 보낸 글은 그대로 CLI 로 간다(Claude 는 마크다운을 읽는다).
-// - 툴바: 입력칸 맨 위 한 줄(제목 · 굵게 · 취소선 | 코드 · 링크 | 글머리 · 번호 · 체크리스트 | 미리보기)
+// - 툴바: 입력칸 맨 위 한 줄(제목 · 굵게 · 취소선 | 코드 · 링크 | 글머리 · 번호 · 체크리스트 · 인용 | 미리보기)
 // - 단축키: Windows Ctrl, 맥 ⌘. 같은 키를 한 번 더 누르면 기호를 뺀다(토글). 키는 e.code 로 본다 — 한글 입력 상태면 Ctrl+B 의
 //   e.key 가 'ㅠ', Shift+7 은 '&' 로 온다. 맥은 ⌘ 만 받는다: 맥 입력칸의 Ctrl+B/E/K 는 OS 기본 편집 키(커서 뒤로 · 줄 끝 · 줄 끝까지 지우기)다
 // - 목록 이어가기: 목록 줄에서 개행하면 다음 줄에 같은 기호(번호는 +1, 체크는 빈 칸). 빈 항목에서 한 번 더 개행하면 목록을 끝낸다
@@ -24,9 +24,10 @@
     ['ul', SVG('<path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/>'), '글머리 목록', 'Shift+8'],
     ['ol', SVG('<path d="M10 6h10M10 12h10M10 18h10M4 5h1v4M4 9h2M4 14.5c0-.8.7-1.5 1.5-1.5S7 13.7 7 14.5 4 17 4 19h3"/>'), '번호 목록', 'Shift+7'],
     ['task', SVG('<rect x="3.5" y="4.5" width="6" height="6" rx="1.2"/><path d="m4.8 16.5 1.6 1.6 3-3.2M13 7.5h7.5M13 16.5h7.5"/>'), '체크리스트', 'Shift+9'],
+    ['quote', SVG('<path d="M6 17h3l2-4V7H5v6h3zM14 17h3l2-4V7h-6v6h3z"/>'), '인용', 'Shift+.'], // 물어보기(드래그한 글을 > 인용으로 넣기)와 같은 기호
   ];
   const KEYS = { KeyB: 'b', KeyE: 'code', KeyK: 'link' };
-  const SHIFT_KEYS = { KeyX: 's', Digit7: 'ol', Digit8: 'ul', Digit9: 'task' };
+  const SHIFT_KEYS = { KeyX: 's', Digit7: 'ol', Digit8: 'ul', Digit9: 'task', Period: 'quote' };
 
   const bar = document.createElement('div');
   bar.className = 'cv-fmt';
@@ -74,7 +75,7 @@
     put(s, e, mk + sel + mk, n, n + sel.length);
   }
   const ITEM = /^(\s*)([-*+] \[[ xX]\] |[-*+] |\d+\. |> ?)/;
-  const PFX = { ul: /^(\s*)[-*+] (?!\[[ xX]\] )/, ol: /^(\s*)\d+\. /, task: /^(\s*)[-*+] \[[ xX]\] / };
+  const PFX = { ul: /^(\s*)[-*+] (?!\[[ xX]\] )/, ol: /^(\s*)\d+\. /, task: /^(\s*)[-*+] \[[ xX]\] /, quote: /^(\s*)> ?/ };
   function prefix(kind) {
     const [a, b] = lineRange(), lines = ta.value.slice(a, b).split('\n'), re = PFX[kind];
     const all = lines.every((l) => re.test(l) || !l.trim());
@@ -84,7 +85,7 @@
       if (all) return l.replace(re, '$1');
       l = l.replace(ITEM, '$1');
       const ind = l.match(/^\s*/)[0];
-      return ind + { ul: '- ', ol: `${++k}. `, task: '- [ ] ' }[kind] + l.slice(ind.length);
+      return ind + { ul: '- ', ol: `${++k}. `, task: '- [ ] ', quote: '> ' }[kind] + l.slice(ind.length);
     }).join('\n');
     // 골라 둔 글이 있었으면 바뀐 줄 전체를 계속 골라 둔다(다시 누르면 같은 줄들이 풀리게). 커서만 있었으면 줄 끝으로 — 이어서 쓰게
     const picked = ta.selectionStart !== ta.selectionEnd;
@@ -112,7 +113,7 @@
   function apply(f) {
     if (ta.readOnly || !prev.hidden) return;
     ({ b: () => wrap('**'), s: () => wrap('~~'), h: heading, code, link,
-      ul: () => prefix('ul'), ol: () => prefix('ol'), task: () => prefix('task') })[f]?.();
+      ul: () => prefix('ul'), ol: () => prefix('ol'), task: () => prefix('task'), quote: () => prefix('quote') })[f]?.();
   }
 
   // ---- 툴바 ----

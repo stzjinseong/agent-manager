@@ -449,6 +449,7 @@ const EN = {
   '글머리 목록': 'Bulleted list',
   '번호 목록': 'Numbered list',
   '체크리스트': 'Checklist',
+  '인용': 'Quote',
   '미리 보기': 'Preview',
   '미리 보기 (보낸 뒤 모습)': 'Preview (how it looks once sent)',
   '미리 볼 내용이 없어요': 'Nothing to preview',
