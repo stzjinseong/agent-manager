@@ -14,6 +14,16 @@ const wid = await ev(`(state.workers.find(w=>w.status!=='exited')||state.workers
 await ev(`select(${JSON.stringify(wid)}); setChatOpen(true); 1`);
 await sleep(1200);
 await ev('loadMdLibs()');
+// 기본값: 설정이 없으면(처음 쓰는 사람) 서식으로 보기, 예전에 켜 둔 '1' 도 켬, 마크다운으로 보기를 고른 '0' 만 끔 — 새로고침해서 확인
+for (const [v, want] of [[null, true], ['1', true], ['0', false]]) {
+  await ev(`(() => { ${v == null ? `localStorage.removeItem('am.richInput')` : `localStorage.setItem('am.richInput', '${v}')`}; return 1; })()`);
+  await cdp('Page.reload'); await sleep(2500);
+  await ev(`select(${JSON.stringify(wid)}); setChatOpen(true); 1`); await sleep(1200);
+  T.eq(`새로고침 뒤 설정 ${v} → ${want ? '서식으로 보기' : '마크다운'}`, await ev('richInput.on'), want);
+  T.eq(`설정 ${v} 버튼 글`, await ev(`document.querySelector('[data-mf=rich] span').textContent`), want ? '마크다운으로 보기' : '서식으로 보기');
+}
+if (!(await ev('!!(window.Tiptap && Tiptap.Decoration)'))) await ev(fs.readFileSync(`${PUB}/vendor/tiptap.min.js`, 'utf8') + ';1');
+await ev('loadMdLibs()');
 await ev(`richInput.set(false, false).then(() => richInput.set(true, true)).then(() => 1)`);
 T.eq('Decoration 있는 번들', await ev('!!Tiptap.Decoration'), true);
 

@@ -28,6 +28,7 @@ const wid = await ev(`(state.workers.find(w=>w.status!=='exited')||state.workers
 await ev(`select(${JSON.stringify(wid)}); setChatOpen(true); 1`);
 await sleep(1500);
 await ev(`loadMdLibs()`);
+await ev(`richInput.set(false, false).then(() => 1)`); // 이 TC 는 마크다운으로 보기(textarea). 기본은 서식으로 보기라 끄고 시작
 const M = MAC ? 4 : 2, SH = 8;
 const VK = { KeyB: 66, KeyI: 73, KeyE: 69, KeyK: 75, KeyX: 88, Digit7: 55, Digit8: 56, Digit9: 57, Period: 190, KeyZ: 90 };
 async function key(code, mods) { const k = code.startsWith('Key') ? code.slice(3).toLowerCase() : code.startsWith('Digit') ? code.slice(5) : '.';
@@ -81,18 +82,14 @@ await set('배포 문서', 0, 5); await paste('https://example.com/d'); eq('선�
 await set('그냥 한 줄'); await paste('짧은 글'); eq('일반 붙여넣기는 그대로(기본 동작)', await ev(`document.querySelector('.cv-pbar').hidden`), true);
 // 맥: Ctrl+B 는 OS 편집 키라 건드리지 않는다 / Windows: ⌘(Win)+B 무시
 await set('hello world', 6, 11); await key('KeyB', MAC ? 2 : 4); eq('다른 OS 보조키는 무시', await val(), 'hello world');
-// 미리보기 · 말풍선
-await set('## 제목\n**굵게** *기울임* `C:\\Users\\_x` C:\\Users\\_y <b>태그</b>\n- [ ] 할 일');
-await ev(`document.querySelector('[data-mf=prev]').click()`);
-const ph = await ev(`document.querySelector('.cv-prev').innerHTML`);
-eq('미리보기 보임', await ev(`!document.querySelector('.cv-prev').hidden && chatForm.text.hidden`), true);
-eq('미리보기 굵게', /<strong>굵게<\/strong>/.test(ph), true);
-eq('미리보기 경로 \\ 유지', ph.includes('C:\\Users\\_y'), true);
-eq('미리보기 태그는 글자로', ph.includes('&lt;b&gt;태그'), true);
-eq('미리보기 체크박스', /type="checkbox"/.test(ph), true);
-await sleep(300); await cdp('Page.captureScreenshot').then((r) => fs.writeFileSync(`${DIR}/real-preview${MAC ? '-mac' : ''}.png`, Buffer.from(r.result.data, 'base64')));
-await ev(`document.querySelector('.cv-prev').click()`); eq('미리보기 누르면 다시 쓰기', await ev(`document.querySelector('.cv-prev').hidden && !chatForm.text.hidden`), true);
-await ev(`document.querySelector('[data-mf=prev]').click()`); await set(''); await ev('chatGrow()'); eq('비우면 미리보기 꺼짐', await ev(`document.querySelector('.cv-prev').hidden`), true);
+// 말풍선 렌더(보낸 뒤 모습) · 미리 보기 버튼은 없음
+const ph = await ev(`chatUserMd(${JSON.stringify('## 제목\n**굵게** *기울임* `C:\\Users\\_x` C:\\Users\\_y <b>태그</b>\n- [ ] 할 일')})`);
+eq('미리 보기 버튼 없음', await ev(`document.querySelectorAll('[data-mf=prev], .cv-prev').length`), 0);
+eq('마크다운으로 보기 중 버튼 글', await ev(`document.querySelector('[data-mf=rich] span').textContent`), '서식으로 보기');
+eq('말풍선 굵게', /<strong>굵게<\/strong>/.test(ph), true);
+eq('말풍선 경로 \\ 유지', ph.includes('C:\\Users\\_y'), true);
+eq('말풍선 태그는 글자로', ph.includes('&lt;b&gt;태그'), true);
+eq('말풍선 체크박스', /type="checkbox"/.test(ph), true);
 eq('툴바 제목에 단축키', await ev(`document.querySelector('[data-mf=b]').title`), MAC ? '굵게 (⌘B)' : '굵게 (Ctrl+B)');
 eq('말풍선 렌더 함수', /<strong>a<\/strong>/.test(await ev(`chatUserMd('**a**')`)), true);
 await set('- [ ] 원인 찾기\n- [ ] 테스트', 5);

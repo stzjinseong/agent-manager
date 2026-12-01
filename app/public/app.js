@@ -6377,7 +6377,6 @@ function chatGrow() {
   if (fit()) { box.classList.add('cv-tall'); fit(); }
   ta.style.overflowY = ta.scrollHeight > max ? 'auto' : 'hidden';
   syncAttach(ta);
-  window.mdInput?.sync(); // 미리보기 중이면 바뀐 글로(mdinput.js)
 }
 chatForm.text.addEventListener('input', chatGrow);
 chatForm.text.addEventListener('input', segHint);

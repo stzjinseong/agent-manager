@@ -1,5 +1,6 @@
-// ---------- 채팅 입력칸 서식 보기 (Tiptap 편집기 · 시험 기능, 기본 꺼짐) ----------
-// 입력칸 툴바의 '서식 보기'를 켜면 쓰는 그대로 서식이 보인다(Notion 처럼 '[] ' → 체크박스, '**굵게**' → 굵게, '- ' → 목록).
+// ---------- 채팅 입력칸 서식으로 보기 (Tiptap 편집기 · 기본 켬) ----------
+// 입력칸이 쓰는 그대로 서식을 보여 준다(Notion 처럼 '[] ' → 체크박스, '**굵게**' → 굵게, '- ' → 목록, 표 · 링크).
+// 툴바 오른쪽 '마크다운으로 보기'를 누르면 기호가 그대로 보이는 textarea 로 바뀐다(끈 사람만 설정에 남는다).
 //
 // 원칙 — 입력칸(textarea)이 계속 원본이다. 편집기는 그 글을 보여 주고 고치는 화면일 뿐이다.
 // - 편집기에서 글이 바뀔 때마다 마크다운으로 바꿔 textarea 값에 넣고 input 이벤트를 낸다 → 보내기 · 임시저장 · / 목록 · 첨부 표시가
@@ -467,7 +468,9 @@
   }
   async function turnOn(focus) {
     if (editor) return;
-    try { await loadLib(); } catch { toast(_t('서식 보기를 불러오지 못했어요 — 글자 입력칸을 그대로 씁니다'), 4000); setPref(false); return; }
+    // 못 불러오면 이번만 글 입력칸으로 쓴다. 설정은 그대로 둬 다음에 다시 시도한다
+    try { await loadLib(); } catch { toast(_t('서식 보기를 불러오지 못했어요 — 글자 입력칸을 그대로 씁니다'), 4000); return; }
+    if (editor || !getPref()) return; // 불러오는 사이 껐거나(마크다운으로 보기) 이미 켜졌으면 그대로
     const md = nat.value.get.call(ta), caret = nat.selectionStart.get.call(ta);
     wrap = document.createElement('div');
     wrap.className = 'cv-rich';
@@ -524,12 +527,13 @@
     chatGrow();
     if (focus) natFocus.call(ta);
   }
-  const getPref = () => { try { return localStorage.getItem(RICH_KEY) === '1'; } catch { return false; } };
-  function setPref(on) { try { on ? localStorage.setItem(RICH_KEY, '1') : localStorage.removeItem(RICH_KEY); } catch {} }
+  // 서식으로 보기가 기본이다. 끈 사람만 '0' 을 남긴다(예전엔 켠 사람만 '1' 을 남겼다 — '1' 도 켬으로 읽는다)
+  const getPref = () => { try { return localStorage.getItem(RICH_KEY) !== '0'; } catch { return true; } };
+  function setPref(on) { try { on ? localStorage.removeItem(RICH_KEY) : localStorage.setItem(RICH_KEY, '0'); } catch {} }
   window.richInput = {
     get on() { return isOn(); },
     get editor() { return editor; },
-    async set(on, focus = true) { setPref(on); if (on) { window.mdInput?.previewOff?.(); await turnOn(focus); } else turnOff(focus); window.mdInput?.paint?.(); },
+    async set(on, focus = true) { setPref(on); if (on) await turnOn(focus); else turnOff(focus); window.mdInput?.paint?.(); },
   };
   if (getPref()) turnOn(false).then(() => window.mdInput?.paint?.());
 })();

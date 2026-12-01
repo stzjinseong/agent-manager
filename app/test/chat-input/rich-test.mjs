@@ -37,13 +37,14 @@ await ev(`document.querySelector('[data-mf=rich]').click()`); await sleep(400);
 T.eq('켜기 → 편집기 보임', await ev(`richInput.on && !!document.querySelector('.cv-rich-ed') && getComputedStyle(chatForm.text).display === 'none'`), true);
 T.eq('켜기 → 쓰던 글 그대로', await val(), '켜기 전 글\n- [ ] 할 일');
 T.eq('켜기 → 체크박스로 보임', await types(), 'paragraph,taskList,taskItem(false),paragraph');
-T.eq('켜기 → 설정 저장', await ev(`localStorage.getItem('am.richInput')`), '1');
-T.eq('툴바 버튼 눌림 표시', await ev(`document.querySelector('[data-mf=rich]').getAttribute('aria-pressed')`), 'true');
-T.eq('미리 보기 버튼 숨김', await ev(`getComputedStyle(document.querySelector('[data-mf=prev]')).display`), 'none');
+T.eq('켜기 → 설정(기본 켬이라 지움)', await ev(`localStorage.getItem('am.richInput')`), null);
+T.eq('켜면 버튼은 마크다운으로 보기', await ev(`document.querySelector('[data-mf=rich] span').textContent`), '마크다운으로 보기');
+T.eq('미리 보기 버튼 없음', await ev(`document.querySelectorAll('[data-mf=prev], .cv-prev').length`), 0);
 await ev(`document.querySelector('[data-mf=rich]').click()`); await sleep(200);
 T.eq('끄기 → textarea 로', await ev(`!richInput.on && getComputedStyle(chatForm.text).display !== 'none' && !document.querySelector('.cv-rich-ed')`), true);
 T.eq('끄기 → 글 그대로', await ev('chatForm.text.value'), '켜기 전 글\n- [ ] 할 일');
-T.eq('끄기 → 설정 지움', await ev(`localStorage.getItem('am.richInput')`), null);
+T.eq('끄기 → 설정 0', await ev(`localStorage.getItem('am.richInput')`), '0');
+T.eq('끄면 버튼은 서식으로 보기', await ev(`document.querySelector('[data-mf=rich] span').textContent`), '서식으로 보기');
 await ev(`document.querySelector('[data-mf=rich]').click()`); await sleep(300);
 
 // ---- 2. 보내는 글 = 쓴 글 (전송 키 세트 2: Enter 전송) ----

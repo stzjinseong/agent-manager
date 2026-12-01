@@ -3079,9 +3079,6 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 /* 툴바가 생겨 / 키 안내(입력칸 빈 자리 위에 겹쳐 뜸)를 툴바 아래로 */
 .cv-box .cv-kbd-hint { top: 45px; }
 /* 미리보기: 입력칸 자리에 보낸 뒤 말풍선과 같은 렌더. 누르면 다시 쓰기로 */
-.cv-prev { flex: 1; min-width: 0; padding: 4px 0; min-height: 29.6px; max-height: min(60vh, 480px); overflow: auto; cursor: text; }
-.cv-prev[hidden] { display: none; }
-.cv-box.cv-previewing { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 /* 붙여넣기 제안 띠(입력칸 상자 위) */
 .cv-pbar { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 4px 5px 4px 10px; margin-bottom: 6px; }
 .cv-pbar[hidden] { display: none; }

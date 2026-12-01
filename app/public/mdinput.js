@@ -1,12 +1,12 @@
 // ---------- 채팅 입력칸 서식 (마크다운 도우미) ----------
 // 입력칸은 그대로 textarea 이고, 툴바 · 단축키가 마크다운 기호를 넣어 준다. 보낸 글은 그대로 CLI 로 간다(Claude 는 마크다운을 읽는다).
-// - 툴바: 입력칸 맨 위 한 줄(제목 · 굵게 · 취소선 | 코드 · 링크 | 글머리 · 번호 · 체크리스트 · 인용 | 미리보기)
+// - 툴바: 입력칸 맨 위 한 줄(제목 · 굵게 · 취소선 | 코드 · 링크 | 글머리 · 번호 · 체크리스트 · 인용 | 서식으로 보기 ↔ 마크다운으로 보기)
 // - 단축키: Windows Ctrl, 맥 ⌘. 같은 키를 한 번 더 누르면 기호를 뺀다(토글). 키는 e.code 로 본다 — 한글 입력 상태면 Ctrl+B 의
 //   e.key 가 'ㅠ', Shift+7 은 '&' 로 온다. 맥은 ⌘ 만 받는다: 맥 입력칸의 Ctrl+B/E/K 는 OS 기본 편집 키(커서 뒤로 · 줄 끝 · 줄 끝까지 지우기)다
 // - 목록 이어가기: 목록 줄에서 개행하면 다음 줄에 같은 기호(번호는 +1, 체크는 빈 칸). 빈 항목에서 한 번 더 개행하면 목록을 끝낸다
 // - 붙여넣기: 엑셀 · 시트 칸(탭 구분) → 표로 바로 바꿈(원래대로 버튼) · 여러 줄 로그 · 코드 → 코드 블록으로 감쌀지 한 번 물음 ·
 //   글을 고른 채 URL → [글](URL)
-// - 미리보기: 입력칸 자리에 보낸 뒤 말풍선과 같은 렌더(app.js chatUserMd)
+// - 서식으로 보기(richinput.js, 기본): 쓰는 그대로 서식이 보인다. 끄면 기호가 그대로 보이는 textarea
 // 기호는 execCommand('insertText') 로 넣어 Ctrl+Z(⌘Z) 되돌리기 기록이 남는다
 (() => {
   const ta = chatForm.text, box = ta.closest('.cv-box'), T = (s, v) => _t(s, v);
@@ -32,20 +32,25 @@
   const bar = document.createElement('div');
   bar.className = 'cv-fmt';
   bar.setAttribute('role', 'toolbar');
-  const prev = document.createElement('div');
-  prev.className = 'cv-prev cv-md';
-  prev.hidden = true;
   const pbar = document.createElement('div');
   pbar.className = 'cv-pbar';
   pbar.hidden = true;
   box.prepend(bar);
-  ta.after(prev);
   box.before(pbar);
   function paintBar() {
     bar.setAttribute('aria-label', T('서식'));
     bar.innerHTML = TOOLS.map((t) => (t === '|' ? '<span class="mf-sep"></span>'
       : `<button type="button" tabindex="-1" data-mf="${t[0]}" title="${esc(T(t[2]) + (t[3] ? ` (${keyName(t[3])})` : ''))}" aria-label="${esc(T(t[2]))}">${t[1]}</button>`)).join('')
-      + `<span class="mf-grow"></span><button type="button" tabindex="-1" class="mf-rich" data-mf="rich" aria-pressed="${!!window.richInput?.on}" title="${esc(T('서식 보기 — 쓰는 그대로 서식이 보이는 입력칸 (시험 기능)'))}">${SVG('<path d="M4 7V5h16v2M9 19h6M12 5v14"/>')}<span>${esc(T('서식 보기'))}</span></button><button type="button" tabindex="-1" class="mf-prev" data-mf="prev" aria-pressed="${!prev.hidden}" title="${esc(T('미리 보기 (보낸 뒤 모습)'))}">${SVG('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>')}<span>${esc(T('미리 보기'))}</span></button>`;
+      + `<span class="mf-grow"></span>${richBtn()}`;
+  }
+  // 오른쪽 버튼 하나: 서식으로 보는 중이면 '마크다운으로 보기'(기호 그대로 보이는 글), 글로 보는 중이면 '서식으로 보기'.
+  // 서식으로 보기가 기본이다(richinput.js). 예전의 '미리 보기'는 서식으로 보기가 표 · 링크까지 그리게 되면서 뺐다
+  function richBtn() {
+    const on = !!window.richInput?.on;
+    const [label, tip, icon] = on
+      ? ['마크다운으로 보기', '**, |, - [ ] 같은 기호가 그대로 보이는 글로 보기', '<path d="M3 6h18v12H3z"/><path d="M6 15V9l3 3 3-3v6M15 12l2.5 3 2.5-3M17.5 9v6"/>']
+      : ['서식으로 보기', '쓰는 그대로 굵게 · 목록 · 체크박스 · 표가 보이는 입력칸으로 보기', '<path d="M4 7V5h16v2M9 19h6M12 5v14"/>'];
+    return `<button type="button" tabindex="-1" class="mf-rich" data-mf="rich" title="${esc(T(tip))}">${SVG(icon)}<span>${esc(T(label))}</span></button>`;
   }
   paintBar();
   document.addEventListener('langchange', paintBar);
@@ -121,7 +126,7 @@
     put(s, e, '[](url)', 1, 1);
   }
   function apply(f) {
-    if (ta.readOnly || !prev.hidden) return;
+    if (ta.readOnly) return;
     ({ b: () => wrap('**'), s: () => wrap('~~'), h: heading, code, link,
       ul: () => prefix('ul'), ol: () => prefix('ol'), task: () => prefix('task'), quote: () => prefix('quote') })[f]?.();
   }
@@ -131,8 +136,7 @@
   bar.addEventListener('click', (e) => {
     const b = e.target.closest('[data-mf]');
     if (!b) return;
-    if (b.dataset.mf === 'prev') setPreview(prev.hidden);
-    else if (b.dataset.mf === 'rich') window.richInput?.set(!window.richInput.on);
+    if (b.dataset.mf === 'rich') window.richInput?.set(!window.richInput.on);
     else apply(b.dataset.mf);
   });
 
@@ -252,26 +256,5 @@
     }
   });
 
-  // ---- 미리보기 ----
-  function setPreview(on) {
-    if (on && window.richInput?.on) return; // 서식 보기 중엔 미리보기가 필요 없다
-    if (on && !ta.value.trim()) { toast(T('미리 볼 내용이 없어요'), 1500); return; }
-    prev.hidden = !on;
-    ta.hidden = on;
-    box.classList.toggle('cv-previewing', on);
-    if (on) { prev.innerHTML = chatUserMd(ta.value); closeOffer(); } else { ta.focus(); chatGrow(); }
-    bar.querySelector('[data-mf="prev"]')?.setAttribute('aria-pressed', String(on));
-  }
-  prev.addEventListener('click', (e) => { if (!e.target.closest('a, .cv-copy, input')) setPreview(false); }); // 미리보기를 누르면 다시 쓰기로
-  // app.js chatGrow 가 입력칸 글이 바뀔 때마다 부른다(보냄 · 워커 전환) — 미리보기 중이면 새 글로, 비었으면 끈다
-  window.mdInput = {
-    sync() {
-      if (prev.hidden) return;
-      if (!ta.value.trim()) setPreview(false);
-      else prev.innerHTML = chatUserMd(ta.value);
-    },
-    close: closeOffer,
-    paint: paintBar,
-    previewOff: () => { if (!prev.hidden) setPreview(false); },
-  };
+  window.mdInput = { close: closeOffer, paint: paintBar };
 })();
