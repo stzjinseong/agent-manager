@@ -147,6 +147,23 @@
     else apply(f);
   });
 
+  // ---- ↓ 로 인용 건너뛰기 (줄마다 답하기: '> 질문' 다음 줄이 답 줄) ----
+  // 커서 바로 아래 줄이 인용이면 인용 줄들을 건너뛰어 그 다음 줄 끝으로. 인용 뒤에 줄이 없으면(맨 끝) 보통 ↓ 그대로(지난 지시 · Backlog 목록)
+  ta.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' || e.defaultPrevented || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || e.keyCode === 229) return;
+    const { selectionStart: s, selectionEnd: se, value: v } = ta;
+    if (s !== se) return;
+    const lines = v.split('\n');
+    const i = v.slice(0, s).split('\n').length - 1;
+    let k = i + 1;
+    if (lines[i].startsWith('>') || !lines[k]?.startsWith('>')) return; // 인용 안에서는 보통 ↓
+    while (k < lines.length && lines[k].startsWith('>')) k++;
+    if (k >= lines.length) return;
+    e.preventDefault();
+    const at = lines.slice(0, k + 1).join('\n').length;
+    ta.setSelectionRange(at, at);
+  });
+
   // ---- 목록 이어가기 (app.js onEnterKey 가 개행 키에서 부른다) ----
   const LIST = /^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)\. |> )(.*)$/;
   const nextPfx = (m) => (m[3] ? `${Number(m[3]) + 1}. ` : m[2].replace(/\[[xX]\]/, '[ ]'));

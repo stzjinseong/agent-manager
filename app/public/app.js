@@ -4056,7 +4056,7 @@ function keysGuideHtml() {
     [kb('/'), _t('채팅 입력칸으로 가기')],
     [kb(`${mod}+B ${mod}+E ${mod}+K`), _t('입력칸 서식: 굵게 · 코드 · 링크')],
     ['', `${kb(`${mod}+Shift+X`)} ${_t('취소선')} · ${kb(`${mod}+Shift+7 8 9`)} ${_t('번호 · 글머리 · 체크리스트')} · ${kb(`${mod}+Shift+.`)} ${_t('인용')}`],
-    [kb('1 2 3'), _t('채팅 글을 드래그한 뒤 물어보기 · 입력칸에 넣기 · 복사')],
+    [kb('1 2 3 4'), _t('채팅 글을 드래그한 뒤 물어보기 · 입력칸에 넣기 · 복사 · 줄마다 답하기')],
     [kb(`${mod}+${_t('클릭')}`),_t('결과물을 앱이나 새 탭으로 열기')],
     [kb('← →'), _t('그림 크게 보기에서 옆 그림으로')],
   ];
@@ -5475,7 +5475,11 @@ function chatUserMd(text) {
   if (!window.marked || !window.DOMPurify) return `<div class="cv-plain">${esc(text)}</div>`;
   try {
     chatUserMarked ??= new marked.Marked({ gfm: true, breaks: true });
-    const src = String(text).split(USER_MD_CODE_RE).map((s, i) => (i % 2 ? s : s.replace(/\\/g, '\\\\').replace(/</g, '&lt;'))).join('');
+    // 인용 줄 바로 다음의 일반 줄은 마크다운에선 인용에 이어 붙지만(lazy continuation) 서식 보기에선 따로 보인다. 빈 줄을 끼워 같게.
+    // 코드 조각 바로 뒤에서 시작하는 조각의 맨 앞은 줄 시작이 아니므로 건너뛴다
+    const parts = String(text).split(USER_MD_CODE_RE);
+    const src = parts.map((s, i) => (i % 2 ? s : s.replace(/\\/g, '\\\\').replace(/</g, '&lt;')
+      .replace(/(^|\n)(>[^\n]*)\n(?=[^>\n])/g, (m, a, q, o) => (o === 0 && i > 0 && !parts[i - 1].endsWith('\n') ? m : `${a}${q}\n\n`)))).join('');
     return `<div class="cv-md cv-umd">${withCodeCopy(DOMPurify.sanitize(chatUserMarked.parse(src)))}</div>`;
   } catch { return `<div class="cv-plain">${esc(text)}</div>`; }
 }
@@ -7087,18 +7091,44 @@ blBox.addEventListener('click', (e) => { const b = e.target.closest('[data-k]');
 histBox.addEventListener('mousedown', (e) => e.preventDefault());
 histBox.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; histMenu.i = Number(b.dataset.k); histFill(); });
 // ---------- 채팅 내용 드래그 → 물어보기 · 복사 ----------
-// 대화 목록에서 글을 고르면 고른 곳 위에 작은 버튼을 띄운다. 물어보기 = 고른 글을 인용(> …)으로 입력칸 맨 위에 넣고
-// 그 아래에 커서 — 이어서 질문을 쓰면 된다(쓰던 글이 있으면 그 앞에). 입력칸에 넣기 = 고른 글 그대로 커서 자리에. 복사 = 클립보드. 선택이 풀리면(새 메시지로 목록이 다시 그려질 때 포함) 버튼도 닫는다
-const quoteBar = el(`<div class="cv-quote" hidden><button type="button" data-q="ask"><kbd>1</kbd>${_t('물어보기')}</button><button type="button" data-q="paste"><kbd>2</kbd>${_t('입력칸에 넣기')}</button><button type="button" data-q="copy"><kbd>3</kbd>${_t('복사')}</button></div>`);
+// 대화 목록에서 글을 고르면 고른 곳 위에 작은 버튼을 띄운다. 물어보기 = 고른 글을 인용(> …)으로 입력칸 끝에 이어 붙이고
+// 그 아래에 커서 — 이어서 질문을 쓰면 된다(여러 번 해도 고른 순서대로 쌓인다). 입력칸에 넣기 = 고른 글 그대로 커서 자리에. 복사 = 클립보드.
+// 줄마다 답하기 = 고른 줄마다 인용 하나 + 그 아래 빈 답 줄. 선택이 풀리면(새 메시지로 목록이 다시 그려질 때 포함) 버튼도 닫는다
+const quoteBar = el(`<div class="cv-quote" hidden><button type="button" data-q="ask"><kbd>1</kbd>${_t('물어보기')}</button><button type="button" data-q="paste"><kbd>2</kbd>${_t('입력칸에 넣기')}</button><button type="button" data-q="copy"><kbd>3</kbd>${_t('복사')}</button><button type="button" data-q="lines"><kbd>4</kbd>${_t('줄마다 답하기')}</button></div>`);
 $('#chat-view').append(quoteBar);
-let quoteText = '';
-function quoteHide() { quoteBar.hidden = true; quoteText = ''; }
+let quoteText = '', quoteLines = [];
+function quoteHide() { quoteBar.hidden = true; quoteText = ''; quoteLines = []; }
+// 고른 범위를 화면의 줄(문단 · 목록 항목 · 제목 · 코드 줄 · 표 행) 단위로 나눈다. 화면의 번호 목록 번호 · 글머리 기호는
+// 선택 글(toString)에 들어가지 않으므로 다시 붙인다. 화면에서 자동 줄바꿈된 긴 문장은 한 줄. 빈 줄은 뺀다
+const QBLOCK = 'p, li, h1, h2, h3, h4, h5, h6, pre, tr, .cv-plain';
+function quoteLi(li) {
+  const l = li.parentElement;
+  if (l?.tagName === 'OL') return `${(Number(l.getAttribute('start')) || 1) + [...l.children].indexOf(li)}. `;
+  return l?.tagName === 'UL' ? '- ' : '';
+}
+function selLines(range, text) {
+  const out = [];
+  for (const b of $('#cv-list').querySelectorAll(QBLOCK)) {
+    if (!range.intersectsNode(b)) continue;
+    const r = document.createRange();
+    r.selectNodeContents(b);
+    if (range.compareBoundaryPoints(Range.START_TO_START, r) > 0) r.setStart(range.startContainer, range.startOffset);
+    if (range.compareBoundaryPoints(Range.END_TO_END, r) < 0) r.setEnd(range.endContainer, range.endOffset);
+    const f = r.cloneContents();
+    f.querySelectorAll(`${QBLOCK}, button, .cv-copy`).forEach((x) => x.remove()); // 안쪽 블록은 따로 센다
+    const t = b.tagName === 'TR' ? [...f.children].map((c) => c.textContent.trim()).filter(Boolean).join(' | ') : f.textContent;
+    const pf = b.tagName === 'LI' ? quoteLi(b) : b.tagName === 'P' && b.parentElement?.tagName === 'LI' && b.parentElement.firstElementChild === b ? quoteLi(b.parentElement) : '';
+    t.split(/\r?\n/).map((l) => (b.tagName === 'PRE' ? l.trimEnd() : l.trim())).filter((l) => l.trim()).forEach((l, i) => out.push((i ? '' : pf) + l));
+  }
+  return out.length ? out : text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+}
 function quoteShow() {
   const sel = getSelection(), list = $('#cv-list');
   const text = sel && !sel.isCollapsed ? sel.toString().trim() : '';
   if (!text || !list.contains(sel.anchorNode) || !list.contains(sel.focusNode)) return quoteHide();
   const r = sel.getRangeAt(0).getBoundingClientRect(), box = $('#chat-view').getBoundingClientRect();
   quoteText = text.slice(0, 4000);
+  try { quoteLines = selLines(sel.getRangeAt(0), quoteText); } catch { quoteLines = quoteText.split(/\r?\n/).filter((l) => l.trim()); }
   quoteBar.hidden = false;
   const w = quoteBar.offsetWidth, h = quoteBar.offsetHeight;
   const x = Math.min(Math.max(8, r.left + r.width / 2 - box.left - w / 2), box.width - w - 8);
@@ -7113,10 +7143,10 @@ $('#cv-list').addEventListener('scroll', quoteHide);
 document.addEventListener('selectionchange', () => { if (!quoteBar.hidden && getSelection()?.isCollapsed) quoteHide(); });
 document.addEventListener('mousedown', (e) => { if (!quoteBar.contains(e.target)) quoteHide(); });
 quoteBar.addEventListener('mousedown', (e) => e.preventDefault()); // 누르는 동안 선택이 풀리지 않게
-// 버튼이 떠 있으면 1 · 2 · 3 키 = 물어보기 · 입력칸에 넣기 · 복사. 입력칸에서 글을 쓰는 중이면 숫자는 그대로 입력되게 건드리지 않는다
+// 버튼이 떠 있으면 1 · 2 · 3 · 4 키 = 물어보기 · 입력칸에 넣기 · 복사 · 줄마다 답하기. 입력칸에서 글을 쓰는 중이면 숫자는 그대로 입력되게 건드리지 않는다
 document.addEventListener('keydown', (e) => {
   if (quoteBar.hidden || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  const k = ['1', '2', '3'].indexOf(e.key);
+  const k = ['1', '2', '3', '4'].indexOf(e.key);
   if (k < 0 || document.activeElement?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
   e.preventDefault(); e.stopPropagation();
   quoteBar.querySelectorAll('[data-q]')[k]?.click();
@@ -7124,7 +7154,7 @@ document.addEventListener('keydown', (e) => {
 quoteBar.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-q]');
   if (!b || !quoteText) return;
-  const text = quoteText;
+  const text = quoteText, lines = quoteLines;
   getSelection()?.removeAllRanges(); // 먼저 — 입력칸에 넣은 뒤에 풀면 입력칸 커서까지 맨 앞으로 간다
   quoteHide();
   quoteText = text;
@@ -7134,10 +7164,20 @@ quoteBar.addEventListener('click', async (e) => {
     insertAtCursor(chatForm.text, quoteText);
     chatGrow();
   } else {
-    const ta = chatForm.text, quoted = quoteText.split(/\r?\n/).map((l) => `> ${l}`).join('\n') + '\n\n';
-    ta.value = quoted + ta.value;
+    // 쓰던 글 끝에 빈 줄 하나를 두고 이어 붙인다. 물어보기: 인용 + 빈 줄 뒤 커서. 줄마다 답하기: '> 줄' 다음 줄이 답 줄, 커서는 첫 답 줄
+    const ta = chatForm.text, base = ta.value.replace(/\r\n?/g, '\n');
+    const head = !base.trim() ? '' : base + (base.endsWith('\n\n') ? '' : base.endsWith('\n') ? '\n' : '\n\n');
+    let add, caret;
+    if (b.dataset.q === 'lines' && lines.length) {
+      add = lines.map((l) => `> ${l}\n`).join('\n');
+      caret = head.length + `> ${lines[0]}\n`.length;
+    } else {
+      add = quoteText.split(/\r?\n/).map((l) => `> ${l}`).join('\n') + '\n\n';
+      caret = head.length + add.length;
+    }
+    ta.value = head + add;
     ta.focus();
-    ta.setSelectionRange(quoted.length, quoted.length);
+    ta.setSelectionRange(caret, caret);
     chatGrow();
   }
   quoteText = '';
