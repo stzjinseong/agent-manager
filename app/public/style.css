@@ -3133,6 +3133,7 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed p.cv-rt-raw.cv-rt-last { border-bottom-width: 1px; border-radius: 0 0 6px 6px; padding-bottom: 3px; margin-bottom: 2px; }
 :root[data-theme="light"] .cv-rich-ed p.cv-rt-raw { background: var(--surface-2); }
 .cv-rich-ed .cv-rl-hide { display: none; }
+.cv-rich-ed .cv-rl-syn { color: var(--faint); font-size: .85em; } /* 커서가 닿은 링크의 [ ](주소) — 보이되 옅게 */
 .cv-rich-ed .cv-rl { color: var(--accent-hi); text-decoration: underline; text-underline-offset: 2px; }
 .cv-rich-ed blockquote { margin: 2px 0; }
 :root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }

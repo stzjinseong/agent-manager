@@ -269,9 +269,11 @@
         if (!text.includes('](')) return false;
         for (const m of text.matchAll(LINK_RE)) {
           const s = pos + 1 + m.index + m[1].length, e = s + m[0].length - m[1].length, ls = s + 1, le = ls + m[2].length;
-          // 커서가 링크 바로 앞 · 바로 뒤여도 펼친다 — 숨긴 ')' 뒤에 커서가 있으면 브라우저가 친 글을 보이는 링크 글 끝에 넣었다(실측)
-          if ((sel.from <= e && sel.to >= s) || (code && doc.rangeHasMark(s, e, code))) continue;
-          out.push(Decoration.inline(s, ls, { class: 'cv-rl-hide' }), Decoration.inline(ls, le, { class: 'cv-rl', title: m[3] }), Decoration.inline(le, e, { class: 'cv-rl-hide' }));
+          if (code && doc.rangeHasMark(s, e, code)) continue;
+          // 커서가 링크 안이나 바로 앞 · 바로 뒤면 기호를 숨기지 않고 옅게만(글은 링크 모양). 숨긴 기호 바로 옆에 커서가 있으면 브라우저가
+          // 친 글을 보이는 링크 글 쪽에 넣고 Backspace 도 링크 글을 지웠다(실측 — 폭 없는 표지를 둬도 같았다). 글자가 보이면 커서가 정확하다
+          const near = sel.from <= e && sel.to >= s, hide = near ? 'cv-rl-syn' : 'cv-rl-hide';
+          out.push(Decoration.inline(s, ls, { class: hide }), Decoration.inline(ls, le, { class: 'cv-rl', title: m[3] }), Decoration.inline(le, e, { class: hide }));
         }
         return false;
       });

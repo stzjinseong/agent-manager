@@ -31,6 +31,7 @@ const val = () => ev('chatForm.text.value');
 const caret = () => ev('chatForm.text.selectionStart');
 const setv = async (v, s) => { await ev(`(() => { const t = chatForm.text; t.value = ${JSON.stringify(v)}; t.dispatchEvent(new Event('input', { bubbles: true })); t.focus(); const p = ${s ?? 'null'} ?? t.value.length; t.setSelectionRange(p, p); return 1; })()`); await sleep(30); };
 const ed = (js) => ev(`(() => { const d = document.querySelector('.cv-rich-ed'); ${js} })()`);
+const linkState = () => ed(`return d.querySelector('.cv-rl-hide') ? 'hidden' : d.querySelector('.cv-rl-syn') ? 'near' : 'none';`);
 const tableCells = () => ed(`const t = d.querySelector('.cv-rt table'); return t ? [...t.rows].map((r) => [...r.cells].map((c) => c.textContent)) : null;`);
 const shown = () => ed(`return { rt: d.querySelectorAll('.cv-rt').length, hide: d.querySelectorAll('.cv-rt-hide').length, raw: d.querySelectorAll('.cv-rt-raw').length };`);
 const visibleText = () => ed(`return [...d.children].filter((x) => getComputedStyle(x).display !== 'none' && !x.classList.contains('cv-rt')).map((x) => x.innerText.trim()).join('/');`);
@@ -132,15 +133,37 @@ await setv('배포 [문서](https://example.com/d) 참고');
 T.eq('링크 밖: 글만', await ed(`return [d.querySelector('.cv-rl')?.textContent, d.querySelector('.cv-rl')?.title, d.querySelector('p').innerText];`), ['문서', 'https://example.com/d', '배포 문서 참고']);
 T.eq('링크 글 그대로', await val(), '배포 [문서](https://example.com/d) 참고');
 await setv('배포 [문서](https://example.com/d) 참고', 6);
-T.eq('링크 안: 글 그대로 펼침', await ed(`return [d.querySelectorAll('.cv-rl').length, d.querySelector('p').innerText];`), [0, '배포 [문서](https://example.com/d) 참고']);
+T.eq('링크 안: 기호 옅게 보임', await ed(`return [d.querySelectorAll('.cv-rl-syn').length, d.querySelector('p').innerText];`), [2, '배포 [문서](https://example.com/d) 참고']);
 await setv('배포 [문서](https://example.com/d)', '배포 [문서](https://example.com/d)'.length);
-T.eq('링크 바로 뒤 커서도 펼침(친 글이 링크 글에 들어가지 않게)', await ed(`return d.querySelectorAll('.cv-rl').length;`), 0);
+T.eq('링크 바로 뒤 커서는 기호 옅게', await linkState(), 'near');
 await b.type(' 끝');
-T.eq('링크 뒤에 이어 쓰기', await val(), '배포 [문서](https://example.com/d) 끝');
+T.eq('링크 뒤에 이어 쓰기(링크 글에 안 들어감)', await val(), '배포 [문서](https://example.com/d) 끝');
 T.eq('이어 쓴 뒤 링크는 다시 글만', await ed(`return d.querySelector('.cv-rl')?.textContent;`), '문서');
+// 문단 끝 링크 바로 뒤에 붙여 쓰기(공백 없이) · 한글 조합 · 지우기
+for (const [name, act, want] of [
+  ['붙여 쓰기', async () => b.type('다'), '[문서](u)다'],
+  ['한글 조합', async () => { await cdp('Input.imeSetComposition', { text: 'ㄱ', selectionStart: 1, selectionEnd: 1 }); await cdp('Input.imeSetComposition', { text: '가', selectionStart: 1, selectionEnd: 1 }); await cdp('Input.insertText', { text: '갑' }); }, '[문서](u)갑'],
+  ['한글 두 글자', async () => { for (const [c, f] of [['ㅎ', '하'], ['ㄴ', '나']]) { await cdp('Input.imeSetComposition', { text: c, selectionStart: 1, selectionEnd: 1 }); await cdp('Input.imeSetComposition', { text: f, selectionStart: 1, selectionEnd: 1 }); await cdp('Input.insertText', { text: f }); } }, '[문서](u)하나'],
+  ['Backspace = ) 지움', async () => key('Backspace'), '[문서](u'],
+  ['Enter = 새 줄', async () => key('Enter', 8), '[문서](u)\n'],
+]) {
+  await setv('[문서](u)', '[문서](u)'.length);
+  await act(); await sleep(60);
+  T.eq(`링크 바로 뒤 ${name}`, await val(), want);
+}
 await setv('[문서](u) 뒤', 0);
+T.eq('링크 바로 앞 커서도 기호 옅게', await linkState(), 'near');
 await b.type('앞 ');
 T.eq('링크 바로 앞에 쓰기', await val(), '앞 [문서](u) 뒤');
+await setv('[문서](u) 뒤', 0);
+await cdp('Input.imeSetComposition', { text: 'ㄱ', selectionStart: 1, selectionEnd: 1 }); await cdp('Input.insertText', { text: '가' }); await sleep(60);
+T.eq('링크 바로 앞 한글 조합', await val(), '가[문서](u) 뒤');
+await setv('x [문서](u) 뒤', 2);
+await key('ArrowRight'); await sleep(60);
+T.eq('앞에서 → = 링크 안 기호 옅게', await linkState(), 'near');
+await setv('x [문서](u) 뒤', 'x [문서](u)'.length);
+await key('ArrowLeft'); await sleep(60);
+T.eq('뒤에서 ← = 링크 안 기호 옅게', await linkState(), 'near');
 await setv('그림 ![a](b.png) · 코드 `[x](y)` · 이스케이프 \\[x](y) · 두 개 [a](1) [b](2)', 0);
 T.eq('그림 · 코드 · 이스케이프는 링크 아님, 두 개', await ed(`return [...d.querySelectorAll('.cv-rl')].map((x) => x.textContent);`), ['a', 'b']);
 await setv('**[굵은 링크](u)** 끝');
@@ -148,10 +171,10 @@ T.eq('굵게 안 링크', await ed(`return d.querySelector('.cv-rl')?.textConten
 T.eq('굵게 안 링크 글 그대로', await val(), '**[굵은 링크](u)** 끝');
 // 링크 뒤 글에서 ← 로 다가가면 펼침
 await setv('[문서](u) 끝', '[문서](u) 끝'.length - 1);
-T.eq('링크에서 떨어져 있으면 글만', await ed(`return d.querySelectorAll('.cv-rl').length;`), 1);
+T.eq('링크에서 떨어져 있으면 글만', await linkState(), 'hidden');
 await key('ArrowLeft');
 await key('ArrowLeft');
-T.eq('← 로 링크 안 = 펼침', await ed(`return d.querySelectorAll('.cv-rl').length;`), 0);
+T.eq('← 로 다가가면 기호 옅게', await linkState(), 'near');
 
 // 9. 엑셀 붙여넣기 → 바로 표로 보이고 커서는 다음 줄
 await setv('');
