@@ -6726,8 +6726,12 @@ function renderBtw() {
   const who = $('.btw-who', box); if (who && who.textContent !== (w.name || w.id)) who.textContent = w.name || w.id; // 머리 줄의 역할 이름 — 어느 워커의 곁질문인지
   if (btwPip) btwPip.document.title = btwTitle;
   if (list._html === html) return; // 같은 내용이면(빈 안내 → 빈 안내 등) 건드리지 않는다
+  // 맨 아래로 내리는 건 워커가 바뀌었거나 · 질문이 새로 생겼거나 · 이미 맨 아래를 보고 있을 때만. 예전엔 다시 그릴 때마다 내려서
+  // 답이 오는 중(상태 갱신마다 다시 그림)에 위를 읽고 있으면 자꾸 맨 아래로 끌려 내려갔다
+  const top = list.scrollTop, atEnd = list.scrollHeight - top - list.clientHeight < 60, grew = items.length > (list._n ?? 0);
   list.innerHTML = list._html = html;
-  list.scrollTop = list.scrollHeight;
+  list._n = items.length;
+  list.scrollTop = switched || grew || atEnd ? list.scrollHeight : top;
   // 다른 워커로 바뀔 땐 목록만 살짝 떠오르며 나타나게. 예전엔 View Transition 이었는데, 창 전체를 그림(스냅숏)으로 찍어 0.2초 겹쳐
   // 그 사이 글자가 뭉개진 '영상 같은' 화면이 보였다(녹화 프레임 3~13 이 전체 화면 미세 변화) — 실제 글자 그대로 움직이는 애니메이션으로
   if (switched && !wasHidden && list.animate) list.animate([{ opacity: 0.25, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 200, easing: 'cubic-bezier(.2, .8, .2, 1)' });
