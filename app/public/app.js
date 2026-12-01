@@ -5480,7 +5480,8 @@ function chatUserMd(text) {
     // 인용 줄 바로 다음의 일반 줄은 마크다운에선 인용에 이어 붙지만(lazy continuation) 서식 보기에선 따로 보인다. 빈 줄을 끼워 같게.
     // 코드 조각 바로 뒤에서 시작하는 조각의 맨 앞은 줄 시작이 아니므로 건너뛴다
     const parts = String(text).split(USER_MD_CODE_RE);
-    const src = parts.map((s, i) => (i % 2 ? s : s.replace(/\\/g, '\\\\').replace(/</g, '&lt;')
+    // 역슬래시는 글자 그대로 보이게 두 번 쓴다(C:\Users\_x). 단 '\|' 는 표 칸 안의 | (엑셀 붙여넣기가 이렇게 넣는다) — 두 번 쓰면 칸이 갈려 표가 깨졌다
+    const src = parts.map((s, i) => (i % 2 ? s : s.replace(/\\(?!\|)/g, '\\\\').replace(/</g, '&lt;')
       .replace(/(^|\n)(>[^\n]*)\n(?=[^>\n])/g, (m, a, q, o) => (o === 0 && i > 0 && !parts[i - 1].endsWith('\n') ? m : `${a}${q}\n\n`)))).join('');
     return `<div class="cv-md cv-umd">${withCodeCopy(DOMPurify.sanitize(chatUserMarked.parse(src)))}</div>`;
   } catch { return `<div class="cv-plain">${esc(text)}</div>`; }

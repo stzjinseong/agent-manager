@@ -106,7 +106,7 @@ T.eq('Ctrl/⌘+Z 되돌리기', await val(), 'hello world');
 
 // ---- 6. 붙여넣기 ----
 const paste = (t, html) => ev(`(() => { const dt = new DataTransfer(); ${t != null ? `dt.setData('text/plain', ${JSON.stringify(t)});` : ''} ${html ? `dt.setData('text/html', ${JSON.stringify(html)});` : ''} document.querySelector('.cv-rich-ed').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); return 1; })()`);
-await clear(); await paste('화면\t증상\n로그인\t흰 화면\n'); T.eq('엑셀 → 표', await val(), '| 화면 | 증상 |\n| --- | --- |\n| 로그인 | 흰 화면 |');
+await clear(); await paste('화면\t증상\n로그인\t흰 화면\n'); T.eq('엑셀 → 표(다음 줄로)', await val(), '| 화면 | 증상 |\n| --- | --- |\n| 로그인 | 흰 화면 |\n');
 T.eq('표 제안 띠', await ev(`!document.querySelector('.cv-pbar').hidden`), true);
 await ev(`document.querySelector('.cv-pbar [data-pb=do]').click()`); T.eq('표 원래대로', await val(), '화면\t증상\n로그인\t흰 화면\n');
 const LOG = '[12:03:41] ERROR Login failed\n    at verify (auth.js:88:13)\n    at handler (server.js:2912:5)';

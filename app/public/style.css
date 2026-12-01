@@ -3119,5 +3119,21 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed pre { font-family: var(--mono); font-size: 12px; background: var(--term-bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 2px 0; color: var(--text-2); white-space: pre-wrap; }
 .cv-rich-ed pre code { background: none; border: 0; padding: 0; color: inherit; }
 .cv-rich-ed s { color: var(--dim); }
+/* 서식 보기의 표 · 링크(richinput.js LivePreview): 커서가 밖이면 표로 그리고 줄은 숨김, 안이면 글 그대로(테두리 칸) */
+.cv-rich-ed .cv-rt-hide { display: none; }
+.cv-rich-ed .cv-rt { position: relative; width: fit-content; max-width: 100%; overflow-x: auto; margin: 3px 0; cursor: pointer; border-radius: 6px;
+  outline: 1px dashed transparent; outline-offset: 2px; white-space: normal; user-select: none; }
+.cv-rich-ed .cv-rt:hover { outline-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.cv-rich-ed .cv-rt table { border-collapse: collapse; font-size: 12.5px; line-height: 1.5; }
+.cv-rich-ed .cv-rt :is(th, td) { border: 1px solid var(--line-2); padding: 3px 8px; text-align: left; vertical-align: top; }
+.cv-rich-ed .cv-rt th { background: var(--surface-2); font-weight: 600; }
+.cv-rich-ed .cv-rt a { color: var(--accent-hi); text-decoration: underline; text-underline-offset: 2px; }
+.cv-rich-ed p.cv-rt-raw { font-family: var(--mono); font-size: 12px; color: var(--text-2); background: var(--term-bg); padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-top-width: 0; border-bottom-width: 0; }
+.cv-rich-ed p.cv-rt-raw.cv-rt-first { border-top-width: 1px; border-radius: 6px 6px 0 0; padding-top: 3px; margin-top: 2px; }
+.cv-rich-ed p.cv-rt-raw.cv-rt-last { border-bottom-width: 1px; border-radius: 0 0 6px 6px; padding-bottom: 3px; margin-bottom: 2px; }
+:root[data-theme="light"] .cv-rich-ed p.cv-rt-raw { background: var(--surface-2); }
+.cv-rich-ed .cv-rl-hide { display: none; }
+.cv-rich-ed .cv-rl { color: var(--accent-hi); text-decoration: underline; text-underline-offset: 2px; }
 .cv-rich-ed blockquote { margin: 2px 0; }
 :root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }

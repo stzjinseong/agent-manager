@@ -234,8 +234,10 @@
     const tb = tsvTable(t);
     if (tb) {
       e.preventDefault();
-      put(s, en, tb);
-      offer(T('표로 바꿨어요 ({n}줄)', { n: tb.split('\n').length - 2 }), T('원래대로'), () => { const i = findAt(tb, s); if (i >= 0) put(i, i + tb.length, t); });
+      // 표 다음은 새 줄에서 이어 쓴다 — 표 마지막 줄 바로 뒤 글은 표의 줄이 되고, 서식 보기에선 커서가 표 밖이어야 표로 보인다
+      const nl = v.slice(en).startsWith('\n') ? '' : '\n';
+      put(s, en, tb + nl, tb.length + 1, tb.length + 1);
+      offer(T('표로 바꿨어요 ({n}줄)', { n: tb.split('\n').length - 2 }), T('원래대로'), () => { const x = tb + nl, i = findAt(x, s); if (i >= 0) put(i, i + x.length, t); });
       return;
     }
     if (looksCode(t)) {

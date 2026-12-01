@@ -65,7 +65,7 @@ await set('1. a'); await shiftEnter(); eq('번호 이어가기', await val(), '1
 await set('그냥 글'); await shiftEnter(); eq('목록 아니면 보통 개행', await val(), '그냥 글\n');
 // 붙여넣기
 const paste = (t) => ev(`(()=>{const dt=new DataTransfer();dt.setData('text/plain',${JSON.stringify(t)});chatForm.text.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true}));return 1})()`);
-await set(''); await paste('화면\t증상\n로그인\t흰 화면\n'); eq('엑셀 → 표', await val(), '| 화면 | 증상 |\n| --- | --- |\n| 로그인 | 흰 화면 |');
+await set(''); await paste('화면\t증상\n로그인\t흰 화면\n'); eq('엑셀 → 표(다음 줄로)', await val(), '| 화면 | 증상 |\n| --- | --- |\n| 로그인 | 흰 화면 |\n');
 eq('표 제안 띠', await ev(`!document.querySelector('.cv-pbar').hidden && document.querySelector('.cv-pbar .pb-t').textContent`), '표로 바꿨어요 (1줄)');
 await sleep(300); await cdp('Page.captureScreenshot').then((r) => fs.writeFileSync(`${DIR}/real-table${MAC ? '-mac' : ''}.png`, Buffer.from(r.result.data, 'base64')));
 await ev(`document.querySelector('.cv-pbar [data-pb=do]').click()`); eq('표 원래대로', await val(), '화면\t증상\n로그인\t흰 화면\n');

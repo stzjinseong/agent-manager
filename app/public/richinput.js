@@ -164,6 +164,141 @@
     return { type: 'doc', content: out.length ? out : [para('')] };
   }
 
+  // ======== 표 · 링크 보기 (문서는 그대로 두고 보이는 모습만 바꾼다) ========
+  // 표 줄과 링크는 문서 안에서 계속 '글'이다(| a | b | · [글](주소)). 커서가 그 표 · 링크 밖에 있을 때만 화면에서 표로 그리고
+  // 기호를 숨긴다(ProseMirror 장식). 커서가 들어가면 글 그대로 펼친다. 문서를 바꾸지 않으므로 보내는 글은 언제나 쓴 글 그대로다
+  const TBL_DELIM = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+  function tblCells(line) {
+    let s = line.trim();
+    if (s.startsWith('|')) s = s.slice(1);
+    if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+    const out = [];
+    let c = '';
+    for (let i = 0; i < s.length; i++) {
+      if (s[i] === '\\' && s[i + 1] === '|') { c += '|'; i++; } else if (s[i] === '|') { out.push(c.trim()); c = ''; } else c += s[i];
+    }
+    out.push(c.trim());
+    return out;
+  }
+  const escH = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // 칸 글: 인라인 코드 · 굵게 · 취소선 · 링크만(말풍선과 같은 모양)
+  function cellHtml(s) {
+    return s.split(/(`[^`\n]+`)/).map((p, i) => (i % 2 ? `<code>${escH(p.slice(1, -1))}</code>`
+      : escH(p).replace(/\*\*(\S(?:.*?\S)?)\*\*/g, '<b>$1</b>').replace(/~~(\S(?:.*?\S)?)~~/g, '<s>$1</s>')
+        .replace(/(^|[^!])\[([^\[\]]+)\]\(([^()\s]+)\)/g, '$1<a>$2</a>'))).join('');
+  }
+  // 맨 위 문단들에서 표(머리 줄 + 구분 줄 + 이어지는 줄, 빈 줄에서 끝)를 찾는다. GFM 과 같게 구분 줄의 칸 수가 머리 줄과 같아야 표
+  function findTables(doc) {
+    const kids = [];
+    doc.forEach((n, off) => kids.push({ n, off }));
+    const mdOf = (n) => { // 서식(굵게 등)이 없는 줄은 글 그대로가 마크다운이다 — 큰 글에서 줄마다 serialize 하지 않게
+      let marked = false;
+      n.forEach((c) => { if (c.marks.length) marked = true; });
+      return marked ? serialize(doc.type.create(null, [n])).md : n.textContent;
+    };
+    const isP = (k) => k && k.n.type.name === 'paragraph';
+    const out = [];
+    for (let i = 0; i + 1 < kids.length; i++) {
+      const a = kids[i], d = kids[i + 1];
+      if (!isP(a) || !isP(d) || !a.n.textContent.includes('|') || !TBL_DELIM.test(d.n.textContent) || !d.n.textContent.includes('-')) continue;
+      const head = mdOf(a.n), delim = mdOf(d.n);
+      if (!TBL_DELIM.test(delim) || tblCells(head).length !== tblCells(delim).length) continue;
+      const rows = [a, d];
+      let j = i + 2;
+      while (isP(kids[j]) && kids[j].n.textContent.trim()) rows.push(kids[j++]);
+      const lines = rows.map((r) => (r === a ? head : r === d ? delim : mdOf(r.n)));
+      out.push({ from: a.off, to: rows.at(-1).off + rows.at(-1).n.nodeSize, rows: rows.map((r) => ({ from: r.off, to: r.off + r.n.nodeSize })), lines });
+      i = j - 1;
+    }
+    return out;
+  }
+  const tableMemo = new Map(); // 같은 표 글 → 같은 HTML(글 한 자 칠 때마다 모든 표를 다시 그리지 않게). 너무 커지면 비운다
+  function tableHtml(lines) {
+    const k = lines.join('\n');
+    let h = tableMemo.get(k);
+    if (h == null) { if (tableMemo.size > 500) tableMemo.clear(); tableMemo.set(k, (h = tableHtmlRaw(lines))); }
+    return h;
+  }
+  function tableHtmlRaw(lines) {
+    const n = tblCells(lines[0]).length;
+    const al = tblCells(lines[1]).map((c) => (c.startsWith(':') && c.endsWith(':') ? 'center' : c.endsWith(':') ? 'right' : ''));
+    const row = (l, tag) => `<tr>${Array.from({ length: n }, (_, k) => `<${tag}${al[k] ? ` style="text-align:${al[k]}"` : ''}>${cellHtml(tblCells(l)[k] ?? '')}</${tag}>`).join('')}</tr>`;
+    return `<table><thead>${row(lines[0], 'th')}</thead><tbody>${lines.slice(2).map((l) => row(l, 'td')).join('')}</tbody></table>`;
+  }
+  const LINK_RE = /(^|[^!\\])\[([^\[\]\n]+)\]\(([^()\s]+)\)/g;
+  function LivePreview(T) {
+    const { Extension, Plugin, PluginKey, Decoration, DecorationSet, TextSelection } = T;
+    if (!Decoration) return Extension.create({ name: 'amLivePreview' }); // 예전 번들(캐시)이면 없이
+    const key = new PluginKey('amLivePreview');
+    const tip = typeof _t === 'function' ? _t('눌러서 고치기') : '눌러서 고치기';
+    const caretTo = (view, pos) => { view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, pos)).scrollIntoView()); view.focus(); };
+    function decos(state) {
+      const { doc, selection: sel } = state, out = [];
+      for (const t of key.getState(state)) {
+        if (sel.from <= t.to - 1 && sel.to >= t.from + 1) { // 커서가 표 안(첫 줄 맨 앞 · 마지막 줄 끝 포함) = 글 그대로 펼침
+          t.rows.forEach((r, k) => out.push(Decoration.node(r.from, r.to, { class: `cv-rt-raw${k === 0 ? ' cv-rt-first' : ''}${k === t.rows.length - 1 ? ' cv-rt-last' : ''}` })));
+          continue;
+        }
+        const html = tableHtml(t.lines);
+        out.push(Decoration.widget(t.from, (view, getPos) => {
+          const w = document.createElement('div');
+          w.className = 'cv-rt';
+          w.contentEditable = 'false';
+          w.title = tip;
+          w.innerHTML = html;
+          // 누른 줄 끝으로 커서(머리 줄 = 첫 줄, 본문 k 번째 = k+2 번째 줄). 위치는 누를 때 다시 찾는다(그 사이 글이 바뀌었을 수 있다)
+          w.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            const now = key.getState(view.state).find((x) => x.from === getPos());
+            if (!now) return;
+            const tr = e.target.closest?.('tr'), body = tr?.parentElement?.tagName === 'TBODY';
+            const k = !tr ? now.rows.length - 1 : body ? Math.min(now.rows.length - 1, 2 + tr.sectionRowIndex) : 0;
+            caretTo(view, now.rows[k].to - 1);
+          });
+          return w;
+        }, { side: -1, key: `t${html}`, stopEvent: () => true, ignoreSelection: true }));
+        t.rows.forEach((r) => out.push(Decoration.node(r.from, r.to, { class: 'cv-rt-hide' })));
+      }
+      // 링크: 커서가 밖이면 '[' · '](주소)' 를 숨기고 글만 링크 모양으로. 인라인 코드 안 · 코드 블록 · 그림(![..](..))은 그대로
+      const code = state.schema.marks.code;
+      doc.descendants((n, pos) => {
+        if (n.type.name === 'codeBlock') return false;
+        if (!n.isTextblock) return true;
+        const text = n.textContent;
+        if (!text.includes('](')) return false;
+        for (const m of text.matchAll(LINK_RE)) {
+          const s = pos + 1 + m.index + m[1].length, e = s + m[0].length - m[1].length, ls = s + 1, le = ls + m[2].length;
+          // 커서가 링크 바로 앞 · 바로 뒤여도 펼친다 — 숨긴 ')' 뒤에 커서가 있으면 브라우저가 친 글을 보이는 링크 글 끝에 넣었다(실측)
+          if ((sel.from <= e && sel.to >= s) || (code && doc.rangeHasMark(s, e, code))) continue;
+          out.push(Decoration.inline(s, ls, { class: 'cv-rl-hide' }), Decoration.inline(ls, le, { class: 'cv-rl', title: m[3] }), Decoration.inline(le, e, { class: 'cv-rl-hide' }));
+        }
+        return false;
+      });
+      return DecorationSet.create(doc, out);
+    }
+    // 화살표로 접힌 표에 들어가기 — 숨긴 줄은 브라우저가 건너뛰므로 직접 옮긴다(↓ → 첫 줄 맨 앞, ↑ → 마지막 줄 끝, → · ← 도 같게)
+    function handleKeyDown(view, e) {
+      if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return false;
+      const fwd = e.key === 'ArrowDown' || e.key === 'ArrowRight', back = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+      if (!fwd && !back) return false;
+      const { selection: sel } = view.state, $f = sel.$from;
+      if (!sel.empty || $f.depth !== 1) return false;
+      const dir = { ArrowDown: 'down', ArrowUp: 'up', ArrowRight: 'right', ArrowLeft: 'left' }[e.key];
+      const t = key.getState(view.state).find((x) => (fwd ? x.from === $f.after(1) : x.to === $f.before(1)));
+      if (!t || !view.endOfTextblock(dir)) return false;
+      caretTo(view, fwd ? t.from + 1 : t.to - 1);
+      return true;
+    }
+    return Extension.create({
+      name: 'amLivePreview',
+      addProseMirrorPlugins: () => [new Plugin({
+        key,
+        state: { init: (_, s) => findTables(s.doc), apply: (tr, v, _o, s) => (tr.docChanged ? findTables(s.doc) : v) },
+        props: { decorations: decos, handleKeyDown },
+      })],
+    });
+  }
+
   // ======== 편집기 만들기 ========
   function makeExtensions() {
     const T = window.Tiptap;
@@ -227,6 +362,7 @@
     });
     const noRules = { addInputRules: () => [], addPasteRules: () => [] };
     return [
+      LivePreview(T),
       StarterKit.configure({
         italic: false, underline: false, link: false, horizontalRule: false, hardBreak: false, trailingNode: false,
         bold: false, strike: false, code: false, // 아래에서 입력 규칙만 뺀 것으로 다시 넣는다
