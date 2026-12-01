@@ -4233,6 +4233,7 @@ function skinColorsHTML(t) {
 const FONT_KEYS = { ui: 'am.font.ui', term: 'am.font.term', lh: 'am.font.lh' };
 const BASE_UI = getComputedStyle(document.documentElement).getPropertyValue('--ui-family').trim();
 const BASE_MONO = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim();
+const BASE_MONO_KO = getComputedStyle(document.documentElement).getPropertyValue('--mono-ko').trim();
 function fontPrefs() {
   const get = (k) => { try { return (localStorage.getItem(k) || '').trim(); } catch { return ''; } };
   // CLI 행간(xterm lineHeight, 글자 높이의 배수) — 같은 글꼴도 PC(화면 배율·글꼴 파일)마다 줄 사이가 달라 보여 PC 마다 맞춘다
@@ -4244,6 +4245,7 @@ function applyFonts() {
   const f = fontPrefs(), root = document.documentElement.style;
   if (f.ui) root.setProperty('--ui-family', fontStack(f.ui, BASE_UI)); else root.removeProperty('--ui-family');
   if (f.term) root.setProperty('--mono', fontStack(f.term, BASE_MONO)); else root.removeProperty('--mono');
+  if (f.term) root.setProperty('--mono-ko', fontStack(f.term, BASE_MONO_KO)); else root.removeProperty('--mono-ko'); // 채팅 글 속 코드(한글 대체 글꼴 포함)
   const fam = fontStack(f.term, BASE_MONO);
   let refit = false;
   if (term.options.fontFamily !== fam) { term.options.fontFamily = fam; refit = true; }

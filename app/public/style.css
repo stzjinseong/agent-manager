@@ -34,6 +34,8 @@
   --radius: 14px;
   /* 시스템 고정폭: macOS SF Mono/Menlo, Windows Cascadia Mono/Consolas */
   --mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace; /* 꾸미기 → 글꼴의 CLI 글꼴이 앞에 붙는다(app.js applyFonts) */
+  /* 채팅 글 속 코드용: 코드 글꼴에 한글이 없으면 Windows 는 굴림체로 그려 12px 에서 찌그러져 보였다 → 한글은 맑은 고딕 · 애플 SD 고딕 Neo(D2Coding 이 있으면 그것) */
+  --mono-ko: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "D2Coding", "Apple SD Gothic Neo", "Malgun Gothic", monospace; /* 한글 글꼴을 monospace 앞에 — 뒤에 두면 브라우저가 monospace 의 한글 대체(굴림체)를 먼저 쓴다. CLI 글꼴은 applyFonts 가 앞에 붙인다 */
   --ui-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 화면 글꼴도 같은 방식 */
 }
 * { box-sizing: border-box; }
@@ -2712,7 +2714,7 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 .cv-shots { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 2px; }
 .cv-shot { display: block; height: 64px; max-width: 160px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line-2); background: var(--surface); cursor: zoom-in; }
 .cv-shot:hover { border-color: var(--accent); }
-.cv-chip { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; font-family: var(--mono); font-size: 11.5px; color: var(--text-2); background: var(--surface); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-chip { display: inline-flex; gap: 6px; align-items: center; max-width: 100%; font-family: var(--mono-ko); font-size: 11.5px; color: var(--text-2); background: var(--surface); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cv-chip b { color: var(--done); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .cv-chip.err b { color: var(--decision); }
 .cv-chip.run b { color: var(--text); }
@@ -2763,8 +2765,8 @@ button.cv-more:hover { color: var(--text); }
 .cv-md :is(p, ul, ol, pre, table, blockquote) { margin: 6px 0; }
 .cv-md :is(ul, ol) { padding-left: 20px; }
 .cv-md :is(h1, h2, h3, h4) { font-size: 14px; margin: 12px 0 4px; }
-.cv-md code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); } /* 인라인 코드 = 인용 막대와 같은 주황 */
-.cv-md pre { font-family: var(--mono); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; color: var(--text-2); }
+.cv-md code { font-family: var(--mono-ko); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); } /* 인라인 코드 = 인용 막대와 같은 주황 */
+.cv-md pre { font-family: var(--mono-ko); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; color: var(--text-2); }
 .cv-md pre code { background: none; border: 0; padding: 0; color: inherit; }
 /* 복사 버튼 — 코드 블록 우상단 · 답 이름줄 오른쪽 · 계획 질문줄 오른쪽. 마우스를 올렸을 때만(터치 화면은 항상) */
 .cv-copy { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
@@ -2794,7 +2796,7 @@ button.cv-more:hover { color: var(--text); }
 .cv-perm { background: var(--surface); border: 1px solid var(--line-2); border-radius: 10px; padding: 10px 12px; }
 .cv-q { font-weight: 600; margin-bottom: 6px; }
 .cv-q::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--decision); margin-right: 8px; vertical-align: 1px; }
-.cv-perm code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.cv-perm code { font-family: var(--mono-ko); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 5px; border-radius: 4px; overflow-wrap: anywhere; }
 .cv-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cv-btns button { all: unset; cursor: pointer; border-radius: 7px; padding: 3px 11px; font-size: 12px; background: var(--surface-3); color: var(--text-2); }
 .cv-btns button:hover { color: var(--text); }
@@ -3115,8 +3117,8 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed ul[data-type="taskList"] > li > label input { display: inline-block; width: auto; height: auto; padding: 0; margin: 0; border: 0; box-shadow: none; accent-color: var(--accent); cursor: pointer; vertical-align: -2px; }
 .cv-rich-ed ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
 .cv-rich-ed ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--dim); text-decoration: line-through; }
-.cv-rich-ed code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); }
-.cv-rich-ed pre { font-family: var(--mono); font-size: 12px; background: var(--term-bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 2px 0; color: var(--text-2); white-space: pre-wrap; }
+.cv-rich-ed code { font-family: var(--mono-ko); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); }
+.cv-rich-ed pre { font-family: var(--mono-ko); font-size: 12px; background: var(--term-bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 2px 0; color: var(--text-2); white-space: pre-wrap; }
 .cv-rich-ed pre code { background: none; border: 0; padding: 0; color: inherit; }
 .cv-rich-ed s { color: var(--dim); }
 /* 서식 보기의 표 · 링크(richinput.js LivePreview): 커서가 밖이면 표로 그리고 줄은 숨김, 안이면 글 그대로(테두리 칸) */
@@ -3128,7 +3130,7 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed .cv-rt :is(th, td) { border: 1px solid var(--line-2); padding: 3px 8px; text-align: left; vertical-align: top; }
 .cv-rich-ed .cv-rt th { background: var(--surface-2); font-weight: 600; }
 .cv-rich-ed .cv-rt a { color: var(--accent-hi); text-decoration: underline; text-underline-offset: 2px; }
-.cv-rich-ed p.cv-rt-raw { font-family: var(--mono); font-size: 12px; color: var(--text-2); background: var(--term-bg); padding: 0 10px;
+.cv-rich-ed p.cv-rt-raw { font-family: var(--mono-ko); font-size: 12px; color: var(--text-2); background: var(--term-bg); padding: 0 10px;
   border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-top-width: 0; border-bottom-width: 0; }
 .cv-rich-ed p.cv-rt-raw.cv-rt-first { border-top-width: 1px; border-radius: 6px 6px 0 0; padding-top: 3px; margin-top: 2px; }
 .cv-rich-ed p.cv-rt-raw.cv-rt-last { border-bottom-width: 1px; border-radius: 0 0 6px 6px; padding-bottom: 3px; margin-bottom: 2px; }
