@@ -2810,7 +2810,7 @@ button.cv-more:hover { color: var(--text); }
 .cv-typing i:nth-child(2) { animation-delay: .15s; }
 .cv-typing i:nth-child(3) { animation-delay: .3s; }
 @keyframes cv-blink { 50% { opacity: .25; } }
-.cv-comp { padding: 8px 12px 0; border-top: 1px solid var(--line); } /* 좌우 12px — 2px 일 땐 입력 상자가 채팅 테두리에 붙어 보였다 */
+.cv-comp { padding: 8px 2px 0; border-top: 1px solid var(--line); }
 .cv-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px 6px 6px 18px; } /* 왼쪽 18px — 12px 일 땐 글이 테두리에 붙어 보였다 */
 .cv-box:focus-within { border-color: rgb(var(--ink) / .2); }
 /* 칸 안의 글상자엔 공통 포커스 링(코랄 3px)을 끈다 — 링이 바깥 상자 안쪽에 한 겹 더 생겨 겹쳐 보였다. 포커스는 바깥 상자 테두리만 진하게 */
