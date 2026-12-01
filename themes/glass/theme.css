@@ -308,9 +308,12 @@
 
 /* 채팅 입력 상자 — 글래스의 입력칸 공통 바탕(아래 4)이 채팅 글상자에도 칠해져 상자 안에 칸이 한 겹 더 생겼는데, 칸 여백이 0 이라
    '/ 눌러 메시지 보내기' 안내가 칸 왼쪽 끝에 닿았다 → 칸을 왼쪽으로 늘리고(상자 왼쪽 여백 12 → 6px) 칸 안 여백 10px, 안내도 그만큼 */
-:root[data-skin="glass"] .cv-box { padding-left: 6px; }
+/* 글 시작은 상자 테두리에서 18px(기본 테마와 같게) — 6px 상자 여백만 두었을 땐 서식 보기 글과 서식 버튼 줄이 테두리에 붙어 보였다 */
+:root[data-skin="glass"] .cv-box { padding-left: 8px; }
 :root[data-skin="glass"] .cv-box textarea { padding: 4px 10px; border-radius: 8px; }
-:root[data-skin="glass"] .cv-kbd-hint { left: 16px; }
+:root[data-skin="glass"] .cv-box .cv-rich-ed { padding-left: 10px; padding-right: 10px; }
+:root[data-skin="glass"] .cv-box .cv-fmt { margin-left: 4px; }
+:root[data-skin="glass"] .cv-kbd-hint { left: 18px; }
 
 /* 4) 컨트롤 — 반투명 버튼 · 입력칸, 강조 버튼은 보라→남색 그라데이션 */
 :root[data-skin="glass"] .btn { border-color: var(--line-2); }
