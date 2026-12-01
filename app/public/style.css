@@ -2763,9 +2763,9 @@ button.cv-more:hover { color: var(--text); }
 .cv-md :is(p, ul, ol, pre, table, blockquote) { margin: 6px 0; }
 .cv-md :is(ul, ol) { padding-left: 20px; }
 .cv-md :is(h1, h2, h3, h4) { font-size: 14px; margin: 12px 0 4px; }
-.cv-md code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
+.cv-md code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); } /* 인라인 코드 = 인용 막대와 같은 주황 */
 .cv-md pre { font-family: var(--mono); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; color: var(--text-2); }
-.cv-md pre code { background: none; border: 0; padding: 0; }
+.cv-md pre code { background: none; border: 0; padding: 0; color: inherit; }
 /* 복사 버튼 — 코드 블록 우상단 · 답 이름줄 오른쪽 · 계획 질문줄 오른쪽. 마우스를 올렸을 때만(터치 화면은 항상) */
 .cv-copy { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
   background: var(--surface-2); color: var(--dim); border: 1px solid var(--line); opacity: 0; transition: opacity .12s, color .12s; }
@@ -3115,9 +3115,9 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed ul[data-type="taskList"] > li > label input { display: inline-block; width: auto; height: auto; padding: 0; margin: 0; border: 0; box-shadow: none; accent-color: var(--accent); cursor: pointer; vertical-align: -2px; }
 .cv-rich-ed ul[data-type="taskList"] > li > div { flex: 1; min-width: 0; }
 .cv-rich-ed ul[data-type="taskList"] > li[data-checked="true"] > div { color: var(--dim); text-decoration: line-through; }
-.cv-rich-ed code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; }
+.cv-rich-ed code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); }
 .cv-rich-ed pre { font-family: var(--mono); font-size: 12px; background: var(--term-bg); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 10px; margin: 2px 0; color: var(--text-2); white-space: pre-wrap; }
-.cv-rich-ed pre code { background: none; border: 0; padding: 0; }
+.cv-rich-ed pre code { background: none; border: 0; padding: 0; color: inherit; }
 .cv-rich-ed s { color: var(--dim); }
 .cv-rich-ed blockquote { margin: 2px 0; }
 :root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }
