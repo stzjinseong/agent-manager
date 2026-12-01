@@ -5396,8 +5396,33 @@ const CHAT_IMG_PATH_RE = new RegExp(String.raw`(${'```'}[\s\S]*?${'```'}|${'`'}[
 // 마크다운은 링크 주소 안의 '\문장부호' 도 이스케이프로 풀어 '\' 를 지운다 — Windows 경로 'QAReports\_capture' 가 'QAReports_capture' 로
 // 바뀌어 없는 파일을 찾았다(실측 11-23 W245 '02b_main.jpg' Could not load image). 문장부호 앞 '\' 를 두 번 써서 원래 경로가 나오게 한다
 const mdPathEsc = (p) => p.replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\');
+// 한국어 굵게 보정: 마크다운은 닫는 '**' 바로 앞이 문장부호면 뒤에 글자(조사)가 붙을 때 굵게로 치지 않는다
+// ('**설정(config)**을' · '**"중요"**는' 이 별표 그대로 보였다). 여는 쪽도 같다('을**(괄호)**'). 이런 짝만 <strong> 으로 바꾸고
+// 규칙대로 굵게가 되는 짝은 그대로 둔다. 코드(``` · `…`) 안은 건드리지 않는다(부르는 쪽이 코드 조각을 나눠 넘긴다). 서식 보기 입력칸은 이미 굵게로 보인다
+// 코드 조각은 자리표(사설 영역 글자)로 가려 두고 찾는다 — '**`x`(y)**는' 처럼 굵게 안에 코드가 있어도 짝을 찾게. 결과는 표지 글자
+// (U+E010 · U+E011)로 남기고, 부르는 쪽이 다른 처리(< 이스케이프 등)를 마친 뒤 boldTags 로 <strong> 으로 바꾼다
+const MD_PUNCT = /[\p{P}\p{S}]/u, MD_WS = /\s/u;
+function boldFix(text) {
+  const parts = String(text).split(USER_MD_CODE_RE), ph = [];
+  const masked = parts.map((s, i) => {
+    if (!(i % 2)) return s;
+    const k = s.includes('\n') ? `\n${i}\n` : `${i}`; // 여러 줄 코드 블록은 줄바꿈으로 감싸 굵게 짝이 넘어가지 않게
+    ph.push([k, s]);
+    return k;
+  }).join('');
+  let out = masked.replace(/\*\*(?=[^\s*])([^*\n]*?[^\s*])\*\*/g, (m, c, i, all) => {
+    const p = all[i - 1], n = all[i + m.length];
+    const open = !MD_PUNCT.test(c[0]) || p == null || MD_WS.test(p) || MD_PUNCT.test(p);
+    const close = !MD_PUNCT.test(c.at(-1)) || n == null || MD_WS.test(n) || MD_PUNCT.test(n);
+    return open && close ? m : `${c}`;
+  });
+  for (const [k, s] of ph) out = out.replace(k, () => s);
+  return out;
+}
+const boldTags = (s) => s.replace(//g, '<strong>').replace(//g, '</strong>');
 function chatMdParse(text) {
   text = String(text).replace(CHAT_IMG_PATH_RE, (m, code, alt, p1, p2) => code ?? `![${alt}](<${mdPathEsc(p1 ?? p2)}>)`);
+  text = boldTags(boldFix(text));
   chatMarked ??= new marked.Marked({ renderer: {
     image(href, title, alt) {
       if (!href) return false;
@@ -5474,6 +5499,9 @@ function chatMd(text) {
 // 쓴 글 그대로 보여야 하는 것은 살린다: 한 줄 바꿈은 줄바꿈(breaks), 경로의 '\' 는 이스케이프로 먹히지 않게 두 번, '<' 는 태그가 아닌 글자로.
 // 코드(``` 블록 · `한 줄`) 안은 원문 그대로 둔다
 let chatUserMarked = null;
+// Claude Code 는 붙여 넣은 글(앱은 여러 줄 지시를 붙여넣기로 보낸다)을 기록에 <pasted_content id="…"> … </pasted_content id="…"> 로 감싸 둔다.
+// 사용자가 쓴 글이 아니므로 말풍선 · 지난 지시 목록에서는 감싸개만 뺀다(안의 글은 그대로)
+const unwrapPaste = (t) => String(t ?? '').replace(/<pasted_content id="[^"\n]*">\n?/g, '').replace(/\n?<\/pasted_content id="[^"\n]*">/g, '');
 const USER_MD_CODE_RE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
 function chatUserMd(text) {
   if (!window.marked || !window.DOMPurify) return `<div class="cv-plain">${esc(text)}</div>`;
@@ -5481,10 +5509,10 @@ function chatUserMd(text) {
     chatUserMarked ??= new marked.Marked({ gfm: true, breaks: true });
     // 인용 줄 바로 다음의 일반 줄은 마크다운에선 인용에 이어 붙지만(lazy continuation) 서식 보기에선 따로 보인다. 빈 줄을 끼워 같게.
     // 코드 조각 바로 뒤에서 시작하는 조각의 맨 앞은 줄 시작이 아니므로 건너뛴다
-    const parts = String(text).split(USER_MD_CODE_RE);
+    const parts = boldFix(text).split(USER_MD_CODE_RE);
     // 역슬래시는 글자 그대로 보이게 두 번 쓴다(C:\Users\_x). 단 '\|' 는 표 칸 안의 | (엑셀 붙여넣기가 이렇게 넣는다) — 두 번 쓰면 칸이 갈려 표가 깨졌다
-    const src = parts.map((s, i) => (i % 2 ? s : s.replace(/\\(?!\|)/g, '\\\\').replace(/</g, '&lt;')
-      .replace(/(^|\n)(>[^\n]*)\n(?=[^>\n])/g, (m, a, q, o) => (o === 0 && i > 0 && !parts[i - 1].endsWith('\n') ? m : `${a}${q}\n\n`)))).join('');
+    const src = parts.map((s, i) => (i % 2 ? s : boldTags(s.replace(/\\(?!\|)/g, '\\\\').replace(/</g, '&lt;')
+      .replace(/(^|\n)(>[^\n]*)\n(?=[^>\n])/g, (m, a, q, o) => (o === 0 && i > 0 && !parts[i - 1].endsWith('\n') ? m : `${a}${q}\n\n`))))).join('');
     return `<div class="cv-md cv-umd">${withCodeCopy(DOMPurify.sanitize(chatUserMarked.parse(src)))}</div>`;
   } catch { return `<div class="cv-plain">${esc(text)}</div>`; }
 }
@@ -5677,7 +5705,7 @@ function chatItemHtml(x) {
   let h = '';
   const relay = x.k === 'u' && RELAY_RE.exec(x.text || '');
   if (relay) h = `<div class="cv-ev cv-u cv-relay"><div class="cv-lab"><button type="button" class="cv-relay-from" data-goto-worker="${esc(relay[1])}" title="${esc(_t('{id} 로 가기', { id: relay[1] }))}">${LINK_SVG}${esc(_t('{id} 에게서', { id: relay[1] }))}</button>${chatTime(x.ts)}</div><div class="cv-msg">${esc(x.text.slice(relay[0].length).trim())}${chatAtt(x)}</div></div>`;
-  else if (x.k === 'u') h = `<div class="cv-ev cv-u"><div class="cv-lab"><b>${_t('나')}</b>${chatTime(x.ts)}</div><div class="cv-msg cv-msg-md">${chatUserMd(x.text)}${chatAtt(x)}</div></div>`;
+  else if (x.k === 'u') h = `<div class="cv-ev cv-u"><div class="cv-lab"><b>${_t('나')}</b>${chatTime(x.ts)}</div><div class="cv-msg cv-msg-md">${chatUserMd(unwrapPaste(x.text))}${chatAtt(x)}</div></div>`;
   else if (x.k === 'a') h = chatMd(x.text);
   else if (x.k === 'n') h = `<div class="cv-ev cv-n"><span class="cv-dot"></span><div class="cv-sys">${esc(x.text)}</div></div>`;
   else if (x.k === 'x') h = `<div class="cv-ev cv-n"><span class="cv-dot"></span><div class="cv-sys">${_t('사용자가 중단함')} · ${chatTime(x.ts)}</div></div>`;
@@ -6964,7 +6992,7 @@ function histItems() {
   if (!w) return out;
   const since = w.startedAt || 0; // 서버 시각
   const saved = histLoad().filter((x) => x.w === w.id && x.at - clockSkew >= since && (!x.s || !w.sessionId || x.s === w.sessionId));
-  const mine = chatData.wid === w.id ? chatData.items.filter((x) => x.k === 'u' && x.text && x.ts >= since).map((x) => ({ t: x.text, w: w.id, at: x.ts + clockSkew })) : [];
+  const mine = chatData.wid === w.id ? chatData.items.filter((x) => x.k === 'u' && x.text && x.ts >= since).map((x) => ({ t: unwrapPaste(x.text), w: w.id, at: x.ts + clockSkew })) : [];
   for (const x of [...saved, ...mine].sort((a, b) => b.at - a.at)) {
     const k = x.t.trim();
     if (!k || seen.has(k)) continue;

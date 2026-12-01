@@ -116,6 +116,24 @@ T.eq('그림 경로 <감싼> \\_', await imgOf(`![캡처](<${IMG}>)`), [IMG]);
 T.eq('그림 경로 안 감싼 \\_', await imgOf(`![캡처](${IMG.replace(' ', '_')})`), [IMG.replace(' ', '_')]);
 T.eq('그림 경로 한 답에 둘', await imgOf(`![a](<${IMG}>)\n\n![b](C:\\x\\_y.png)`), [IMG, 'C:\\x\\_y.png']);
 T.eq('코드 안 그림 문법은 그대로', await imgOf('`![a](<C:\\x\\_y.png>)`'), []);
+// 한국어 굵게 보정: 닫는 ** 앞이 문장부호 + 뒤에 조사 → 마크다운은 별표 그대로. 말풍선 · 답 글 모두 굵게로
+const strongs = (fn, md) => ev(`(() => { const d = document.createElement('div'); d.innerHTML = ${fn}(${JSON.stringify(md)}); return [[...d.querySelectorAll('strong')].map((x) => x.textContent), d.textContent.includes('**')]; })()`);
+for (const fn of ['chatUserMd', 'chatMd']) {
+  T.eq(`${fn} 굵게 보정 괄호+조사`, await strongs(fn, '**설정(config)**을 바꿔요'), [['설정(config)'], false]);
+  T.eq(`${fn} 굵게 보정 따옴표+조사`, await strongs(fn, '**"중요"**는 꼭'), [['"중요"'], false]);
+  T.eq(`${fn} 굵게 보정 여는 쪽`, await strongs(fn, '이건**(괄호)** 끝'), [['(괄호)'], false]);
+  T.eq(`${fn} 보통 굵게는 그대로`, await strongs(fn, '**설정**을 **a** b'), [['설정', 'a'], false]);
+  T.eq(`${fn} 한 줄에 둘`, await strongs(fn, '**가)**나 **다"**라'), [['가)', '다"'], false]);
+  T.eq(`${fn} 코드 안은 그대로`, await strongs(fn, '`**설정(x)**을`'), [[], true]);
+  T.eq(`${fn} 코드 블록 안은 그대로`, await strongs(fn, '```\n**설정(x)**을\n```'), [[], true]);
+  T.eq(`${fn} 짝 없는 별표 그대로`, await strongs(fn, 'a ** b)**c'), [[], true]);
+  T.eq(`${fn} 굵게 안 코드`, await ev(`(() => { const d = document.createElement('div'); d.innerHTML = ${fn}('**\`x\`(y)**는'); return d.querySelector('strong code')?.textContent; })()`), 'x');
+}
+// 붙여넣기 감싸개(<pasted_content id="…">)는 말풍선 · 지난 지시에서 빼기
+const wrapped = '<pasted_content id="ab12">\n첫 줄\n둘째 줄\n</pasted_content id="ab12">\n덧붙인 말';
+T.eq('감싸개 빼기', await ev(`unwrapPaste(${JSON.stringify(wrapped)})`), '첫 줄\n둘째 줄\n덧붙인 말');
+T.eq('말풍선에 감싸개 없음', await ev(`(() => { const h = chatItemHtml({ k: 'u', seq: -90, rev: 0, ts: Date.now(), text: ${JSON.stringify(wrapped)} }); return [h.includes('pasted_content'), h.includes('첫 줄')]; })()`), [false, true]);
+T.eq('감싸개 없는 글은 그대로', await ev(`unwrapPaste('<b>태그</b> <pasted_content> 글')`), '<b>태그</b> <pasted_content> 글');
 T.eq('키 안내에 4', await ev(`keysGuideHtml().includes('줄마다 답하기') || keysGuideHtml().includes('Reply per line')`), true);
 
 if (b.logs.length) console.log(b.logs.join('\n'));
