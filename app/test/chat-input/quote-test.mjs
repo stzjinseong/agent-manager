@@ -109,6 +109,13 @@ const r2 = await ev(`chatUserMd(${JSON.stringify('> 인용\n\n본문')})`);
 T.eq('빈 줄 있는 인용은 그대로', (r2.match(/<blockquote/g) || []).length === 1 && /<\/blockquote>\s*<p>본문<\/p>/.test(r2), true);
 const r3 = await ev(`chatUserMd(${JSON.stringify('> 가\n> 나')})`);
 T.eq('여러 줄 인용은 하나로', (r3.match(/<blockquote/g) || []).length, 1);
+// 답 속 그림 경로: '\_' 같은 '\문장부호' 가 마크다운에 지워지지 않아야 한다(<경로> 로 감싼 것 · 안 감싼 것 · 공백 경로)
+const IMG = 'C:\\Users\\a\\QAReports\\_capture\\b c\\06a_x.jpg';
+const imgOf = (md) => ev(`(() => { const d = document.createElement('div'); d.innerHTML = chatMd(${JSON.stringify(md)}); return [...d.querySelectorAll('img.cv-img')].map((i) => i.dataset.cvImg); })()`);
+T.eq('그림 경로 <감싼> \\_', await imgOf(`![캡처](<${IMG}>)`), [IMG]);
+T.eq('그림 경로 안 감싼 \\_', await imgOf(`![캡처](${IMG.replace(' ', '_')})`), [IMG.replace(' ', '_')]);
+T.eq('그림 경로 한 답에 둘', await imgOf(`![a](<${IMG}>)\n\n![b](C:\\x\\_y.png)`), [IMG, 'C:\\x\\_y.png']);
+T.eq('코드 안 그림 문법은 그대로', await imgOf('`![a](<C:\\x\\_y.png>)`'), []);
 T.eq('키 안내에 4', await ev(`keysGuideHtml().includes('줄마다 답하기') || keysGuideHtml().includes('Reply per line')`), true);
 
 if (b.logs.length) console.log(b.logs.join('\n'));

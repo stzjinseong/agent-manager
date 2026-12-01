@@ -5388,12 +5388,14 @@ const chatImgSrc = (href) => /^(?:https?:|data:image\/)/i.test(href) || /^\/(?:u
 // 경로에 공백 · 괄호가 있으면(Windows 사용자 폴더 'C:\\Users\\홍 길동' · '스크린샷 (1).png') 마크다운이 그림으로 안 읽어 글자 그대로 보였다 —
 // 이 PC 경로로 시작하고 그림 확장자로 끝나는 ![설명](경로) 는 <경로> 로 감싸 준다(서버 chat-image 는 답 원문에서 ](경로 를 찾으므로 그대로 맞는다)
 // 코드(``` 블록 · `한 줄`) 안은 예시 글이라 건드리지 않는다
-const CHAT_IMG_PATH_RE = /(```[\s\S]*?```|`[^`\n]*`)|!\[([^\]\n]*)\]\(((?:[A-Za-z]:[\\/]|\/|~[\\/])[^<>\n]*?\.(?:png|jpe?g|gif|webp|bmp))\)/gi;
+// 이미 <경로> 로 감싼 것도 같은 보정을 한다(감싼 주소 안에서도 마크다운은 '\_' 의 '\' 를 지운다. 실측 12-01 'QAReports\_capture' 그림을 불러올 수 없음)
+const CHAT_IMG_PATH = String.raw`(?:[A-Za-z]:[\\/]|\/|~[\\/])[^<>\n]*?\.(?:png|jpe?g|gif|webp|bmp)`;
+const CHAT_IMG_PATH_RE = new RegExp(String.raw`(${'```'}[\s\S]*?${'```'}|${'`'}[^${'`'}\n]*${'`'})|!\[([^\]\n]*)\]\((?:<(${CHAT_IMG_PATH})>|(${CHAT_IMG_PATH}))\)`, 'gi');
 // 마크다운은 링크 주소 안의 '\문장부호' 도 이스케이프로 풀어 '\' 를 지운다 — Windows 경로 'QAReports\_capture' 가 'QAReports_capture' 로
 // 바뀌어 없는 파일을 찾았다(실측 11-23 W245 '02b_main.jpg' Could not load image). 문장부호 앞 '\' 를 두 번 써서 원래 경로가 나오게 한다
 const mdPathEsc = (p) => p.replace(/\\(?=[!-/:-@[-`{-~])/g, '\\\\');
 function chatMdParse(text) {
-  text = String(text).replace(CHAT_IMG_PATH_RE, (m, code, alt, p) => code ?? `![${alt}](<${mdPathEsc(p)}>)`);
+  text = String(text).replace(CHAT_IMG_PATH_RE, (m, code, alt, p1, p2) => code ?? `![${alt}](<${mdPathEsc(p1 ?? p2)}>)`);
   chatMarked ??= new marked.Marked({ renderer: {
     image(href, title, alt) {
       if (!href) return false;
@@ -7175,6 +7177,7 @@ quoteBar.addEventListener('click', async (e) => {
       add = quoteText.split(/\r?\n/).map((l) => `> ${l}`).join('\n') + '\n\n';
       caret = head.length + add.length;
     }
+    histClose(); blClose(); // 열려 있던 지난 지시 · Backlog 목록이 ↓ 를 가져가지 않게
     ta.value = head + add;
     ta.focus();
     ta.setSelectionRange(caret, caret);
