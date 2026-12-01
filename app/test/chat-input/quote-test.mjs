@@ -41,7 +41,8 @@ for (const mode of ['textarea', 'rich']) {
 
   // 1. 번호 목록 세 줄 → 번호 다시 붙임
   let id = await addAnswer('진행 전에 정해 주실 것이 있습니다.\n\n1. 로그 보관 기간은 30일로 할까요?\n2. 알림은 슬랙으로 보낼까요?\n3. 관리자 화면도 같이 만들까요?');
-  T.eq(tag + '버튼 4개', await ev(`document.querySelectorAll('.cv-quote [data-q]').length`), 4);
+  T.eq(tag + '버튼 3개', await ev(`document.querySelectorAll('.cv-quote [data-q]').length`), 3);
+  T.eq(tag + '버튼 순서', await ev(`[...document.querySelectorAll('.cv-quote [data-q]')].map((b) => b.dataset.q).join()`), 'ask,lines,paste');
   await pick(id, ['li:nth-child(1)', 0, 'li:nth-child(3)', -1]);
   T.eq(tag + '번호 목록 줄 나누기', await lines(), ['1. 로그 보관 기간은 30일로 할까요?', '2. 알림은 슬랙으로 보낼까요?', '3. 관리자 화면도 같이 만들까요?']);
   await press('lines');
@@ -81,12 +82,19 @@ for (const mode of ['textarea', 'rich']) {
   await b.type('B');
   T.eq(tag + '물어보기 두 번 순서', await val(), '> 질문 하나\n\nA\n\n> 질문 둘\n\nB');
 
-  // 4. 키 4 로 누르기 (입력칸 밖)
+  // 4. 키 2 로 누르기 (입력칸 밖)
   await setv(''); await ev('chatForm.text.blur(); 1');
   id = await addAnswer('키 한 줄\n\n키 두 줄');
   await pick(id);
+  await key('Digit2');
+  T.eq(tag + '키 2 = 줄마다 답하기', await val(), '> 키 한 줄\n\n> 키 두 줄\n');
+  // 키 3 = 입력칸에 넣기, 키 4 는 아무 일 없음
+  await setv(''); await ev('chatForm.text.blur(); 1');
+  await pick(id);
   await key('Digit4');
-  T.eq(tag + '키 4 = 줄마다 답하기', await val(), '> 키 한 줄\n\n> 키 두 줄\n');
+  T.eq(tag + '키 4 = 버튼 없음', await ev(`!document.querySelector('.cv-quote').hidden && chatForm.text.value === ''`), true);
+  await key('Digit3');
+  T.eq(tag + '키 3 = 입력칸에 넣기', (await val()).trim().replace(/\n+/g, '|'),'키 한 줄|키 두 줄');
 
   // 5. 코드 블록 줄 · 표 행
   await setv('');

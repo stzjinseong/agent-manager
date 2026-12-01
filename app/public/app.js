@@ -4056,7 +4056,7 @@ function keysGuideHtml() {
     [kb('/'), _t('채팅 입력칸으로 가기')],
     [kb(`${mod}+B ${mod}+E ${mod}+K`), _t('입력칸 서식: 굵게 · 코드 · 링크')],
     ['', `${kb(`${mod}+Shift+X`)} ${_t('취소선')} · ${kb(`${mod}+Shift+7 8 9`)} ${_t('번호 · 글머리 · 체크리스트')} · ${kb(`${mod}+Shift+.`)} ${_t('인용')}`],
-    [kb('1 2 3 4'), _t('채팅 글을 드래그한 뒤 물어보기 · 입력칸에 넣기 · 복사 · 줄마다 답하기')],
+    [kb('1 2 3'), _t('채팅 글을 드래그한 뒤 물어보기 · 줄마다 답하기 · 입력칸에 넣기')],
     [kb(`${mod}+${_t('클릭')}`),_t('결과물을 앱이나 새 탭으로 열기')],
     [kb('← →'), _t('그림 크게 보기에서 옆 그림으로')],
   ];
@@ -7128,9 +7128,9 @@ histBox.addEventListener('mousedown', (e) => e.preventDefault());
 histBox.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (!b) return; histMenu.i = Number(b.dataset.k); histFill(); });
 // ---------- 채팅 내용 드래그 → 물어보기 · 복사 ----------
 // 대화 목록에서 글을 고르면 고른 곳 위에 작은 버튼을 띄운다. 물어보기 = 고른 글을 인용(> …)으로 입력칸 끝에 이어 붙이고
-// 그 아래에 커서 — 이어서 질문을 쓰면 된다(여러 번 해도 고른 순서대로 쌓인다). 입력칸에 넣기 = 고른 글 그대로 커서 자리에. 복사 = 클립보드.
+// 그 아래에 커서 — 이어서 질문을 쓰면 된다(여러 번 해도 고른 순서대로 쌓인다). 입력칸에 넣기 = 고른 글 그대로 커서 자리에.
 // 줄마다 답하기 = 고른 줄마다 인용 하나 + 그 아래 빈 답 줄. 선택이 풀리면(새 메시지로 목록이 다시 그려질 때 포함) 버튼도 닫는다
-const quoteBar = el(`<div class="cv-quote" hidden><button type="button" data-q="ask"><kbd>1</kbd>${_t('물어보기')}</button><button type="button" data-q="paste"><kbd>2</kbd>${_t('입력칸에 넣기')}</button><button type="button" data-q="copy"><kbd>3</kbd>${_t('복사')}</button><button type="button" data-q="lines"><kbd>4</kbd>${_t('줄마다 답하기')}</button></div>`);
+const quoteBar = el(`<div class="cv-quote" hidden><button type="button" data-q="ask"><kbd>1</kbd>${_t('물어보기')}</button><button type="button" data-q="lines"><kbd>2</kbd>${_t('줄마다 답하기')}</button><button type="button" data-q="paste"><kbd>3</kbd>${_t('입력칸에 넣기')}</button></div>`);
 $('#chat-view').append(quoteBar);
 let quoteText = '', quoteLines = [];
 function quoteHide() { quoteBar.hidden = true; quoteText = ''; quoteLines = []; }
@@ -7179,10 +7179,10 @@ $('#cv-list').addEventListener('scroll', quoteHide);
 document.addEventListener('selectionchange', () => { if (!quoteBar.hidden && getSelection()?.isCollapsed) quoteHide(); });
 document.addEventListener('mousedown', (e) => { if (!quoteBar.contains(e.target)) quoteHide(); });
 quoteBar.addEventListener('mousedown', (e) => e.preventDefault()); // 누르는 동안 선택이 풀리지 않게
-// 버튼이 떠 있으면 1 · 2 · 3 · 4 키 = 물어보기 · 입력칸에 넣기 · 복사 · 줄마다 답하기. 입력칸에서 글을 쓰는 중이면 숫자는 그대로 입력되게 건드리지 않는다
+// 버튼이 떠 있으면 1 · 2 · 3 키 = 물어보기 · 줄마다 답하기 · 입력칸에 넣기. 입력칸에서 글을 쓰는 중이면 숫자는 그대로 입력되게 건드리지 않는다
 document.addEventListener('keydown', (e) => {
   if (quoteBar.hidden || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-  const k = ['1', '2', '3', '4'].indexOf(e.key);
+  const k = ['1', '2', '3'].indexOf(e.key);
   if (k < 0 || document.activeElement?.matches?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
   e.preventDefault(); e.stopPropagation();
   quoteBar.querySelectorAll('[data-q]')[k]?.click();
@@ -7194,9 +7194,7 @@ quoteBar.addEventListener('click', async (e) => {
   getSelection()?.removeAllRanges(); // 먼저 — 입력칸에 넣은 뒤에 풀면 입력칸 커서까지 맨 앞으로 간다
   quoteHide();
   quoteText = text;
-  if (b.dataset.q === 'copy') {
-    try { await navigator.clipboard.writeText(quoteText); toast(_t('복사했습니다'), 1500); } catch { toast(_t('복사하지 못했습니다'), 2500); }
-  } else if (b.dataset.q === 'paste') {
+  if (b.dataset.q === 'paste') {
     insertAtCursor(chatForm.text, quoteText);
     chatGrow();
   } else {

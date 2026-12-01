@@ -508,7 +508,7 @@ const EN = {
   '채팅 대화 스크롤 (꾹 누르면 이어서)': 'Scroll the chat (hold to keep scrolling)',
   '입력칸 맨 윗줄 · 맨 아랫줄에서 지난 지시 · Backlog 목록': 'On the top / bottom line of the input: past messages / Backlog',
   '채팅 입력칸으로 가기': 'Jump to the chat input',
-  '채팅 글을 드래그한 뒤 물어보기 · 입력칸에 넣기 · 복사 · 줄마다 답하기': 'After selecting chat text: Ask / Put in input / Copy / Reply per line',
+  '채팅 글을 드래그한 뒤 물어보기 · 줄마다 답하기 · 입력칸에 넣기': 'After selecting chat text: Ask / Reply per line / Put in input',
   '결과물을 앱이나 새 탭으로 열기': 'Open an output in its app or a new tab',
   '그림 크게 보기에서 옆 그림으로': 'Next / previous image in the image viewer',
   '프로젝트': 'project',
