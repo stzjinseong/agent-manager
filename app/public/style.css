@@ -468,6 +468,10 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .att-tab { width: calc(100% - 48px); max-width: 1480px; margin: 18px auto 0 !important; display: flex; position: relative; z-index: 1; }
 .att-tab-in { display: flex; align-items: center; gap: 10px; min-width: 0; max-width: calc(100% - var(--radius) - 16px); padding: 6px 10px 7px; margin-bottom: -1px; background: var(--surface); border: 1px solid var(--line); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0; }
 .att-tab-list { display: flex; align-items: center; gap: 12px; min-width: 0; overflow-x: auto; } /* 스크롤바는 아래 공통 규칙 */
+/* 가로 스크롤 줄 끝 흐림(app.js hFade) — 더 있는 쪽 끝 28px 를 투명하게. fade-l / fade-r 는 스크롤 위치로 켜고 끈다 */
+.hfade { --fl: 0px; --fr: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fl), #000 calc(100% - var(--fr)), transparent); }
+.hfade.fade-l { --fl: 28px; }
+.hfade.fade-r { --fr: 28px; }
 .att-grp { flex: none; display: flex; align-items: center; gap: 7px; }
 .att-grp + .att-grp { padding-left: 12px; border-left: 1px solid var(--line); } /* 묶음 사이 칸막이 */
 .att-grp-h { flex: none; font-size: 11.5px; color: var(--dim); white-space: nowrap; }

@@ -2288,6 +2288,25 @@ function renderAttTab(w) {
   if (box._html !== html) box.innerHTML = box._html = html;
 }
 
+// 가로 스크롤 줄의 양 끝을 부드럽게 흐린다 — 더 스크롤할 내용이 남은 쪽만(맨 앞이면 오른쪽만, 맨 끝이면 왼쪽만).
+// 칼로 자른 듯한 끝 대신 '더 있음' 신호. 모양은 style.css .hfade. 내용 · 크기 · 그림 로드가 바뀌어도 다시 잰다
+function hFade(box) {
+  if (!box || box._hfade) return;
+  const upd = () => {
+    const rest = box.scrollWidth - box.clientWidth - box.scrollLeft;
+    box.classList.toggle('fade-l', box.scrollLeft > 1);
+    box.classList.toggle('fade-r', rest > 1);
+  };
+  box._hfade = upd;
+  box.classList.add('hfade');
+  box.addEventListener('scroll', upd, { passive: true });
+  box.addEventListener('load', upd, true); // 썸네일이 늦게 뜨면 폭이 바뀐다
+  new ResizeObserver(upd).observe(box);
+  new MutationObserver(upd).observe(box, { childList: true, subtree: true });
+  upd();
+}
+hFade($('#att-tab-list'));
+
 // 첨부 탭의 이미지(입력 · 캡처 · 그림 결과물)에 마우스를 올리면 크게 본 모습을 툴팁처럼 띄운다.
 // 탭은 상세 패널 위에 걸려 있어 위쪽이 넉넉하다 — 타일 위에, 모자라면 아래에. 설명(원래 title)은 그림 밑에 옮겨 브라우저 툴팁과 겹치지 않게
 const attPeek = el('<div class="att-peek" hidden><img alt=""><div class="cap"></div></div>');
