@@ -1124,9 +1124,11 @@ async function confirmPrompt(w, at) {
     // Enter 만 먹히지 않았다 — 입력창의 글이 곧 보낸 지시이니 Enter 를 한 번 더 누르고 다시 확인한다
     w.term.write('\r');
     w.status = 'working';
-    w.sentPrompt = { ...sent, at: Date.now(), enterRetried: true };
+    const retryAt = Date.now();
+    w.sentPrompt = { ...sent, at: retryAt, enterRetried: true };
     pushLog(w, 'notice', '업무 지시가 CLI 입력창에 남아 Enter 를 다시 눌렀습니다');
-    confirmTimers.set(w.id, setTimeout(() => confirmPrompt(w, w.sentPrompt.at), PROMPT_CONFIRM_MS));
+    // at 은 지금 값으로 넘긴다 — 8초 안에 훅이 와서 sentPrompt 가 null 이 되면 타이머에서 w.sentPrompt.at 을 읽다 서버가 죽었다(12-01 16:50 W329)
+    confirmTimers.set(w.id, setTimeout(() => confirmPrompt(w, retryAt), PROMPT_CONFIRM_MS));
     return;
   }
   if (inBox) {
