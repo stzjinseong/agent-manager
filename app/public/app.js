@@ -6273,6 +6273,9 @@ function setChatZoom(z) {
   const list = $('#cv-list'), keep = list.scrollHeight - list.scrollTop - list.clientHeight < 60; // 맨 아래를 보고 있었으면 그대로 맨 아래
   chatZoom = z;
   list.style.zoom = z === 1 ? '' : String(z);
+  // 입력칸 글자도 같은 배율 — zoom 대신 글자 크기로(textarea 커서 · 선택 위치가 어긋나지 않게). style.css --cv-zoom
+  $('#chat-form').style.setProperty('--cv-zoom', String(z));
+  try { chatGrow(); } catch {} // 처음 불릴 땐 chatForm 이 아직 없다 — 그땐 입력칸이 빈 상태라 높이 다시 잴 필요 없음
   $('.cv-zpct').textContent = `${Math.round(z * 100)}%`;
   for (const b of document.querySelectorAll('#cv-zoom [data-zoom]')) b.disabled = (b.dataset.zoom === '-1' && z === CHAT_ZOOMS[0]) || (b.dataset.zoom === '1' && z === CHAT_ZOOMS.at(-1));
   try { z === 1 ? localStorage.removeItem(CHAT_ZOOM_KEY) : localStorage.setItem(CHAT_ZOOM_KEY, String(z)); } catch {}
