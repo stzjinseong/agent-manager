@@ -2330,7 +2330,7 @@ const stripImg = (s) => normText(String(s).replace(IMG_RE, ' '));
 // 비교는 공백을 모두 뺀 글자끼리 — Claude 는 요청을 화면 폭에 맞춰 직접 줄을 끊고(들여쓰기 2칸) 원래 줄바꿈도 그대로 찍어서,
 // 줄이 어디서 끊겼는지와 상관없이 같은 요청이면 같게 나오도록
 // 터미널은 `코드` 의 백틱을 빼고 그리고, 붙여넣기 감싸개 태그(<pasted_content …>)는 보이지 않으므로 양쪽에서 지운다
-const compact = (s) => stripImg(String(s).replace(/<\/?pasted_content[^>]*>/g, ' ')).replace(/[\s`]+/g, '');
+const compact = (s) => stripImg(String(s).replace(/<\\?\/?pasted_content[^>]*>/g, ' ')).replace(/[\s`]+/g, '');
 // 대시보드 지시 로그와 훅이 받은 프롬프트 로그가 같은 요청인지. 첨부 이미지는 한쪽이 파일 경로, 한쪽이 '[Image #N]' 이라
 // 글자 그대로는 달라서 같은 지시가 두 줄로 찍혔다 → compact 로 비교. 둘 다 서버에서 300자로 잘리는데 훅 쪽은 앞에
 // 'working: ' 이 붙어 9자 먼저 끊기므로, 긴 지시도 맞도록 짧은 쪽이 긴 쪽의 앞부분이면 같은 요청으로 본다
@@ -5359,8 +5359,10 @@ const chatUnfold = new Set(); // 펼친 도구 묶음(첫 칩 seq)
 let chatPending = [];
 // 비교용: 보낸 글과 기록된 글이 달라지는 곳을 양쪽에서 같게 맞춘다 — 공백 · 한글 조합형(NFC) ·
 //  붙인 그림 경로 ↔ [Image #N](경로에 공백이 있어도 통째로) · 그림만 보내면 기록은 '(이미지)' ·
-//  기록에만 생기는 감싸개(<pasted_content …> 붙여넣기 · <bash-input> 셸 모드)와 셸 모드의 앞 '!'
-const chatNorm = (t) => String(t || '').normalize('NFC').replace(/<\/?(?:pasted_content|bash-input)[^>]*>/g, '').replace(/\[Image #\d+\]/g, '')
+//  기록에만 생기는 감싸개(<pasted_content …> 붙여넣기 · <bash-input> 셸 모드)와 셸 모드의 앞 '!'.
+//  사용자가 이 태그 모양 글을 직접 쓰면 Claude Code 가 '<\pasted_content' 처럼 역슬래시를 끼워 기록한다 — 그것도 같은 태그로 본다
+//  (안 그러면 기록된 글과 보낸 글이 달라 흐린 '보내는 중…' 말풍선이 10분 동안 남았다. 실측 12-01)
+const chatNorm = (t) => String(t || '').normalize('NFC').replace(/<\\?\/?(?:pasted_content|bash-input)[^>]*>/g, '').replace(/\[Image #\d+\]/g, '')
   .replace(/(?<![^\s"'])(?:[A-Za-z]:[\\/]|\/)[^"'<>|\r\n]*?\.(?:png|jpe?g|gif|webp|bmp|svg)(?=[\s"']|$)/gi, '').replace(/^\s*!/, '').replace(/\s+/g, '').replace(/^\(이미지\)$/, '');
 // 흐린 말풍선을 띄울 글 — 슬래시 명령은 기록에 다른 모양(명령 이름 · 인자)으로 남아 띄우지 않는다
 const chatPendable = (t) => !/^\/[\w:-]/.test(String(t).trim());
@@ -5501,7 +5503,9 @@ function chatMd(text) {
 let chatUserMarked = null;
 // Claude Code 는 붙여 넣은 글(앱은 여러 줄 지시를 붙여넣기로 보낸다)을 기록에 <pasted_content id="…"> … </pasted_content id="…"> 로 감싸 둔다.
 // 사용자가 쓴 글이 아니므로 말풍선 · 지난 지시 목록에서는 감싸개만 뺀다(안의 글은 그대로)
-const unwrapPaste = (t) => String(t ?? '').replace(/<pasted_content id="[^"\n]*">\n?/g, '').replace(/\n?<\/pasted_content id="[^"\n]*">/g, '');
+// 사용자가 직접 쓴 태그 모양 글은 기록에 '<\pasted_content' 로 남는다 — 쓴 그대로 보이게 역슬래시를 뺀다(감싸개를 먼저 지운 뒤)
+const unwrapPaste = (t) => String(t ?? '').replace(/<pasted_content id="[^"\n]*">\n?/g, '').replace(/\n?<\/pasted_content id="[^"\n]*">/g, '')
+  .replace(/<\\(\/?(?:pasted_content|bash-input)\b)/g, '<$1');
 const USER_MD_CODE_RE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/;
 function chatUserMd(text) {
   if (!window.marked || !window.DOMPurify) return `<div class="cv-plain">${esc(text)}</div>`;

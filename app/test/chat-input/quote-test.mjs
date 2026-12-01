@@ -134,6 +134,23 @@ const wrapped = '<pasted_content id="ab12">\n첫 줄\n둘째 줄\n</pasted_conte
 T.eq('감싸개 빼기', await ev(`unwrapPaste(${JSON.stringify(wrapped)})`), '첫 줄\n둘째 줄\n덧붙인 말');
 T.eq('말풍선에 감싸개 없음', await ev(`(() => { const h = chatItemHtml({ k: 'u', seq: -90, rev: 0, ts: Date.now(), text: ${JSON.stringify(wrapped)} }); return [h.includes('pasted_content'), h.includes('첫 줄')]; })()`), [false, true]);
 T.eq('감싸개 없는 글은 그대로', await ev(`unwrapPaste('<b>태그</b> <pasted_content> 글')`), '<b>태그</b> <pasted_content> 글');
+// '보내는 중…' 중복: 사용자가 태그 모양 글을 쓰면 기록엔 '<\pasted_content' 로 남는다 → 같은 글로 보고 흐린 말풍선을 지워야 한다
+const typed = '그리고 <pasted_content id="bdc5"> 같은 문구가 왜 보여?', logged = '그리고 <\\pasted_content id="bdc5"> 같은 문구가 왜 보여?';
+T.eq('태그 모양 글: 보낸 글과 기록 글이 같은 글', await ev(`chatNorm(${JSON.stringify(typed)}) === chatNorm(${JSON.stringify(logged)})`), true);
+T.eq('닫는 태그 모양도', await ev(`chatNorm('a </pasted_content id="x"> b') === chatNorm('a <\\\\/pasted_content id="x"> b')`), true);
+T.eq('기록 글은 쓴 그대로 보이게', await ev(`unwrapPaste(${JSON.stringify(logged)})`), typed);
+T.eq('흐린 말풍선이 기록 글로 지워짐', await ev(`(() => { const keepP = chatPending, keepD = chatData;
+  try {
+    chatPending = [{ wid: 'WT', text: ${JSON.stringify(typed)}, norm: chatNorm(${JSON.stringify(typed)}), at: Date.now() - 1000, label: '보내는 중…' }];
+    chatData = { wid: 'WT', items: [{ k: 'u', text: ${JSON.stringify(logged)}, ts: Date.now() - clockSkew }] };
+    chatSettle('WT'); return chatPending.length;
+  } finally { chatPending = keepP; chatData = keepD; } })()`), 0);
+T.eq('전혀 다른 글로는 안 지워짐', await ev(`(() => { const keepP = chatPending, keepD = chatData;
+  try {
+    chatPending = [{ wid: 'WT', text: ${JSON.stringify(typed)}, norm: chatNorm(${JSON.stringify(typed)}), at: Date.now() - 1000, label: '보내는 중…' }];
+    chatData = { wid: 'WT', items: [{ k: 'u', text: '다른 요청입니다 완전히', ts: Date.now() - clockSkew }] };
+    chatSettle('WT'); return chatPending.length;
+  } finally { chatPending = keepP; chatData = keepD; } })()`), 1);
 T.eq('키 안내에 4', await ev(`keysGuideHtml().includes('줄마다 답하기') || keysGuideHtml().includes('Reply per line')`), true);
 
 if (b.logs.length) console.log(b.logs.join('\n'));
