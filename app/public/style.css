@@ -35,7 +35,7 @@
   /* 시스템 고정폭: macOS SF Mono/Menlo, Windows Cascadia Mono/Consolas */
   --mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace; /* 꾸미기 → 글꼴의 CLI 글꼴이 앞에 붙는다(app.js applyFonts) */
   /* 채팅 글 속 코드용: 코드 글꼴에 한글이 없으면 Windows 는 굴림체로 그려 12px 에서 찌그러져 보였다 → 한글은 맑은 고딕 · 애플 SD 고딕 Neo(D2Coding 이 있으면 그것) */
-  --mono-ko: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "D2Coding", "Apple SD Gothic Neo", "Malgun Gothic", monospace; /* 한글 글꼴을 monospace 앞에 — 뒤에 두면 브라우저가 monospace 의 한글 대체(굴림체)를 먼저 쓴다. CLI 글꼴은 applyFonts 가 앞에 붙인다 */
+  --mono-ko: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, "Pretendard Variable", Pretendard, "D2Coding", "Apple SD Gothic Neo", "Malgun Gothic", monospace; /* 코드 글꼴엔 한글이 없어 한글은 화면 글꼴(Pretendard)로 — 본문과 같은 한글. 한글 글꼴을 monospace 앞에 — 뒤에 두면 브라우저가 monospace 의 한글 대체(굴림체)를 먼저 쓴다. CLI 글꼴은 applyFonts 가 앞에 붙인다 */
   --ui-family: "Pretendard Variable", Pretendard, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; /* 화면 글꼴도 같은 방식 */
 }
 * { box-sizing: border-box; }
