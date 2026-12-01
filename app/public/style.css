@@ -2684,7 +2684,7 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 .cv-pin .up { flex: none; color: var(--dim); }
 .cv-u.cv-flash .cv-msg { animation: cv-flash 1.2s ease-out; }
 @keyframes cv-flash { 0%, 30% { box-shadow: 0 0 0 2px var(--accent); } 100% { box-shadow: 0 0 0 2px transparent; } }
-.cv-msg { max-width: 78%; background: var(--surface-2); border-radius: 10px; border-top-right-radius: 4px; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-msg { max-width: 90%; /* 긴 글 · 로그도 덜 접히게(예전 78%) */ background: var(--surface-2); border-radius: 10px; border-top-right-radius: 4px; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-msg .att { margin-top: 6px; white-space: normal; }
 /* 보내고 기록에 남기 전(흐리게) — 기록에 들어오면 보통 말풍선으로 바뀐다 */
 .cv-pending .cv-msg { opacity: .6; }
