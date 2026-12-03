@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
 import { createRequire } from 'node:module';
 import { slashCommands } from './slashcmds.js';
-import { createProfile, readProfile, profileSummary, profileLite, runningSubagents, editLog, trimHunks, pruneEdits, clearEdits } from './profile.js';
+import { createProfile, readProfile, profileSummary, profileLite, runningSubagents, editLog, trimHunks, pruneEdits, clearEdits, syncChipEd } from './profile.js';
 import { snapshot, changedSince, readBlob, isReadOnlyCommand } from './shelldiff.js';
 import { createProgress, isCommit } from './progress.js';
 import { createUserProfile } from './userprofile.js';
@@ -2524,9 +2524,9 @@ const server = http.createServer(async (req, res) => {
     if (!gen) return json(res, 200, { gen: null, rev: 0, full: true, items: [] });
     const q = url.searchParams, since = Number(q.get('since')) || 0;
     const full = q.get('gen') !== gen;
-    // 다시 읽은 세션은 셸 명령 수정(파일에서 복원)이 칩에 표시돼 있지 않다 — 보낼 때 얹는다
-    const shellIds = new Set((tx.shellEdits || []).map((x) => x.toolUseId));
-    const items = (full ? tx.chat : tx.chat.filter((x) => x.rev > since)).map((x) => x.k === 't' && !x.ed && shellIds.has(x.id) ? { ...x, ed: 1 } : chatRestore(w, x));
+    // 칩의 diff 표시를 지금 남은 기록(보관 기준 · 비우기 반영)에 맞춘다. 바뀐 칩은 rev 가 올라 since 조회에도 실린다
+    syncChipEd(tx);
+    const items = (full ? tx.chat : tx.chat.filter((x) => x.rev > since)).map((x) => chatRestore(w, x));
     return json(res, 200, { gen, rev: tx.chatRev, full, items });
   }
 

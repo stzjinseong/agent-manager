@@ -513,6 +513,25 @@ function allEdits(p) {
   return shell.length ? [...p.edits, ...shell].sort((a, b) => a.ts - b.ts) : p.edits;
 }
 
+// 채팅 칩의 diff 표시(ed)를 지금 남은 기록에 맞춘다. 보관 기준으로 빠지거나 비운 기록의 칩은 ed 를 떼고 rev 를 올려 화면에도 다시 보낸다.
+// 다시 읽은 세션의 셸 명령 칩은 기록 파일에서 복원한 수정으로 ed 를 붙인다. 기록·칩 수가 그대로면 건너뛴다
+export function syncChipEd(p) {
+  if (!p?.chat) return;
+  pruneEdits(p);
+  const key = `${p.pruneKey}:${p.diffClearedAt}:${p.chat.length}:${p.chatRev}`;
+  if (p.chipEdKey === key) return;
+  const live = new Set(p.edits.map((ed) => ed.id));
+  for (const ed of p.shellEdits) if (ed.ts > p.diffClearedAt) live.add(ed.toolUseId);
+  for (const x of p.chat) {
+    if (x.k !== 't') continue;
+    const want = live.has(x.id);
+    if (want === Boolean(x.ed)) continue;
+    if (want) x.ed = 1; else delete x.ed;
+    x.rev = ++p.chatRev;
+  }
+  p.chipEdKey = `${p.pruneKey}:${p.diffClearedAt}:${p.chat.length}:${p.chatRev}`;
+}
+
 // diff 보기: 파일별로 묶은 수정 이력(최근에 고친 파일이 위)과, 파일을 고친 요청 목록(최근 요청이 위)
 export function editLog(p) {
   pruneEdits(p);
