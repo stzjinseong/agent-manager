@@ -251,6 +251,12 @@ function apply(p, e, line) {
     if (p.chat && text && !text.includes('<task-notification>') && !(dup && !dup.q && dup.text === text.slice(0, CHAT_TEXT) && Math.abs(dup.ts - ts) < 10_000)) chatPush(p, { k: 'u', ts, text: text.slice(0, CHAT_TEXT), img, q: 1 });
     return;
   }
+  // 훅이 낸 글(플러그인 모드 알림 등, hook_success.content)은 CLI 에만 보이고 채팅엔 안 보였다. 뒤에 규칙 전문이 붙기도 해서 첫 줄만
+  if (e.type === 'attachment' && e.attachment?.type === 'hook_success') {
+    const first = String(e.attachment.content || '').trim().split('\n')[0].trim().slice(0, 300);
+    if (first && !e.isSidechain) chatPush(p, { k: 'n', ts, text: first });
+    return;
+  }
   if (e.type === 'user') {
     const c = e.message?.content;
     if (Array.isArray(c)) for (const b of c) {
