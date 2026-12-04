@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const DATA_DIR = process.env.AM_DATA || path.join(ROOT, 'data');
-const TOKEN_PATH = path.join(DATA_DIR, 'auth-token');
+export const TOKEN_PATH = path.join(DATA_DIR, 'auth-token');
 export const TOKEN_HEADER = 'x-am-token';
 
 export function readToken() {

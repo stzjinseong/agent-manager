@@ -6269,6 +6269,22 @@ function chatBar(w) {
   const sl = $('#cv-stl');
   sl.textContent = w.statusLine || '';
   sl.hidden = !w.statusLine;
+  // 입력칸 위 막대(플러그인 mod 가 그린 줄, band-mod 가 보냄) — 버튼은 터미널에서만 눌리므로 글자로만
+  const band = $('#cv-band'), bh = (w.band || []).map((r) => `<div class="cv-band-row">${bandHtml(r.tree)}</div>`).join('');
+  if (band.innerHTML !== bh) band.innerHTML = bh;
+  band.hidden = !bh;
+}
+// mod 의 그리기 트리(Box · Text · Button, Claude Code ui.render) → HTML. 모르는 요소(engine 등)는 건너뛴다
+function bandHtml(n) {
+  if (n == null || n === false || n === true) return '';
+  if (typeof n !== 'object') return esc(String(n));
+  if (Array.isArray(n)) return n.map(bandHtml).join('');
+  const p = n.props || {}, kids = bandHtml(n.children ?? p.children);
+  if (n.type === 'Button') return `<span class="cv-band-btn">${esc(p.label || '')}</span>`;
+  if (n.type === 'Text') return `<span class="${p.dimColor ? 'dim' : ''}${p.bold ? ' b' : ''}">${kids}</span>`;
+  if (n.type !== 'Box') return '';
+  const st = [p.flexDirection === 'row' ? 'flex-direction:row;align-items:center' : 'flex-direction:column', Number.isFinite(p.gap) && `gap:${p.gap}ch`, p.flexGrow && 'flex-grow:1'].filter(Boolean).join(';');
+  return `<div class="cv-band-box" style="${st}">${kids}</div>`;
 }
 // 채팅 글자 크기 — 목록(대화 내용)만 비율로 키운다(CSS zoom: 글·칩·썸네일이 함께). 입력칸·막대는 그대로
 let chatZoom = 1;

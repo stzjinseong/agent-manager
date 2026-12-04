@@ -23,7 +23,7 @@ import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
 import { gitBranch } from './branch.js';
-import { ensureToken, hostOk, callerOk, TOKEN_HEADER } from './auth.js';
+import { ensureToken, hostOk, callerOk, TOKEN_HEADER, TOKEN_PATH } from './auth.js';
 import { chromePath, openInChrome } from './chrome.js';
 import { linkUserStatusLine } from './userstatusline.js';
 import { sweepStatuslineOrphans } from './orphans.js';
@@ -342,6 +342,8 @@ const slashPath = (p) => p.replace(/\\/g, '/');
 const nodeCommand = (script) => `${hasGitBash() ? '' : '& '}"${slashPath(process.execPath)}" "${slashPath(path.join(APP_DIR, script))}"`;
 // 상태줄 명령 — 워커 --settings 와, 관리 설정이 있는 PC 의 사용자 설정(userstatusline.js)에 같은 것을 넣는다
 const statusLineCommand = () => nodeCommand('statusline.mjs');
+// 입력칸 위 막대(플러그인 mod 가 그림)를 채팅 보기로 보내는 mod — 워커마다 --plugin-dir 로 넣는다 (band-mod/hooks/register.ts)
+const BAND_MOD_DIR = path.join(APP_DIR, 'band-mod');
 
 function hookSettings() {
   // http 타입 훅은 이 환경에서 서버에 도달하지 않아(실측) command 훅 + 전달 스크립트로 보낸다.
@@ -537,7 +539,8 @@ function spawnWorker({ name, cwd, args = '', permissionMode = 'default', resume 
   const settingsPath = path.join(DATA_DIR, `${id}.settings.json`);
   fs.writeFileSync(settingsPath, JSON.stringify(hookSettings(), null, 2));
 
-  const env = { ...process.env, AGENT_MANAGER_WORKER: id, AGENT_MANAGER_PORT: String(PORT) };
+  // AGENT_MANAGER_TOKEN_FILE: 막대 mod(band-mod)가 /band 로 보낼 때 쓸 토큰 파일 — 값 대신 경로라 워커가 띄우는 명령의 환경에 토큰이 안 실린다
+  const env = { ...process.env, AGENT_MANAGER_WORKER: id, AGENT_MANAGER_PORT: String(PORT), AGENT_MANAGER_TOKEN_FILE: TOKEN_PATH };
   // Windows 의 python 은 파일을 시스템 코드 페이지(한국어 = cp949)로 연다 — 관리 상태줄이 python 으로 사용자 설정(UTF-8, 한글 포함)을
   // 읽다 UnicodeDecodeError 로 끊겨 사용자 상태줄(statusline.mjs)까지 오지 않았다(실측). 워커 안의 python 은 UTF-8 모드로
   if (IS_WIN && !env.PYTHONUTF8) env.PYTHONUTF8 = '1';
@@ -562,7 +565,7 @@ function spawnWorker({ name, cwd, args = '', permissionMode = 'default', resume 
   // 전역 설정이 bypassPermissions 여도 워커는 지정한 모드로 띄운다 — 그래야 권한 요청이 관제탑에 '결정 대기'로 보인다
   if (!PERMISSION_MODES.includes(permissionMode)) permissionMode = 'default';
   // 터미널은 PTY 호스트가 띄우고 붙잡는다 — 이 서버를 재시작해도 워커는 살아 있다
-  hostSend({ op: 'spawn', id, file: CLAUDE_BIN, args: ['--settings', settingsPath, '--permission-mode', permissionMode, ...extra], cwd, env, cols: PTY_COLS, rows: 34 });
+  hostSend({ op: 'spawn', id, file: CLAUDE_BIN, args: ['--settings', settingsPath, '--plugin-dir', BAND_MOD_DIR, '--permission-mode', permissionMode, ...extra], cwd, env, cols: PTY_COLS, rows: 34 });
   const term = hostTerm(id, `${PTY_COLS}x34`, (s) => { w.ptySize = s; });
 
   const w = {
@@ -2474,6 +2477,12 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(d.path).pipe(res);
   }
 
+  if (req.method === 'POST' && p === '/band') {
+    const w = workers.get(url.searchParams.get('w')), rows = (await readBody(req))?.rows;
+    // 막대 줄 { plugin, tree } — 채팅 입력칸 위에 그린다(app.js chatBand). 바뀐 것만 오지만 큰 트리는 거른다
+    if (w && Array.isArray(rows)) { const band = JSON.stringify(rows).length < 50_000 ? rows : []; if (JSON.stringify(band) !== JSON.stringify(w.band || [])) { w.band = band; emitState(); } }
+    return json(res, 200, {});
+  }
   if (req.method === 'POST' && p === '/statusline') {
     onStatusLine(await readBody(req), url.searchParams.get('w'));
     return json(res, 200, {});

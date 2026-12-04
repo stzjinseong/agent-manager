@@ -1,0 +1,1 @@
+{ "name": "agent-manager-band", "version": "0.1.0", "description": "Sends the rows other plugins draw above the prompt to the agent-manager server, so its chat view can show them" }
