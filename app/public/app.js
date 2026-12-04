@@ -6266,7 +6266,7 @@ function chatBar(w) {
   stEl.textContent = statusLabel(st);
   stEl.style.color = `var(--${st === 'waiting' ? 'idle' : st}, var(--dim))`;
   // CLI 상태줄(사용자 상태줄 출력, 서버가 색 글자를 빼 둠) — 채팅 보기는 터미널을 덮으므로 입력칸 위에
-  const sl = $('#cv-sl');
+  const sl = $('#cv-stl');
   sl.textContent = w.statusLine || '';
   sl.hidden = !w.statusLine;
 }
