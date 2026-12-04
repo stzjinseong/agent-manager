@@ -838,7 +838,8 @@ function pasteFolded(sent, cliText) {
   // 접힌 표시 말고 다른 글(사람이 쓴 글 등)도 있으면 아니다
   if (!folds.length || restoreNorm(String(cliText).replace(PASTE_FOLD_RE, ''))) return false;
   const nl = (String(sent).match(/\n/g) || []).length;
-  return folds.some((m) => m[1] == null || Math.abs(Number(m[1]) - nl) <= 1);
+  // Claude Code 는 접힌 줄 수에서 그림 경로 줄 · 빈 줄을 빼고 센다 — 보낸 글 줄바꿈보다 적을 수 있다(실측 12-04 W357: 줄바꿈 31 · 표시 +26)
+  return folds.some((m) => m[1] == null || Number(m[1]) <= nl + 1);
 }
 // 보낸 글(그림 경로 · [Image #N] 은 빼고)이 입력창 글에 그대로 들어 있는가
 function draftHas(sent, cliText) {
