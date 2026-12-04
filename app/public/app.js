@@ -6265,6 +6265,10 @@ function chatBar(w) {
   const stEl = $('#cv-st');
   stEl.textContent = statusLabel(st);
   stEl.style.color = `var(--${st === 'waiting' ? 'idle' : st}, var(--dim))`;
+  // CLI 상태줄(사용자 상태줄 출력, 서버가 색 글자를 빼 둠) — 채팅 보기는 터미널을 덮으므로 입력칸 위에
+  const sl = $('#cv-sl');
+  sl.textContent = w.statusLine || '';
+  sl.hidden = !w.statusLine;
 }
 // 채팅 글자 크기 — 목록(대화 내용)만 비율로 키운다(CSS zoom: 글·칩·썸네일이 함께). 입력칸·막대는 그대로
 let chatZoom = 1;

@@ -121,6 +121,11 @@ let usage = (() => { try { return JSON.parse(fs.readFileSync(USAGE_PATH, 'utf8')
 function onStatusLine(body, from) {
   const w = workers.get(from);
   if (w && typeof body?.model === 'string' && body.model) setModel(w, body.model);
+  if (w && typeof body?.line === 'string') {
+    // 색 · 커서 제어 글자는 빼고 화면에 그대로 보일 글만(채팅 입력칸 위 한 칸)
+    const line = body.line.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '').replace(/\r/g, '').trimEnd().slice(0, 2000);
+    if (line !== (w.statusLine || '')) { w.statusLine = line; emitState(); }
+  }
   const rl = body?.rate_limits;
   if (!rl || typeof rl !== 'object') return;
   const now = Date.now();

@@ -28,15 +28,21 @@ process.stdin.on('end', async () => {
   try { data = JSON.parse(input); } catch {}
   // 모델도 같이 보낸다 — /model 로 바꾸면 훅은 오지 않지만 상태줄은 다시 그려지므로, 화면의 모델명을 바로 바꿀 수 있다
   const model = data.model?.id;
-  if (worker && (data.rate_limits || model)) {
+  // 사용자 상태줄 출력도 같이 보낸다 — 채팅 보기는 터미널을 덮어 상태줄이 안 보이므로 입력칸 위에 옮겨 보인다
+  const line = await userLine(data);
+  process.stdout.write(line);
+  if (worker) {
     try {
       await fetch(`http://127.0.0.1:${port}/statusline?w=${worker}`, {
         method: 'POST', headers: { 'content-type': 'application/json', [TOKEN_HEADER]: readToken() || '' },
-        body: JSON.stringify({ rate_limits: data.rate_limits, session_id: data.session_id, model }),
+        body: JSON.stringify({ rate_limits: data.rate_limits, session_id: data.session_id, model, line }),
         signal: AbortSignal.timeout(500),
       });
     } catch {}
   }
+});
+
+async function userLine(data) {
   // 사용자가 원래 쓰던 상태줄: 프로젝트 로컬 > 프로젝트 > 사용자 설정 순으로 처음 찾은 것
   const cwd = data.workspace?.current_dir || data.cwd || process.cwd();
   const files = [path.join(cwd, '.claude', 'settings.local.json'), path.join(cwd, '.claude', 'settings.json'), path.join(claudeHome(), 'settings.json')];
@@ -48,10 +54,10 @@ process.stdin.on('end', async () => {
     if (!cmd || cmd.includes('statusline.mjs')) continue;
     // Claude Code 는 Windows 에서도 상태줄 명령을 bash 로 돌린다 — 기본(cmd.exe)으로 돌리면 $(…) 같은 sh 문법 명령이 깨진다
     const shell = process.platform === 'win32' ? process.env.CLAUDE_CODE_GIT_BASH_PATH || 'bash' : undefined;
-    process.stdout.write(await runUserLine(cmd, cwd, shell));
-    break;
+    return runUserLine(cmd, cwd, shell);
   }
-});
+  return '';
+}
 
 // 자식 트리 전체 종료. Windows 에선 셸만 죽이면 셸이 띄운 node(예: claude-hud)가 부모 없이 영구히 남는다
 // (실측 2026-11-17: 4시간에 고아 9개 · 개당 35MB). execSync 의 timeout 은 셸만 죽이고, 손자가 출력 통로를 쥐고 있으면 반환도 안 했다
