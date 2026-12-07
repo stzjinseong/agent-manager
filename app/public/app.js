@@ -349,6 +349,8 @@ function loadTermSnapIfPending() {
 // Claude Code 는 채팅에 없는 화면(되감기 · /model 같은 메뉴, 권한 선택창, 폴더 신뢰 확인 …)을 띄우면 평소 입력창(가로선 사이 ❯ 줄)을
 // 감춘다. 채팅 보기에선 그게 안 보여 멈춘 줄도 몰랐다(실측: Esc 두 번에 Rewind 메뉴가 떠 다음 지시가 '보내는 중'에 갇힘).
 // 화면 맨 아래에 입력창이 없으면 채팅 아래쪽을 걷어 실제 터미널을 보여 주고 키를 그쪽으로 — 입력창이 돌아오면 다시 닫는다
+// 입력창 가로선: 선으로 시작하거나, 세션 이름이 길어 위쪽 선이 "긴 이름… ─" 처럼 끝에만 남은 줄(실측 W365 — 못 찾아 CLI가 드러나고 전송이 막혔다)
+const BOX_RULE = /^\s*─{20,}|─\s*$/;
 function cliScreenBlocked() {
   const b = term.buffer.active;
   if (b.type === 'alternate') return false; // 전체 화면 모드 워커는 화면 모양이 달라 보지 않는다
@@ -361,7 +363,7 @@ function cliScreenBlocked() {
   // /btw 답 창('Esc to close')이 떠 있는 화면은 채팅의 BTW 창이 대신 보여 준다 — 아래 터미널을 드러내지 않는다
   // (서버가 답 창 읽기를 그만둔 뒤 · 다른 워커에 다녀온 뒤에도 CLI 에 창이 남아 있으면 '입력 기다림'으로 잘못 보였다)
   if (rows.slice(Math.max(0, last - 12), last + 1).some((t) => /Esc to (?:close|dismiss)/i.test(t) && /copy|fork|scroll/i.test(t))) return false;
-  const rule = rows.map((t, i) => (/^\s*─{20,}/.test(t) ? i : -1)).filter((i) => i >= 0);
+  const rule = rows.map((t, i) => (BOX_RULE.test(t) ? i : -1)).filter((i) => i >= 0);
   for (let k = rule.length - 1; k > 0; k--) {
     if (last - rule[k] > 8) break; // 입력창 아래엔 상태줄 · 안내 몇 줄뿐
     // 워커 터미널이 화면보다 넓으면(크기를 맞추기 전) 가로선 끝이 다음 줄로 꺾여 '───' 만 있는 줄이 끼인다 — 건너뛰고 ❯ 줄을 찾는다
@@ -380,7 +382,7 @@ function cliHasDraft() {
   const txt = lines.map((l) => l?.translateToString(true) || '');
   let last = txt.length - 1;
   while (last >= 0 && !txt[last].trim()) last--;
-  const rule = txt.map((t, i) => (/^\s*─{20,}/.test(t) ? i : -1)).filter((i) => i >= 0);
+  const rule = txt.map((t, i) => (BOX_RULE.test(t) ? i : -1)).filter((i) => i >= 0);
   for (let k = rule.length - 1; k > 0; k--) {
     if (last - rule[k] > 8) break;
     let j = rule[k - 1] + 1;
@@ -535,7 +537,7 @@ function cutBox() {
   const b = term.buffer.active, rows = [];
   for (let i = b.baseY; i < b.length; i++) rows.push(i);
   const str = (y) => b.getLine(y)?.translateToString(true) || '';
-  const rule = rows.filter((y) => /^\s*─{20,}/.test(str(y)));
+  const rule = rows.filter((y) => BOX_RULE.test(str(y)));
   for (let k = rule.length - 1; k > 0; k--) {
     const top = rule[k - 1], bottom = rule[k];
     if (bottom - top < 2) continue;

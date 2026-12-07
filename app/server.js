@@ -1002,6 +1002,8 @@ function hostSnapshot(id, ms = 1500) {
   });
 }
 // 입력창 아래에는 상태 줄 몇 줄(권한 모드, statusLine)만 온다. 그보다 위에 있는 가로선 쌍은 지난 화면의 흔적으로 본다
+// 입력창 가로선: 선으로 시작하거나, 세션 이름이 길어 위쪽 선이 "긴 이름… ─" 처럼 끝에만 남은 줄(app.js BOX_RULE 와 같은 규칙)
+const BOX_RULE = /^\s*─{20,}|─\s*$/;
 const BELOW_BOX_MAX = 8;
 const STATUS_SCAN = 15; // 입력창 위로 진행 줄을 찾는 줄 수
 async function cliDraft(w) {
@@ -1015,7 +1017,7 @@ async function cliDraft(w) {
     let last = rows.length - 1;
     while (last >= 0 && !rows[last].translateToString(true).trim()) last--;
     // 세션에 이름이 있으면 위쪽 선 끝에 이름이 붙는다("────── 메인 ─") — 선으로 시작하기만 하면 가로선으로 본다
-    const rule = rows.map((l, i) => (/^\s*─{20,}/.test(l.translateToString(true)) ? i : -1)).filter((i) => i >= 0);
+    const rule = rows.map((l, i) => (BOX_RULE.test(l.translateToString(true)) ? i : -1)).filter((i) => i >= 0);
     for (let k = rule.length - 1; k > 0; k--) {
       const top = rule[k - 1], bottom = rule[k];
       if (bottom - top < 2) continue;
