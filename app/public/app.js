@@ -5551,8 +5551,9 @@ const chatTime = (ts) => fmtDate(ts + clockSkew, TIME_HM);
 function chatChip(x) {
   const st = x.st === 'err' ? ' err' : x.st === 'ok' ? '' : ' run';
   const ed = x.ed && x.id ? ` cv-ed" data-ed="${esc(x.id)}` : '';
-  const tip = `${x.name}${x.arg ? ` · ${x.arg}` : ''}${x.ed ? `\n${_t('누르면 바뀐 내용(diff)')}` : ''}`;
-  return `<span class="cv-chip${st}${ed}" title="${esc(tip)}">${esc(x.name)}${x.arg ? ` <b>${esc(x.arg)}</b>` : ''}${x.st === 'err' ? ' ✕' : x.st === 'ok' ? '' : ' …'}</span>`;
+  const dur = x.ms >= 1000 ? fmtMs(x.ms) : ''; // 끝난 도구의 소요 시간. 1초 미만은 '0초'라 생략
+  const tip = `${x.name}${x.arg ? ` · ${x.arg}` : ''}${dur ? ` · ${dur}` : ''}${x.ed ? `\n${_t('누르면 바뀐 내용(diff)')}` : ''}`;
+  return `<span class="cv-chip${st}${ed}" title="${esc(tip)}">${esc(x.name)}${x.arg ? ` <b>${esc(x.arg)}</b>` : ''}${dur ? ` <i class="cv-dur">${dur}</i>` : ''}${x.st === 'err' ? ' ✕' : x.st === 'ok' ? '' : ' …'}</span>`;
 }
 // 요청에 붙은 파일: 글 속 업로드 경로 + 붙인 그림의 원본 경로(files). 경로를 모르는 그림(클립보드)은 개수만
 function chatAtt(x) {

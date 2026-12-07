@@ -47,7 +47,7 @@ export function createProfile(file) {
     diffClearedAt: 0, // diff 목록 비우기(🗑) 시각 — 그때까지의 수정은 다시 읽어도 담지 않는다(clearEdits)
     shellEdits: [], // 셸 명령으로 바뀐 파일 (서버가 git 비교로 채운다 — 트랜스크립트엔 없음)
     // 채팅 보기용 대화 목록 — 서버가 워커 세션에만 [] 로 켠다(사용자 프로파일은 전체 기록을 읽으므로 null 그대로).
-    // 항목: { seq, rev, k:'u'(요청)|'n'(알림)|'a'(답 글)|'t'(도구)|'x'(중단)|'e'(API 오류), ts, text?, name?, arg?, st? }
+    // 항목: { seq, rev, k:'u'(요청)|'n'(알림)|'a'(답 글)|'t'(도구)|'x'(중단)|'e'(API 오류), ts, text?, name?, arg?, st?, ms?(도구 소요) }
     // rev 는 새로 생기거나 바뀔 때마다(도구 결과 ok/err) 오른다 — 화면은 since=rev 로 바뀐 것만 받는다
     chat: null, chatSeq: 0, chatRev: 0, chatGen: 0, chatTools: new Map(), chatSeen: new Set(),
   };
@@ -263,7 +263,7 @@ function apply(p, e, line) {
       if (b.type !== 'tool_result' || !b.tool_use_id) continue;
       p.toolResults.add(b.tool_use_id);
       const ci = p.chatTools.get(b.tool_use_id);
-      if (ci) { ci.st = b.is_error ? 'err' : 'ok'; ci.rev = ++p.chatRev; p.chatTools.delete(b.tool_use_id); }
+      if (ci) { ci.st = b.is_error ? 'err' : 'ok'; ci.ms = Math.max(0, ts - ci.ts); ci.rev = ++p.chatRev; p.chatTools.delete(b.tool_use_id); } // ms: 채팅 칩의 소요 시간
       if (!b.is_error && !p.editSeen.has(b.tool_use_id)) {
         const st = p.toolStart.get(b.tool_use_id);
         const ed = editOf(e.toolUseResult, b.tool_use_id, st?.name, st?.turn || p.toolTurn.get(b.tool_use_id), ts);
