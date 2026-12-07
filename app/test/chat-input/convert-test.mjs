@@ -50,7 +50,12 @@ await fresh(); await type('3. 셋'); T.eq('3. → 번호 목록(3부터)', await
 await fresh(); await type('1) a'); T.eq('1) 괄호 번호', await ev('md()'), '1) a');
 await fresh(); await type('> 인용'); T.eq('> → 인용', await ev('types()'), 'blockquote,paragraph'); T.eq('인용 글', await ev('md()'), '> 인용');
 await fresh(); await type('## 제목'); T.eq('## → 제목', await ev('md()'), '## 제목'); T.eq('제목 노드', await ev('types()'), 'heading');
-await fresh(); await type('```'); await key('Enter'); await type('x = 1'); T.eq('``` Enter → 코드 블록', await ev('md()'), '```\nx = 1\n```');
+await fresh(); await type('```'); await key('Enter'); await type('x = 1'); T.eq('``` Enter → 코드 블록(빈 블록 개행은 버림)', await ev('md()'), '```\nx = 1\n```');
+await fresh(); await type('```'); T.eq('``` 만 쳐도 코드 블록', await ev('types()'), 'codeBlock');
+await fresh(); await type('a```'); T.eq('줄 중간 ``` 는 그대로', await ev('types()'), 'paragraph');
+await fresh(); await type('```'); await type('a'); await key('ArrowDown'); await type('b'); T.eq('코드 블록 마지막 줄 ↓ → 블록 밖', await ev('md()'), '```\na\n```\nb');
+await fresh(); await type('```'); await type('a'); await key('Enter'); await type('b'); await key('ArrowUp'); await key('ArrowDown'); await key('ArrowDown'); await type('x');
+T.eq('코드 블록 중간 줄 ↓ 는 블록 안 이동', await ev('md()'), '```\na\nb\n```\nx');
 await fresh(); await type('a **굵게** b'); T.eq('**굵게** → 굵게', await ev(`ed.getHTML()`), '<p>a <strong>굵게</strong> b</p>'); T.eq('굵게 글', await ev('md()'), 'a **굵게** b');
 await fresh(); await type('`code` x'); T.eq('`코드`', await ev('md()'), '`code` x');
 await fresh(); await type('~~취소~~'); T.eq('~~취소~~', await ev('md()'), '~~취소~~');

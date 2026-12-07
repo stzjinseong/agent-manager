@@ -326,7 +326,8 @@
           } }),
           wrappingInputRule({ find: /^> $/, type: s.blockquote }),
           new InputRule({ find: /^(#{1,6}) $/, handler: ({ state, range, match }) => { const $s = state.doc.resolve(range.from); if (!$s.node(-1).canReplaceWith($s.index(-1), $s.indexAfter(-1), s.heading)) return null; state.tr.delete(range.from, range.to).setBlockType(range.from, range.from, s.heading, { level: match[1].length }); } }),
-          new InputRule({ find: /^```(\S*)[\s\n]$/, handler: ({ state, range, match }) => { state.tr.delete(range.from, range.to).setBlockType(range.from, range.from, s.codeBlock, { language: match[1] || null }); } }),
+          // 줄 맨 앞 ``` 를 치는 순간 코드 블록(공백 · 개행을 기다리지 않는다). 언어 이름(```js)은 붙여넣기 · 불러온 글에서만 남는다(fenceToCode)
+          new InputRule({ find: /^```()$/, handler: ({ state, range, match }) => { state.tr.delete(range.from, range.to).setBlockType(range.from, range.from, s.codeBlock, { language: match[1] || null }); } }),
           markInputRule({ find: /(?:^|\s)(\*\*(?!\s+\*\*)((?:[^*]+))\*\*(?!\s+\*\*))$/, type: mk.bold }),
           markInputRule({ find: /(?:^|\s)(~~(?!\s+~~)((?:[^~]+))~~(?!\s+~~))$/, type: mk.strike }),
           markInputRule({ find: /(^|[^`])`([^`]+)`(?!`)$/, type: mk.code }),
@@ -364,6 +365,15 @@
       },
     });
     const noRules = { addInputRules: () => [], addPasteRules: () => [] };
+    // 문서 맨 끝 코드 블록의 (화면상) 마지막 줄에서 ↓ → 블록 아래에 빈 줄을 만들어 나간다. 블록 아래가 있으면 기본 이동에 맡긴다
+    const codeExitDown = (editor) => {
+      const { state, view } = editor, { $from, empty } = state.selection;
+      if (!empty || $from.parent.type.name !== 'codeBlock' || $from.after() !== state.doc.content.size) return false;
+      const lh = parseFloat(getComputedStyle(view.dom).lineHeight) || 20;
+      if (view.coordsAtPos($from.end()).top - view.coordsAtPos($from.pos).top >= lh / 2) return false;
+      const at = $from.after();
+      return editor.chain().insertContentAt(at, { type: 'paragraph' }).setTextSelection(at + 1).scrollIntoView().run();
+    };
     return [
       LivePreview(T),
       StarterKit.configure({
@@ -373,7 +383,11 @@
       }),
       T.Bold.extend(noRules), T.Strike.extend(noRules), T.Code.extend(noRules),
       T.BulletList.extend(noRules), T.OrderedList.extend(noRules), T.Blockquote.extend(noRules),
-      T.Heading.extend(noRules), T.CodeBlock.extend({ ...noRules, addKeyboardShortcuts: () => ({}) }),
+      T.Heading.extend(noRules), T.CodeBlock.extend({ ...noRules, addKeyboardShortcuts: () => ({
+        ArrowDown: ({ editor }) => codeExitDown(editor),
+        // ``` 치자마자 블록이 되므로 예전 습관('``` 다음 개행')이 첫 줄을 비우지 않게 빈 블록의 개행은 버린다
+        Enter: ({ editor }) => { const p = editor.state.selection.$from.parent; return p.type.name === 'codeBlock' && p.content.size === 0; },
+      }) }),
       TaskList.extend(noRules), TaskItem.extend(noRules).configure({ nested: true }),
       ListAttrs, RichRules,
     ];
@@ -457,6 +471,7 @@
     const v = editor.view, s = v.state.selection, lh = parseFloat(getComputedStyle(v.dom).lineHeight) || 20;
     try {
       if (which === 'first') return v.coordsAtPos(s.from).top - v.coordsAtPos(1).top < lh / 2;
+      if (s.$to.parent.type.name === 'codeBlock') return false; // 코드 블록 안 ↓ 는 Backlog 대신 블록 밖으로(codeExitDown)
       return v.coordsAtPos(v.state.doc.content.size - 1).top - v.coordsAtPos(s.to).top < lh / 2;
     } catch { return true; }
   };

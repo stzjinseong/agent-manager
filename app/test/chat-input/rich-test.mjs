@@ -63,6 +63,14 @@ await clear(); await type('## 제목'); await enter(SH); await type('**굵게** 
 T.eq('제목 · 굵게 · 코드 · 취소 · 인용 전송', await sent(), '## 제목\n**굵게** 와 `코드` ~~취소~~\n> 인용');
 await clear(); await type('```'); await enter(SH); await type('a = 1'); await enter(SH); await type('b = 2'); await enter(); await sleep(150);
 T.eq('코드 블록 안 Shift+Enter = 줄바꿈 · Enter = 전송', await sent(), '```\na = 1\nb = 2\n```');
+// 코드 블록 마지막 줄 ↓ : Backlog 목록 대신 블록 밖으로(Backlog 가 비면 목록이 안 떠 확인이 안 되므로 하나 넣어 둔다)
+// 서버 상태가 오면 state 가 통째로 바뀌어 지워지므로 ↓ 직전마다 넣는다
+const memo = () => ev(`(() => { const w = state.workers.find((x) => x.id === selected); state.memos = { ...state.memos, [w.name]: [{ text: 'TC 백로그' }] }; return 1; })()`);
+await clear(); await type('```'); await type('a'); await memo(); await key('ArrowDown'); await sleep(80);
+T.eq('코드 블록 ↓ → Backlog 안 뜸', await ev('blBox.hidden'), true);
+await type('b'); T.eq('코드 블록 ↓ → 블록 밖 줄', await val(), '```\na\n```\nb');
+await memo(); await key('ArrowDown'); await sleep(80); T.eq('블록 밖 마지막 줄 ↓ → Backlog', await ev('blBox.hidden'), false);
+await key('Escape'); await clear();
 await clear(); await type('a'); await enter(CTRL); await type('b'); await enter(); await sleep(150); T.eq('Ctrl+Enter 개행', await sent(), 'a\nb');
 await clear(); const n0 = await nSent(); await type('x'); await enter(ALT); await enter(META); await sleep(150);
 T.eq('Alt · ⌘+Enter 는 아무 일도 안 함', [await nSent() - n0, await val()], [0, 'x']);
