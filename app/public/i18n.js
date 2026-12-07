@@ -133,6 +133,7 @@ const EN = {
   '도구 사용 횟수': 'Tool calls',
   '대기 중인 지시': 'Queued tasks',
   '추정 비용 (API 환산)': 'Estimated cost (API pricing)',
+  '메인 대화': 'Main chat',
   '응답이 필요합니다 — 터미널을 확인하세요': 'Needs a response — check the terminal',
   '서브에이전트 {n}': (v) => `${v.n} subagent${v.n > 1 ? 's' : ''}`,
   '감시 {n}': (v) => `${v.n} monitor${v.n > 1 ? 's' : ''}`,

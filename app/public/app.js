@@ -1358,7 +1358,7 @@ function updateNode(node, w) {
   $('.meta', node).innerHTML =
     `<span title="${_t(running ? '이번 턴 경과' : '마지막 갱신')}">⏱ <em data-since="${running ? w.turnStartedAt : w.updatedAt}"></em></span>` +
     `<span title="${_t('도구 사용 횟수')}">⚙ ${w.toolCount}</span>` +
-    (w.profile?.turnCount ? `<span title="${_t('추정 비용 (API 환산)')}">$ ${fmtUsd(w.profile.total.cost).slice(1)}</span>` : '');
+    (w.profile?.turnCount ? costChip(w.profile) : '');
   // 이번(또는 마지막) 턴에 나온 최근 캡처를 무대 왼쪽 아래에 작게. 주소가 같으면 다시 그리지 않는다(깜빡임 방지)
   const { shot: showShot, doc: showDoc } = recentMedia(w);
   let thumb = $('.card-shot', node);
@@ -2891,6 +2891,12 @@ function ctxLevel(p) {
 }
 
 const fmtUsd = (v) => (v == null ? '—' : v < 0.01 ? `$${v.toFixed(3)}` : v < 100 ? `$${v.toFixed(2)}` : `$${Math.round(v)}`);
+// 워커 카드 금액: 메인 대화 + 서브에이전트(예전엔 메인만이라 Explore 등을 쓴 워커가 실제보다 적게 보였다). 옛 저장 요약엔 sub 가 없을 수 있다
+function costChip(p) {
+  const main = p.total.cost, sub = p.sub?.cost || 0;
+  const tip = `${_t('추정 비용 (API 환산)')}&#10;${_t('메인 대화')} ${fmtUsd(main)} + ${_t('서브에이전트')} ${fmtUsd(sub)}`;
+  return `<span title="${tip}">$ ${fmtUsd(main + sub).slice(1)}</span>`;
+}
 
 // 캐시 재작성 원인: API 가 붙여 준 진단(diagnostics.cache_miss_reason)이 있으면 그 값, 없으면 공백 시간으로 추정
 const MISS_REASON = {
