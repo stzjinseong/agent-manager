@@ -2370,6 +2370,7 @@ const STATIC = {
   '/schedule.js': ['public/schedule.js', 'text/javascript; charset=utf-8'],
   '/directives.js': ['public/directives.js', 'text/javascript; charset=utf-8'],
   '/stash.js': ['public/stash.js', 'text/javascript; charset=utf-8'],
+  '/snow.js': ['public/snow.js', 'text/javascript; charset=utf-8'],
   '/mdinput.js': ['public/mdinput.js', 'text/javascript; charset=utf-8'],
   '/richinput.js': ['public/richinput.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['public/style.css', 'text/css; charset=utf-8'],

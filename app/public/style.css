@@ -3151,3 +3151,16 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed .cv-rl { color: var(--accent-hi); text-decoration: underline; text-underline-offset: 2px; }
 .cv-rich-ed blockquote { margin: 2px 0; }
 :root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }
+
+/* 겨울 눈 내리기 — snow.js. 바깥 i 는 떨어지고 ::before 가 좌우로 흔들린다(둘 다 transform 만 써서 합성 단계에서 끝난다) */
+.snow { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; contain: strict; }
+.snow i { position: absolute; top: 0; left: var(--x); width: var(--s); height: var(--s); animation: snow-fall var(--dur) linear var(--delay) infinite; will-change: transform; }
+.snow i::before {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--o); filter: blur(var(--blur));
+  background: radial-gradient(circle, #fff 30%, rgb(255 255 255 / .6) 60%, transparent 72%);
+  box-shadow: 0 0 calc(var(--s) * 1.2) rgb(220 235 255 / .45);
+  animation: snow-sway var(--sdur) ease-in-out var(--delay) infinite alternate;
+}
+@keyframes snow-fall { from { transform: translate3d(0, -12px, 0); } to { transform: translate3d(0, calc(100vh + 12px), 0); } }
+@keyframes snow-sway { from { transform: translateX(calc(var(--sway) * -.5)); } to { transform: translateX(calc(var(--sway) * .5)); } }
+.snow-btn.on { color: #9cc8ff; }
