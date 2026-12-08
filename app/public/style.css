@@ -3156,9 +3156,10 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
    무늬가 --h 마다 반복되므로 이음매 없이 끝없이 내린다. 애니메이션이 판마다 2개뿐이라 눈송이 수와 상관없이 비용이 같다 */
 .snow { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; contain: strict; }
 .snow b { position: absolute; inset: 0 -40px; animation: snow-sway ease-in-out infinite alternate; will-change: transform; }
-.snow i { position: absolute; left: 0; right: 0; top: calc(var(--h) * -1); bottom: 0; background: repeat top left / 1600px var(--h);
-  animation: snow-fall linear infinite; will-change: transform; }
-@keyframes snow-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--h), 0); } }
+.snow i { position: absolute; left: 0; right: 0; top: calc(-100vh - var(--h)); height: calc(100vh + var(--h)); background: repeat top left / 1600px var(--h); will-change: transform; }
+/* 들어오기: 화면 위(판 아래 끝 = 화면 맨 위)에서 100vh 내려와, 반복 낙하의 시작 위치와 이어진다. 무늬가 --h 마다 반복되므로 반복 구간도 이음매 없음 */
+@keyframes snow-enter { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 100vh, 0); } }
+@keyframes snow-fall { from { transform: translate3d(0, 100vh, 0); } to { transform: translate3d(0, calc(100vh + var(--h)), 0); } }
 @keyframes snow-sway { from { transform: translateX(calc(var(--sway) * -.5)); } to { transform: translateX(calc(var(--sway) * .5)); } }
 .snow-btn.on { color: #9cc8ff; }
 /* 겨울 시즌 전구 가랜드 — snow.js. 내용 뒤(z-index:-1) 헤더 아래에 고정, 두 층이 엇갈려 5초 주기로 반짝인다(opacity 만 바꿔 합성 단계에서 끝남) */

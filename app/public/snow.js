@@ -40,7 +40,9 @@
     for (const [h, n, r, o, blur, dur, sway, sdur] of LAYERS) {
       const b = document.createElement('b'), i = document.createElement('i');
       b.style.cssText = `--sway:${sway}px;animation-duration:${sdur}s;animation-delay:${(-rnd(0, sdur)).toFixed(1)}s`;
-      i.style.cssText = `--h:${h}px;opacity:${o};background-image:${flakes(h, n, r, blur)};animation-duration:${dur}s;animation-delay:${(-rnd(0, dur)).toFixed(1)}s`;
+      // 처음엔 판 전체가 화면 위에 있다가 같은 속도로 한 번 들어온 뒤(snow-enter) 반복 낙하(snow-fall)로 이어진다 — 눈이 맨 위에서부터 내리기 시작
+      const enter = (dur * innerHeight / h).toFixed(1);
+      i.style.cssText = `--h:${h}px;opacity:${o};background-image:${flakes(h, n, r, blur)};animation:snow-enter ${enter}s linear both,snow-fall ${dur}s linear ${enter}s infinite`;
       b.appendChild(i); layer.appendChild(b);
     }
     document.body.appendChild(layer);
