@@ -3853,6 +3853,8 @@ function flyNote(fromEl, toEl, color, cls, onArrive) {
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2); // easeInOutCubic
   let lastX = x0, lastY = y0;
   const frame = (now) => {
+    // 숨긴 탭(프레임 멈춤)이나 렉으로 프레임이 비행 시간의 2배 넘게 늦으면 버린다 — 돌아온 순간 쌓인 비행이 한꺼번에 도착하며 터지지 않게
+    if (now - t0 > dur * 2) { el.remove(); return; }
     const t = Math.min(1, (now - t0) / dur), e = ease(t);
     const x = x0 + dx * e, y = y0 + dy * e;
     const sc = t < 0.15 ? 0.6 + (t / 0.15) * 0.5 : 1.1 - (t - 0.15) * 0.8;
