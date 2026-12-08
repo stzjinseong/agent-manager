@@ -80,7 +80,8 @@ for (const mode of ['textarea', 'rich']) {
   await b.type('A');
   await pick(id, ['p:nth-of-type(2)', 0, 'p:nth-of-type(2)', -1]); await press('ask');
   await b.type('B');
-  T.eq(tag + '물어보기 두 번 순서', await val(), '> 질문 하나\n\nA\n\n> 질문 둘\n\nB');
+  T.eq(tag + '물어보기 두 번 순서', await val(), '> 질문 하나\nA\n\n> 질문 둘\nB');
+  T.eq(tag + '물어보기 질문은 인용 밖', /<\/blockquote>\s*<p>A<\/p>/.test(await ev(`chatUserMd(chatForm.text.value)`)), true);
 
   // 4. 키 2 로 누르기 (입력칸 밖)
   await setv(''); await ev('chatForm.text.blur(); 1');

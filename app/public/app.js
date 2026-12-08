@@ -7253,7 +7253,7 @@ quoteBar.addEventListener('click', async (e) => {
     insertAtCursor(chatForm.text, quoteText);
     chatGrow();
   } else {
-    // 쓰던 글 끝에 빈 줄 하나를 두고 이어 붙인다. 물어보기: 인용 + 빈 줄 뒤 커서. 줄마다 답하기: '> 줄' 다음 줄이 답 줄, 커서는 첫 답 줄
+    // 쓰던 글 끝에 빈 줄 하나를 두고 이어 붙인다. 물어보기: 인용 바로 다음 줄에 커서(줄마다 답하기와 같게). 줄마다 답하기: '> 줄' 다음 줄이 답 줄, 커서는 첫 답 줄
     const ta = chatForm.text, base = ta.value.replace(/\r\n?/g, '\n');
     const head = !base.trim() ? '' : base + (base.endsWith('\n\n') ? '' : base.endsWith('\n') ? '\n' : '\n\n');
     let add, caret;
@@ -7261,7 +7261,7 @@ quoteBar.addEventListener('click', async (e) => {
       add = lines.map((l) => `> ${l}\n`).join('\n');
       caret = head.length + `> ${lines[0]}\n`.length;
     } else {
-      add = quoteText.split(/\r?\n/).map((l) => `> ${l}`).join('\n') + '\n\n';
+      add = quoteText.split(/\r?\n/).map((l) => `> ${l}`).join('\n') + '\n';
       caret = head.length + add.length;
     }
     histClose(); blClose(); // 열려 있던 지난 지시 · Backlog 목록이 ↓ 를 가져가지 않게
