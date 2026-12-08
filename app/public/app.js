@@ -139,7 +139,8 @@ function mgrOnFx(msg) {
   // 연결된 워커끼리 주고받은 순간 — 보낸 카드에서 받은 카드로 쪽지가 날아가고, 짝 선이 잠깐 켜진다 (links.js · drawPairLinks)
   // 짝 선처럼 짝 칩(🔗)에서 짝 칩으로 — 칩이 안 보이면(최소화 등) 캐릭터끼리
   if (msg.kind === 'relay') { flyToWorker(msg.to, linkChipOf(msg.from) || workerAvatar(msg.from), 'task', linkChipOf(msg.to)); flashPair(msg.from, msg.to); }
-  if (msg.kind === 'commit' && mgrStage >= 1) {
+  // 숨긴 탭에선 CSS 애니메이션이 멈춰 있다가 돌아온 순간 쌓인 반짝임이 한꺼번에 재생되므로 걸지 않는다
+  if (msg.kind === 'commit' && mgrStage >= 1 && !document.hidden) {
     const t = document.createElement('span');
     t.className = 'mgr-twinkle'; t.textContent = '✦';
     t.addEventListener('animationend', () => t.remove());
@@ -5916,7 +5917,8 @@ function chatReveal(list, wid, items) {
   if (revealSeen.wid !== wid || revealSeen.gen !== chatData.gen || list._wid !== wid || chatLoading) { revealSeen = { wid, gen: chatData.gen, max: maxA }; revealing.clear(); return; }
   const now = performance.now();
   for (const [seq, at] of revealing) if (now - at > REVEAL_MS) revealing.delete(seq);
-  for (const x of items) if (x.k === 'a' && x.seq > revealSeen.max) revealing.set(x.seq, now);
+  // 숨긴 탭에서 온 답은 드러내지 않는다 — 멈춰 있던 애니메이션이 돌아온 순간 몰아서 재생되지 않게(그냥 보인다)
+  if (!document.hidden) for (const x of items) if (x.k === 'a' && x.seq > revealSeen.max) revealing.set(x.seq, now);
   revealSeen.max = Math.max(revealSeen.max, maxA);
   if (!revealing.size || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   for (const el of list.querySelectorAll('.cv-ai[data-seq]')) {
