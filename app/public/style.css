@@ -3162,11 +3162,12 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 @keyframes snow-fall { from { transform: translate3d(0, 100vh, 0); } to { transform: translate3d(0, calc(100vh + var(--h)), 0); } }
 @keyframes snow-sway { from { transform: translateX(calc(var(--sway) * -.5)); } to { transform: translateX(calc(var(--sway) * .5)); } }
 .snow-btn.on { color: #9cc8ff; }
-/* 겨울 시즌 전구 가랜드 — snow.js. 내용 뒤(z-index:-1) 헤더 아래에 고정, 두 층이 엇갈려 5초 주기로 반짝인다(opacity 만 바꿔 합성 단계에서 끝남) */
-.winter-lights { position: fixed; inset: 56px 0 0; z-index: -1; pointer-events: none; }
+/* 겨울 시즌 전구 가랜드 — snow.js. 보드 판(#floor) 안 맨 앞에 두고 판 위쪽 가장자리에서 헤더 쪽으로 걸쳐 늘어지게 한다.
+   판 바탕 위 · 카드 아래. 두 층이 엇갈려 5초 주기로 반짝인다(opacity 만 바꿔 합성 단계에서 끝남) */
+.winter-lights { position: absolute; inset: -56px 0 auto; height: 280px; z-index: 0; pointer-events: none; }
 .winter-lights i { position: absolute; inset: 0; background: no-repeat top / 100% auto; will-change: opacity; animation: wl-twinkle 5s ease-in-out infinite; }
 .winter-lights i + i { animation-delay: -2.5s; }
 @keyframes wl-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .winter-lights i { animation: none; } }
-/* 시즌 중엔 보드 판을 반투명하게 해 뒤의 가랜드가 비치게 */
-:root.season-winter { --floor: rgb(12 14 20 / .58); }
+/* 테마에 배경 사진을 지정했으면 사진이 우선 — 가랜드를 그리지 않는다 */
+:root[data-photo] .winter-lights { display: none; }

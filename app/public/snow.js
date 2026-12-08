@@ -82,7 +82,9 @@
     lights.className = 'winter-lights';
     lights.setAttribute('aria-hidden', 'true');
     for (const g of [1, 0]) { const i = document.createElement('i'); i.style.backgroundImage = garland(g); lights.appendChild(i); }
-    document.body.prepend(lights);
+    // 보드 판(#floor) 안 맨 앞 — 판 바탕(글래스의 유리 흐림 포함) 위, 카드 · 버튼 아래에 그려져 어느 테마에서든 또렷하다
+    const floor = document.getElementById('floor');
+    if (floor) floor.prepend(lights);
   }
 
   function apply() {
@@ -91,7 +93,6 @@
     if (!on && layer) { layer.remove(); layer = null; }
     if (pref && !lights) buildLights();
     if (!pref && lights) { lights.remove(); lights = null; }
-    document.documentElement.classList.toggle('season-winter', pref); // 보드 판 반투명(style.css) — 가랜드가 판 뒤로 비치게
     btn.setAttribute('aria-pressed', String(pref));
     btn.classList.toggle('on', pref);
   }
