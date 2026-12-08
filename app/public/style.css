@@ -3152,15 +3152,20 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-rich-ed blockquote { margin: 2px 0; }
 :root[data-theme="light"] .cv-rich-ed pre { background: var(--surface-2); }
 
-/* 겨울 눈 내리기 — snow.js. 바깥 i 는 떨어지고 ::before 가 좌우로 흔들린다(둘 다 transform 만 써서 합성 단계에서 끝난다) */
+/* 겨울 눈 내리기 — snow.js. 눈송이를 그린 판 3장(.snow b > i): b 가 좌우로 흔들리고 i 가 판 높이(--h)만큼 내려온 뒤 처음으로 돌아간다.
+   무늬가 --h 마다 반복되므로 이음매 없이 끝없이 내린다. 애니메이션이 판마다 2개뿐이라 눈송이 수와 상관없이 비용이 같다 */
 .snow { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; contain: strict; }
-.snow i { position: absolute; top: 0; left: var(--x); width: var(--s); height: var(--s); animation: snow-fall var(--dur) linear var(--delay) infinite; will-change: transform; }
-.snow i::before {
-  content: ''; position: absolute; inset: 0; border-radius: 50%; opacity: var(--o); filter: blur(var(--blur));
-  background: radial-gradient(circle, #fff 30%, rgb(255 255 255 / .6) 60%, transparent 72%);
-  box-shadow: 0 0 calc(var(--s) * 1.2) rgb(220 235 255 / .45);
-  animation: snow-sway var(--sdur) ease-in-out var(--delay) infinite alternate;
-}
-@keyframes snow-fall { from { transform: translate3d(0, -12px, 0); } to { transform: translate3d(0, calc(100vh + 12px), 0); } }
+.snow b { position: absolute; inset: 0 -40px; animation: snow-sway ease-in-out infinite alternate; will-change: transform; }
+.snow i { position: absolute; left: 0; right: 0; top: calc(var(--h) * -1); bottom: 0; background: repeat top left / 1600px var(--h);
+  animation: snow-fall linear infinite; will-change: transform; }
+@keyframes snow-fall { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--h), 0); } }
 @keyframes snow-sway { from { transform: translateX(calc(var(--sway) * -.5)); } to { transform: translateX(calc(var(--sway) * .5)); } }
 .snow-btn.on { color: #9cc8ff; }
+/* 겨울 시즌 전구 가랜드 — snow.js. 내용 뒤(z-index:-1) 헤더 아래에 고정, 두 층이 엇갈려 5초 주기로 반짝인다(opacity 만 바꿔 합성 단계에서 끝남) */
+.winter-lights { position: fixed; inset: 56px 0 0; z-index: -1; pointer-events: none; }
+.winter-lights i { position: absolute; inset: 0; background: no-repeat top / 100% auto; will-change: opacity; animation: wl-twinkle 5s ease-in-out infinite; }
+.winter-lights i + i { animation-delay: -2.5s; }
+@keyframes wl-twinkle { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .winter-lights i { animation: none; } }
+/* 시즌 중엔 보드 판을 반투명하게 해 뒤의 가랜드가 비치게 */
+:root.season-winter { --floor: rgb(12 14 20 / .58); }
