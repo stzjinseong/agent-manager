@@ -64,9 +64,9 @@
     for (const s of data.sessions) {
       const ts = s.turns.filter((t) => t.t >= since);
       if (!ts.length) continue;
-      const r = roles.get(s.role) || { role: s.role, req: 0, cost: 0, sess: 0, read: 0, in: 0, edits: 0 };
+      const r = roles.get(s.role) || { role: s.role, req: 0, cost: 0, sess: 0, read: 0, in: 0 };
       r.req += ts.filter((t) => t.kind !== 'auto' && t.kind !== 'cmd').length; r.cost += ts.reduce((a, t) => a + t.cost, 0); r.sess++;
-      r.read += s.tokens.cacheRead; r.in += s.tokens.input + s.tokens.cacheWrite + s.tokens.cacheRead; r.edits += s.edits.add + s.edits.del;
+      r.read += s.tokens.cacheRead; r.in += s.tokens.input + s.tokens.cacheWrite + s.tokens.cacheRead;
       roles.set(s.role, r);
     }
     // 날짜별 — 기간이 전체면 기록이 있는 첫날부터(최대 120일)
@@ -90,7 +90,6 @@
       cacheHit: tok.in ? tok.read / tok.in : null,
       interrupts: sum((s) => s.interrupts || 0), compactions: sum((s) => s.compactions || 0),
       subagents: sum((s) => s.subagents || 0),
-      edits: { add: sum((s) => s.edits.add), del: sum((s) => s.edits.del), files: sum((s) => s.edits.files) },
       work: sum((s) => (s.time?.model || 0) + (s.time?.tool || 0)),
       toolCalls: Object.values(tools).reduce((a, b) => a + b, 0),
     };
@@ -120,14 +119,13 @@
       { k: '사용 금액(API 환산)', v: d.cost, f: money, s: T('요청 1건 평균 {v}', { v: money(human ? d.cost / human : 0) }), extra: spark(costSeries, 'var(--ur-cost)') },
       { k: '캐시 적중', v: (d.cacheHit ?? 0) * 100, f: (x) => `${Math.round(x)}%`, s: d.cacheHit == null ? '—' : d.cacheHit >= 0.95 ? T('아주 좋음') : d.cacheHit >= 0.9 ? T('보통') : T('낮음 — 비용이 새고 있어요'), extra: ring(d.cacheHit, d.cacheHit >= 0.95 ? 'var(--ur-good)' : d.cacheHit >= 0.9 ? 'var(--ur-mid)' : 'var(--ur-bad)'), side: true },
       { k: 'Claude 작업 시간', v: d.work, f: hrs, s: T('세션 {n}개', { n: d.sess.length }) },
-      { k: '바꾼 코드 줄', v: d.edits.add + d.edits.del, f: num, s: `<b class="ur-add">+${num(d.edits.add)}</b> <b class="ur-del">−${num(d.edits.del)}</b> · ${T('파일 {n}개', { n: num(d.edits.files) })}` },
       { k: '도구 호출', v: d.toolCalls, f: num, s: T('서브에이전트 {n}번', { n: d.subagents }) },
     ];
     return `<div class="ur-kpis">${items.map((it) => `<div class="ur-kpi${it.side ? ' ur-side' : ''}"><div class="ur-kpi-t"><span>${E(T(it.k))}</span><b class="ur-count" data-to="${it.v}" data-fmt="${items.indexOf(it)}">${it.f(0)}</b><small>${it.s}</small></div>${it.extra || ''}</div>`).join('')}</div>`;
   }
   // 숫자가 0 부터 차오르는 연출
   function countUp(d) {
-    const fmts = [num, money, (x) => `${Math.round(x)}%`, hrs, num, num];
+    const fmts = [num, money, (x) => `${Math.round(x)}%`, hrs, num];
     const els = modal.querySelectorAll('.ur-count'), t0 = performance.now(), dur = 900;
     const step = (now) => {
       const k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 3);
@@ -238,10 +236,10 @@
   }
   function roleTable(d) {
     const max = Math.max(...d.roles.map((r) => r.cost), 0.01);
-    return `<table class="ur-roles"><thead><tr><th>${E(T('역할'))}</th><th>${E(T('요청'))}</th><th>${E(T('금액'))}</th><th>${E(T('캐시'))}</th><th>${E(T('바꾼 줄'))}</th></tr></thead><tbody>${
+    return `<table class="ur-roles"><thead><tr><th>${E(T('역할'))}</th><th>${E(T('요청'))}</th><th>${E(T('금액'))}</th><th>${E(T('캐시'))}</th></tr></thead><tbody>${
       d.roles.slice(0, 10).map((r, i) => `<tr><td><span class="ur-rank">${i + 1}</span>${E(r.role)}<small>${T('세션 {n}', { n: r.sess })}</small></td><td>${num(r.req)}</td>
         <td class="ur-cost"><div><i style="width:${((r.cost / max) * 100).toFixed(1)}%"></i></div>${money(r.cost)}</td>
-        <td><span class="ur-hit is-${r.in && r.read / r.in >= 0.95 ? 'good' : r.in && r.read / r.in >= 0.9 ? 'mid' : 'bad'}">${r.in ? pct(r.read / r.in) : '—'}</span></td><td>${num(r.edits)}</td></tr>`).join('')}</tbody></table>`;
+        <td><span class="ur-hit is-${r.in && r.read / r.in >= 0.95 ? 'good' : r.in && r.read / r.in >= 0.9 ? 'mid' : 'bad'}">${r.in ? pct(r.read / r.in) : '—'}</span></td></tr>`).join('')}</tbody></table>`;
   }
   // 요청 길이 — 내가 보낸 요청 글이 몇 글자였나(구간별 건수·비율, 가로 막대). 모델이 둘 이상이면 아래에 모델 비중
   // 요청 글은 세션 프로파일이 200자까지만 들고 있어 마지막 구간은 '200자 이상'

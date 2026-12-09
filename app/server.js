@@ -12,8 +12,7 @@ import { fileURLToPath } from 'node:url';
 import WebSocket, { WebSocketServer } from 'ws';
 import { createRequire } from 'node:module';
 import { slashCommands } from './slashcmds.js';
-import { createProfile, readProfile, profileSummary, profileLite, runningSubagents, editLog, trimHunks, pruneEdits, clearEdits, syncChipEd } from './profile.js';
-import { snapshot, changedSince, readBlob, isReadOnlyCommand } from './shelldiff.js';
+import { createProfile, readProfile, profileSummary, profileLite, runningSubagents } from './profile.js';
 import { createProgress, isCommit } from './progress.js';
 import { createUserProfile } from './userprofile.js';
 import { createRoleStats } from './rolestats.js';
@@ -178,8 +177,8 @@ function usageReporters() {
 function loadConfig() {
   try {
     const c = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, diffCleared: c.diffCleared || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []) };
-  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, diffCleared: {}, manualQueue: {}, schedules: [], directives: [] }; }
+    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []) };
+  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, manualQueue: {}, schedules: [], directives: [] }; }
 }
 
 function saveConfig() {
@@ -362,8 +361,6 @@ function hookSettings() {
   // 질문(AskUserQuestion)을 채팅에서 답할 때 서버가 이 훅을 붙잡고 기다린다(asks) — 다른 도구는 바로 답하므로 긴 한도가 걸릴 일은 없다
   hooks.PreToolUse = [{ matcher: '*', hooks: h(600) }];
   hooks.PostToolUse = [{ matcher: '*', hooks: h() }];
-  // 실패한 셸 명령도 파일을 바꿨을 수 있다 — diff 보기의 명령 전후 비교를 닫는다 (shelldiff.js)
-  hooks.PostToolUseFailure = [{ matcher: 'Bash', hooks: h() }];
   hooks.PermissionRequest = [{ matcher: '*', hooks: h(600) }];
   // 상태줄 명령으로 계정 사용량(5시간·주간 한도)을 받는다 — 사용자가 원래 쓰던 상태줄은 statusline.mjs 가 대신 실행해 그대로 보인다
   const statusLine = { type: 'command', command: statusLineCommand() };
@@ -1168,139 +1165,30 @@ function summarizeTool(name, input = {}) {
   return `${name}${pick ? ` · ${String(pick).replace(/\s+/g, ' ').slice(0, 120)}` : ''}`;
 }
 
-// ---------- 셸 명령으로 바뀐 파일 (diff 보기) ----------
-// 트랜스크립트엔 명령만 남으므로, Bash 실행 전(PreToolUse — 응답 전에 찍어야 명령보다 먼저다)과 후(PostToolUse/Failure)의
-// 작업 폴더를 git 으로 비교한다(shelldiff.js). 결과는 세션(트랜스크립트)별 파일에 쌓아 서버를 재시작해도 남는다.
-// 한계: 백그라운드 명령(run_in_background)은 결과가 곧바로 와서 그 뒤의 변경은 못 잡는다 · 명령이 도는 사이 같은 저장소에서
-// 다른 워커나 사람이 바꾼 것도 이 명령의 변경으로 잡힌다
-const SHELL_DIR = path.join(DATA_DIR, 'shell-edits');
-// 보관 기준은 Edit/Write 와 같다(profile.js pruneEdits — 최근 요청 30개 · 2만 줄). 파일은 덧붙이기만 하므로, 화면에 남는 것보다
-// 줄이 많이 쌓이면 남는 것만으로 다시 쓴다. 30일 넘게 손대지 않은 세션 파일은 지운다(cleanupShellEdits)
-const MAX_SHELL_LOAD = 2000; // 읽을 때 안전판 — 그 이상은 어차피 보관 기준에서 빠진다
-const SHELL_KEEP_DAYS = 30;
-const shellFile = (txPath) => path.join(SHELL_DIR, `${path.basename(txPath, '.jsonl')}.jsonl`);
-const shellLines = new Map(); // 파일 경로 → 디스크에 쌓인 줄 수
-// cold: 꺼진 워커의 트랜스크립트는 처음엔 읽지 않는다 — 카드는 저장해 둔 요약(liteCache)으로 그리고, 대화 · diff · 상세를 열 때
+// cold: 꺼진 워커의 트랜스크립트는 처음엔 읽지 않는다 — 카드는 저장해 둔 요약(liteCache)으로 그리고, 대화 · 상세를 열 때
 // warmProfile 이 읽는다. 재시작마다 꺼진 워커 32명의 기록 590MB 를 전부 읽어 기동 직후 이벤트 루프가 ~3.4초 막히고
 // 서버 메모리가 1.2GB 였다(실측, 살아 있는 워커 몫은 2MB)
 function openProfile(txPath, cold = false) {
   const p = createProfile(txPath);
   p.chat = []; // 채팅 보기용 대화 목록을 켠다(profile.js chatPush)
-  p.diffClearedAt = config.diffCleared[path.basename(txPath, '.jsonl')] || 0; // diff 목록을 비운 세션이면 그 뒤 수정만
-  if (cold) { p.cold = true; return p; }
-  loadShellEdits(p);
+  if (cold) p.cold = true;
   return p;
 }
-function loadShellEdits(p) {
-  try {
-    const lines = fs.readFileSync(shellFile(p.path), 'utf8').split('\n').filter(Boolean);
-    shellLines.set(shellFile(p.path), lines.length);
-    p.shellEdits = lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).slice(-MAX_SHELL_LOAD);
-  } catch {}
-}
-// 프로필을 쓰기 직전에 부른다 — cold 면 그 자리에서 셸 수정 기록 · 트랜스크립트를 읽는다. 마지막으로 쓴 시각은 내리기(coldSweep) 기준
+// 프로필을 쓰기 직전에 부른다 — cold 면 그 자리에서 트랜스크립트를 읽는다. 마지막으로 쓴 시각은 내리기(coldSweep) 기준
 function warmProfile(w) {
   const tx = w.tx;
   if (!tx) return null;
   tx.usedAt = Date.now();
   if (!tx.cold) return tx;
   delete tx.cold;
-  loadShellEdits(tx);
   try { readProfile(tx); } catch {}
   return tx;
 }
 // 카드에 싣는 요약 — cold 면 저장해 둔 것
 const liteOf = (w) => (w.tx.cold ? w.liteCache || null : profileLite(w.tx));
-// 보관 기준으로 줄인 뒤, 디스크 파일이 남은 기록의 두 배(+100줄)보다 길면 남은 것만으로 다시 쓴다
-function compactShellFile(p) {
-  pruneEdits(p);
-  const f = shellFile(p.path), n = shellLines.get(f) || 0;
-  if (n <= p.shellEdits.length * 2 + 100) return;
-  try {
-    const body = p.shellEdits.map((r) => JSON.stringify(r)).join('\n');
-    fs.writeFileSync(`${f}.tmp`, body ? body + '\n' : '');
-    fs.renameSync(`${f}.tmp`, f);
-    shellLines.set(f, p.shellEdits.length);
-  } catch (e) { console.error(`diff(shell) compact ${path.basename(f)}: ${e.message}`); }
-}
-function cleanupShellEdits() {
-  let names = [];
-  try { names = fs.readdirSync(SHELL_DIR); } catch { return; }
-  const cutoff = Date.now() - SHELL_KEEP_DAYS * 86400_000;
-  for (const n of names) {
-    const f = path.join(SHELL_DIR, n);
-    try { if (fs.statSync(f).mtimeMs < cutoff) { fs.unlinkSync(f); shellLines.delete(f); } } catch {}
-  }
-}
-cleanupShellEdits();
-setInterval(cleanupShellEdits, 24 * 3600_000);
-const repoChecks = new Map(); // cwd → Promise<bool> (git 저장소인지 — diff 화면 안내용)
-// 성공만 기억한다 — 큰 저장소에서 첫 찍기가 시간 초과로 실패하면 그 폴더가 서버를 재시작할 때까지 'git 저장소가 아님'으로 남았다.
-// 실패하면 지워 두어 다음에 diff 를 열 때 다시 확인한다(그사이 git init 한 폴더도 잡힌다)
-function snapshotRepo(cwd) {
-  if (!cwd) return Promise.resolve(false);
-  if (!repoChecks.has(cwd)) {
-    const check = snapshot(cwd).then(Boolean);
-    repoChecks.set(cwd, check);
-    check.then((ok) => { if (!ok && repoChecks.get(cwd) === check) repoChecks.delete(cwd); });
-  }
-  return repoChecks.get(cwd);
-}
-const withTimeout = (pr, ms) => Promise.race([pr, new Promise((r) => setTimeout(() => r(null), ms))]);
-// 명령 전 상태는 워커 객체 밖에 둔다 — 워커는 workers.json 으로 JSON 저장되는데 Map 은 {} 로 저장돼, 서버를 재시작해
-// 되살린 워커에선 {} 가 Map 자리를 차지해 기록이 매번 오류로 조용히 실패했다 (타이머를 밖에 두는 것과 같은 이유)
-const shellPendingBy = new Map(); // workerId → Map(tool_use_id → { pre, cmd, agent, scope, txPath })
-const pendingOf = (w) => { if (!shellPendingBy.has(w.id)) shellPendingBy.set(w.id, new Map()); return shellPendingBy.get(w.id); };
-async function shellHook(w, ev) {
-  try {
-    const name = ev.hook_event_name, scope = ev.agent_id || 'main';
-    const pending = pendingOf(w);
-    if (name === 'PreToolUse') {
-      // 같은 쪽(메인·같은 서브에이전트)의 다음 도구가 시작됐으면 앞 명령은 끝난 것 — 거절·중단돼 끝 알림이 안 온 명령을 여기서 닫는다.
-      // 다음 도구(Edit 등)가 파일을 쓰기 전에 찍어야 그 수정이 셸 변경으로 섞이지 않는다 → 응답 전에 기다린다
-      const stale = [...pending].filter(([id, x]) => x.scope === scope && id !== ev.tool_use_id).map(([id]) => closeShell(w, id));
-      if (stale.length) await withTimeout(Promise.all(stale), 3000);
-      // 읽기만 하는 명령은 찍지 않는다 — 그 사이 다른 쪽이 바꾼 파일이 이 명령의 수정으로 잡혔다(shelldiff.js isReadOnlyCommand)
-      if (ev.tool_name === 'Bash' && !ev.tool_input?.run_in_background && !isReadOnlyCommand(String(ev.tool_input?.command || ''))) {
-        const pre = await withTimeout(snapshot(ev.cwd || w.cwd), 5000); // 훅 제한(10초) 안에 (앞 명령 닫기 3초 + 5초) — 못 찍으면 이 명령은 건너뛴다
-        if (pre) pending.set(ev.tool_use_id, { pre, scope, cmd: String(ev.tool_input?.command || ''), agent: ev.agent_id ? (ev.agent_type || 'subagent') : null, txPath: ev.transcript_path });
-      }
-    } else if ((name === 'PostToolUse' || name === 'PostToolUseFailure') && ev.tool_name === 'Bash') {
-      await withTimeout(closeShell(w, ev.tool_use_id), 4000);
-    } else if (name === 'UserPromptSubmit' || name === 'Stop' || name === 'SessionStart' || (name === 'SubagentStop' && ev.agent_id)) {
-      const ids = [...pending].filter(([, x]) => name !== 'SubagentStop' || x.scope === ev.agent_id).map(([id]) => id);
-      await withTimeout(Promise.all(ids.map((id) => closeShell(w, id))), 4000);
-    }
-  } catch (e) { console.error(`diff(shell) ${w.id}: ${e?.message || e}`); } // 훅은 막지 않되 실패는 로그에 남긴다
-}
-// 명령 뒤 상태를 찍고(이 약속이 끝나면 찍힌 것) 바뀐 파일을 기록한다
-function closeShell(w, id) {
-  const pend = pendingOf(w).get(id);
-  if (!pend) return Promise.resolve();
-  pendingOf(w).delete(id);
-  return changedSince(pend.pre).then((files) => {
-    if (!files.length) return;
-    const ts = Date.now();
-    const recs = files.map((f, i) => ({
-      id: `${id}:${i}`, toolUseId: id, ts, tool: 'Bash', cmd: pend.cmd.slice(0, 500), agent: pend.agent, file: f.file, kind: f.kind,
-      binary: f.binary || undefined, img: f.img, ...trimHunks(f.hunks),
-    }));
-    const txPath = pend.txPath || w.tx?.path;
-    if (txPath) {
-      try {
-        fs.mkdirSync(SHELL_DIR, { recursive: true });
-        fs.appendFileSync(shellFile(txPath), recs.map((r) => JSON.stringify(r)).join('\n') + '\n');
-        shellLines.set(shellFile(txPath), (shellLines.get(shellFile(txPath)) || 0) + recs.length);
-      } catch {}
-    }
-    if (w.tx && (!txPath || w.tx.path === txPath)) {
-      w.tx.shellEdits.push(...recs);
-      const chip = w.tx.chat?.findLast((x) => x.k === 't' && x.id === id); // 채팅 칩: 누르면 이 명령이 바꾼 파일 diff
-      if (chip && !chip.ed) { chip.ed = 1; chip.rev = ++w.tx.chatRev; }
-      compactShellFile(w.tx);
-      emitState();
-    }
-  }).catch(() => {});
+// diff 기능 제거(2026-12) 후 남은 기록 정리 — 몇 릴리즈 뒤 지워도 됨
+for (const d of [path.join(DATA_DIR, 'shell-edits'), path.join(os.tmpdir(), 'agent-manager-idx')]) {
+  try { fs.rmSync(d, { recursive: true, force: true }); } catch {}
 }
 
 // ---------- 훅 수신 ----------
@@ -2344,7 +2232,7 @@ function forgetWorker(w) {
   hostSend({ op: 'forget', id: w.id });
   workers.delete(w.id);
   // 워커 id 를 키로 쓰는 보조 맵들 — 지우지 않으면 워커를 갈아 쓸수록 조금씩 계속 늘었다
-  for (const m of [escAt, shellPendingBy, stuckMisses, retryText]) m.delete(w.id);
+  for (const m of [escAt, stuckMisses, retryText]) m.delete(w.id);
   for (const k of statusLineOf.keys()) if (k.startsWith(`${w.id}:`)) statusLineOf.delete(k);
   fs.rmSync(path.join(SHOT_DIR, w.id), { recursive: true, force: true });
 }
@@ -2496,7 +2384,6 @@ const server = http.createServer(async (req, res) => {
     const ev = await readBody(req);
     if (process.env.AM_DEBUG) fs.appendFileSync(path.join(DATA_DIR, 'hook-debug.jsonl'), JSON.stringify({ w: url.searchParams.get('w'), ...ev }) + '\n');
     if (!w) return json(res, 200, {});
-    await shellHook(w, ev);
     return onHook(w, ev, res);
   }
 
@@ -2542,22 +2429,8 @@ const server = http.createServer(async (req, res) => {
     if (!gen) return json(res, 200, { gen: null, rev: 0, full: true, items: [] });
     const q = url.searchParams, since = Number(q.get('since')) || 0;
     const full = q.get('gen') !== gen;
-    // 칩의 diff 표시를 지금 남은 기록(보관 기준 · 비우기 반영)에 맞춘다. 바뀐 칩은 rev 가 올라 since 조회에도 실린다
-    syncChipEd(tx);
     const items = (full ? tx.chat : tx.chat.filter((x) => x.rev > since)).map((x) => chatRestore(w, x));
     return json(res, 200, { gen, rev: tx.chatRev, full, items });
-  }
-
-  // diff 보기: 워커가 Edit/Write 로 고친 파일과 그 변경(트랜스크립트의 structuredPatch). 상태 방송에는 개수만 싣고 내용은 열 때 가져간다
-  const dm = req.method === 'GET' && p.match(/^\/api\/workers\/(W\d+)\/diff$/);
-  if (dm) {
-    const w = workers.get(dm[1]);
-    if (!w) return json(res, 404, { error: '워커가 없습니다' });
-    const rel = (f) => { const r = path.relative(w.cwd || ROOT, f); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : f; };
-    const log = w.tx ? editLog(warmProfile(w)) : { files: [], requests: [] };
-    // 칩 diff 패널(lite)은 기록만 본다 — 저장소 찍기(snapshotRepo)는 큰 저장소(Unity 등)에서 수 초~수십 초라 패널이 '불러오는 중'에 머물렀다
-    const shellTracked = url.searchParams.get('lite') === '1' ? null : Boolean(await snapshotRepo(w.cwd));
-    return json(res, 200, { cwd: w.cwd, shellTracked, files: log.files.map((x) => ({ ...x, rel: rel(x.file) })), requests: log.requests });
   }
 
   // 채팅 보기: 답 속 그림(chatImageFile 이 답에 적힌 경로인지 확인)
@@ -2567,17 +2440,6 @@ const server = http.createServer(async (req, res) => {
     if (!full) return json(res, 404, { error: '그림이 없습니다' });
     res.writeHead(200, { 'content-type': IMAGE_TYPES[docExt(full)], 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' });
     return fs.createReadStream(full).pipe(res);
-  }
-  // diff 화면의 그림 전/후 — 셸 수정 기록(img)에 남은 blob 만 꺼낸다(기록에 없는 경로·저장소는 받지 않는다)
-  const im = req.method === 'GET' && p.match(/^\/api\/workers\/(W\d+)\/diff-image$/);
-  if (im) {
-    const iw = workers.get(im[1]), ed = iw?.tx && warmProfile(iw).shellEdits.find((x) => x.id === url.searchParams.get('edit'));
-    const side = url.searchParams.get('side'), spec = ed?.img && (side === 'before' || side === 'after') ? ed.img[side] : null;
-    const type = spec && IMAGE_TYPES[path.extname(ed.file).slice(1).toLowerCase()];
-    const buf = type && await readBlob(ed.img.root, spec);
-    if (!buf) return json(res, 404, { error: '그림을 꺼낼 수 없습니다' });
-    res.writeHead(200, { 'content-type': type, 'cache-control': 'max-age=86400', 'x-content-type-options': 'nosniff' });
-    return res.end(buf);
   }
 
   if (req.method === 'POST' && p === '/api/workers') {
@@ -2943,7 +2805,7 @@ const server = http.createServer(async (req, res) => {
     emitState();
     return json(res, 200, { ok: true, note: `${b.id}(${b.name}) 에게 보냈습니다${wasIdle ? '' : ' — 상대가 작업 중이라 지금 일이 끝나면 들어갑니다'} (사람 없이 ${n}/${links.HOP_LIMIT})` });
   }
-  if (req.method === 'POST' && (m = p.match(/^\/api\/workers\/(W\d+)\/(task|kill|remove|interrupt|unqueue|tomemo|resume|autoqueue|rename|diffclear|attclear|btw-close)$/))) {
+  if (req.method === 'POST' && (m = p.match(/^\/api\/workers\/(W\d+)\/(task|kill|remove|interrupt|unqueue|tomemo|resume|autoqueue|rename|attclear|btw-close)$/))) {
     const w = workers.get(m[1]);
     if (!w) return json(res, 404, { error: 'no worker' });
     const body = await readBody(req);
@@ -2977,18 +2839,6 @@ const server = http.createServer(async (req, res) => {
         pushLog(w, 'status', `대기열 → 나중에 할 작업: ${q}`);
         saveConfig(); // emitState 포함
       } else { pushLog(w, 'unqueue', q); emitState(); } // 그냥 지운 지시도 무엇을 뺐는지 타임라인에 남긴다
-    }
-    // diff 목록 비우기(🗑) — 이 세션의 지금까지 수정을 목록에서 뺀다. 시각은 세션(트랜스크립트)별로 config 에 남겨 재시작해도 비운 채로.
-    // 셸 수정 기록 파일도 지운다(서버가 쌓는 기록이라 트랜스크립트처럼 다시 읽을 원본이 따로 없다). 오래된 세션 기록은 최근 200개만
-    if (m[2] === 'diffclear' && w.tx) {
-      warmProfile(w);
-      const at = Date.now(), key = path.basename(w.tx.path, '.jsonl');
-      clearEdits(w.tx, at);
-      fs.rmSync(shellFile(w.tx.path), { force: true }); shellLines.delete(shellFile(w.tx.path));
-      delete config.diffCleared[key];
-      config.diffCleared = Object.fromEntries([...Object.entries(config.diffCleared), [key, at]].slice(-200));
-      pushLog(w, 'status', 'diff 목록 비움');
-      saveConfig(); // emitState 포함
     }
     // 파일 탭 정리(🗑) — 결과물 · 캡처 · 입력 탭을 지금 시각까지 비운다(파일 · 타임라인 · 카드는 그대로). 시각만 남겨
     // 이후에 생기거나 다시 고친 파일부터 다시 보인다(화면 renderAttTab 이 거른다). workers.json 에 같이 저장돼 재시작해도 비운 채로

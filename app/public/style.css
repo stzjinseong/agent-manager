@@ -510,7 +510,7 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .att-tab.folded:not([hidden]) + .detail { margin-top: 0 !important; border-top-left-radius: var(--radius); }
 .att-tab:not([hidden]) + .detail { margin-top: 0 !important; border-top-left-radius: 0; }
 .detail-head { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-/* 역할 이름은 오른쪽 버튼(diff · 크게 · 중단 · 제거)과 같은 높이 칸에 아래쪽을 맞춰 둔다 */
+/* 역할 이름은 오른쪽 버튼(크게 · 중단 · 제거)과 같은 높이 칸에 아래쪽을 맞춰 둔다 */
 .detail-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; height: var(--dt-h, 34px); }
 .detail-title strong { font-size: 20px; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ---------- 미터: 컨텍스트 · 5시간 · 주간 (오른쪽 — 보통은 '크게' 버튼 왼쪽, 크게 보기에선 '닫기' 버튼 왼쪽) ---------- */
@@ -563,9 +563,8 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .tb-spin { width: 22px; height: 22px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--avatar, var(--accent)) 25%, transparent); border-top-color: var(--avatar, var(--accent)); animation: tb-spin .8s linear infinite; }
 @keyframes tb-spin { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .tb-spin { animation-duration: 2.4s; } }
-/* 너무 좁아 110칸이 안 들어가면(app.js fitTerm — 칸 수는 줄이지 않는다) 터미널을 넓히고 옆으로 밀어 본다. diff 보기는 밀리지 않게 */
+/* 너무 좁아 110칸이 안 들어가면(app.js fitTerm — 칸 수는 줄이지 않는다) 터미널을 넓히고 옆으로 밀어 본다 */
 .term-wrap.zoomed .term-stage { overflow-x: auto; overflow-y: hidden; }
-.term-wrap.zoomed.diffing .term-stage { overflow: hidden; }
 .side { display: flex; flex-direction: column; gap: 12px; min-width: 0; height: var(--term-h, 580px); position: relative; }
 /* 옆 패널 넓히기: 격자 칸(360px)은 그대로 두고 패널만 왼쪽으로 늘려 터미널 위를 덮는다 — 터미널 크기가 안 바뀌니
    워커 터미널(pty) 크기도 그대로다(줄 수가 바뀌면 입력창이 두 벌 남는 문제를 피함). --side-extra = 늘린 폭.
@@ -639,7 +638,7 @@ body.term-full .side-grip { left: -6px; }
 ::-webkit-scrollbar-thumb:hover { background-color: rgb(var(--ink) / .3); }
 ::-webkit-scrollbar-button { display: none; }
 /* 결과물 · 캡처 · 입력 가로 줄은 더 얇게 — 막대 2px(칸 6px · 테두리 2px) */
-#att-tab-list::-webkit-scrollbar { height: 6px; } /* 공통 규칙의 :is() 가 #diff-files 때문에 id 우선순위라 id 로 */
+#att-tab-list::-webkit-scrollbar { height: 6px; } /* 공통 규칙의 :is() 가 id 우선순위라 id 로 */
 #att-tab-list::-webkit-scrollbar-thumb { border-width: 2px; min-width: 24px; }
 @supports not selector(::-webkit-scrollbar) {
   * { scrollbar-width: thin; scrollbar-color: rgb(var(--ink) / .18) transparent; }
@@ -946,7 +945,7 @@ i.info:hover, .kpi[data-info]:hover i.info { color: var(--text-2); }
 }
 .term-wrap.full .term-bar { display: flex; align-items: center; gap: 10px; padding: 8px 2px; color: var(--text-2); font-size: 13px; }
 .term-wrap.full .term-bar #term-title { flex: none; white-space: nowrap; font-size: 17px; font-weight: 600; color: var(--text); letter-spacing: .01em; } /* 워커 역할 이름 — 폭이 줄어도 줄지 않는다 */
-.term-wrap.full .term-bar .btn { flex: none; white-space: nowrap; } /* 옆 패널을 넓혀도 '✕ 닫기'·diff 가 두 줄로 접히지 않게 — 대신 미터가 양보 */
+.term-wrap.full .term-bar .btn { flex: none; white-space: nowrap; } /* 옆 패널을 넓혀도 '✕ 닫기'가 두 줄로 접히지 않게 — 대신 미터가 양보 */
 /* 옆 패널을 넓혀 막대 폭이 줄면 역할 이름 대신 미터가 단계적으로 양보: 남은 시간(↻) → 짧은 막대 → 숨김 */
 .term-wrap.full .term-bar { container-type: inline-size; container-name: tbar; }
 @container tbar (max-width: 640px) { .term-bar .mt-r { display: none; } }
@@ -1504,18 +1503,6 @@ html[data-char="clawd-white"] :is(.node, .dchip, .term-wrap) { --avatar: var(--c
 :root[data-theme="light"] :is(.memos, .queue) .btn.memo-ic { background: #2a2d36; border-color: #2a2d36; color: #fff; }
 :root[data-theme="light"] :is(.memos, .queue) .btn.memo-ic:hover { background: #14161c; border-color: #14161c; }
 
-/* ---------- diff 보기: 워커가 고친 파일의 변경 (터미널 자리에 덮어 보여 줌, app.js setDiffOpen) ---------- */
-:root { --d-add: #52d19b; --d-del: #ff8a80; }
-:root[data-theme="light"] { --d-add: #128a55; --d-del: #c93a2f; }
-/* diff 줄 색은 테마를 따른다 — 그 테마의 터미널 바탕(--term-bg)에 더하기/빼기 색(--d-add · --d-del)을 옅게 섞은 줄 · 조금 진한 줄 번호 칸 · 진한 기호,
-   글자는 테마 글자색. (예전엔 GitHub 라이트 한 벌로 고정이라 다크 · 글래스 테마에서도 흰 줄이 떴다.) CLI 터미널(app.js TERM_DIFF)은 따로 */
-:root {
-  --dl-add-bg: color-mix(in srgb, var(--d-add) 14%, var(--term-bg)); --dl-add-num: color-mix(in srgb, var(--d-add) 24%, var(--term-bg)); --dl-add-fg: var(--d-add);
-  --dl-del-bg: color-mix(in srgb, var(--d-del) 14%, var(--term-bg)); --dl-del-num: color-mix(in srgb, var(--d-del) 24%, var(--term-bg)); --dl-del-fg: var(--d-del);
-  --dl-text: var(--text); --dl-num: var(--text-2);
-}
-.d-add { color: var(--d-add); }
-.d-del { color: var(--d-del); }
 /* 워커 연결(🔗) 버튼 — 연결이 있으면 상대 번호를 붙이고 강조색 */
 .btn-link { display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; }
 .btn-link[hidden] { display: none; }
@@ -1565,81 +1552,12 @@ html[data-char="clawd-white"] :is(.node, .dchip, .term-wrap) { --avatar: var(--c
 .traces { transition: opacity .2s; }
 body.pair-focus #traces { opacity: .22; }
 @media (prefers-reduced-motion: reduce) { .pair-link path.flow { animation: none; } }
-.btn-diff b { font-weight: 600; margin-left: 2px; color: var(--accent-hi); }
-.btn-diff.none { opacity: .55; }
-/* diff 를 보고 있을 때: 강조색으로 켜진 버튼 — 다시 누르면 터미널로 */
-:is(.btn-diff, .btn-chat).on { background: color-mix(in srgb, var(--accent) 18%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 65%, transparent); color: var(--accent-hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent); }
-:is(.btn-diff, .btn-chat).on:hover { background: color-mix(in srgb, var(--accent) 26%, var(--surface-3)); }
-.btn-diff.on b { color: var(--accent-hi); }
-.diff-view {
-  position: absolute; inset: 0; z-index: 5; display: grid; grid-template-columns: minmax(200px, 290px) 1fr;
-  background: var(--term-bg); color: var(--text); font-size: 12.5px; border-radius: 6px; overflow: hidden;
-}
-.diff-files { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line-2); }
-.diff-files-head { display: flex; align-items: center; gap: 6px; padding: 8px 8px 9px; color: var(--text-2); border-bottom: 1px solid var(--line); }
-.diff-files-head #diff-sum { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 채팅을 보고 있을 때: 강조색으로 켜진 버튼 — 다시 누르면 터미널로 */
+.btn-chat.on { background: color-mix(in srgb, var(--accent) 18%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 65%, transparent); color: var(--accent-hi); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent), 0 0 12px color-mix(in srgb, var(--accent) 30%, transparent); }
+.btn-chat.on:hover { background: color-mix(in srgb, var(--accent) 26%, var(--surface-3)); }
 .diff-clear { flex: none; display: grid; place-items: center; width: 24px; height: 24px; margin: -3px 0; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--dim); cursor: pointer; }
 .diff-clear:hover { background: var(--surface-3); color: #e0655a; }
 .diff-clear svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-#diff-files { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; }
-/* 요청(오름차순) → 펼치면 그 요청에서 고친 파일 */
-#diff-files .dr { margin-bottom: 2px; }
-.dr-head { display: flex; gap: 2px; align-items: flex-start; padding: 6px; border-radius: 6px; cursor: pointer; user-select: none; }
-.dr-head:hover { background: var(--surface-2); }
-.dr-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.dr-top { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
-.dr-top b { color: var(--accent-hi); font-weight: 600; }
-.dr-top time { color: var(--dim); font: 11px var(--mono); }
-.dr-stat { margin-left: auto; color: var(--dim); font: 11px var(--mono); }
-.dr-text { color: var(--text-2); font-size: 12px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
-.dr.cur > .dr-head .dr-text { color: var(--text); }
-.dr-files { list-style: none; margin: 2px 0 6px 6px; padding: 0 0 0 6px; border-left: 1px solid var(--line-2); }
-.dr-files li.df { display: grid; padding: 5px 8px; border-radius: 6px; cursor: pointer; line-height: 1.35; }
-.dr-files li.df:hover { background: var(--surface-2); }
-.dr-files li.df.sel { background: var(--surface-3); }
-.df-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.df-gone { font-style: normal; font-weight: 500; font-size: 10.5px; color: var(--d-del); margin-left: 4px; }
-.diff-warn { margin: 10px 10px 0; padding: 7px 10px; border-radius: 8px; font-size: 12px; color: var(--decision); background: color-mix(in srgb, var(--decision) 10%, transparent); border: 1px solid color-mix(in srgb, var(--decision) 30%, transparent); }
-.df-new { font-style: normal; font-weight: 500; font-size: 10.5px; color: var(--d-add); margin-left: 4px; }
-.df-dir { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; } /* 긴 경로는 앞쪽을 줄임표로 */
-.df-dir bdi { direction: ltr; unicode-bidi: isolate; }
-.df-stat { color: var(--dim); font: 11px var(--mono); }
-.diff-main { overflow: auto; min-width: 0; padding: 0 0 16px; }
-.diff-path { position: sticky; top: 0; z-index: 1; padding: 6px 12px; background: var(--term-bg); border-bottom: 1px solid var(--line); font: 600 12.5px var(--mono); }
-.diff-reqline { margin: 0 0 4px; font-size: 12px; line-height: 1.45; font-family: system-ui, sans-serif; font-weight: 400; color: var(--text-2);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.diff-reqline b { margin-right: 8px; color: var(--accent-hi); font-weight: 600; }
-.diff-path small { margin-left: 10px; font-weight: 400; color: var(--dim); font-family: inherit; }
-.diff-edit { margin: 10px 10px 0; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; }
-/* 셸 명령이 바꾼 그림 — 전/후 좌우 분할. 투명 부분이 보이게 체크무늬 바탕, 큰 그림은 칸에 맞춰 줄이고 누르면 새 탭에서 원본 */
-.diff-img { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line-2); }
-.di-side { margin: 0; padding: 8px 10px 10px; background: var(--surface); min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.di-side figcaption { font-size: 11.5px; font-weight: 600; color: var(--dim); }
-.di-side a { display: grid; place-items: center; min-height: 80px; border-radius: 6px; padding: 6px;
-  background: repeating-conic-gradient(rgb(var(--ink) / .07) 0 25%, transparent 0 50%) 0 0 / 14px 14px; }
-.di-side img { display: block; max-width: 100%; max-height: 360px; object-fit: contain; }
-.di-none { display: grid; place-items: center; min-height: 80px; border-radius: 6px; border: 1px dashed var(--line-2); font-size: 12px; color: var(--dim); }
-.de-head { display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: var(--surface); color: var(--text-2); font-size: 12px; }
-.de-head > span:first-child { margin-right: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.de-head .d-add, .de-head .d-del { font-family: var(--mono); }
-.de-head i { font-style: normal; font-size: 11px; padding: 1px 6px; border-radius: 4px; background: var(--surface-3); color: var(--text-2); }
-.de-head .de-user { color: var(--decision); }
-.diff-tbl { width: 100%; border-collapse: collapse; font: 12.5px/1.5 var(--ui-family); font-variant-numeric: tabular-nums; } /* 화면 글꼴(꾸미기 → 글꼴) — 줄 번호는 자릿수 고정 */
-.diff-tbl td { padding: 0 6px; vertical-align: top; white-space: pre; }
-.diff-tbl td:nth-child(-n+2) { width: 1%; min-width: 34px; text-align: right; color: var(--faint); user-select: none; }
-.diff-tbl td.dl-s { width: 1%; padding: 0 4px; user-select: none; color: var(--dim); }
-.diff-tbl td:last-child { white-space: pre-wrap; word-break: break-all; }
-.diff-tbl tr.dl-add { background: var(--dl-add-bg); color: var(--dl-text); }
-.diff-tbl tr.dl-add td:nth-child(-n+2) { background: var(--dl-add-num); color: var(--dl-num); }
-.diff-tbl tr.dl-add td.dl-s { color: var(--dl-add-fg); font-weight: 700; }
-.diff-tbl tr.dl-del { background: var(--dl-del-bg); color: var(--dl-text); }
-.diff-tbl tr.dl-del td:nth-child(-n+2) { background: var(--dl-del-num); color: var(--dl-num); }
-.diff-tbl tr.dl-del td.dl-s { color: var(--dl-del-fg); font-weight: 700; }
-.diff-tbl tr.dl-hunk td { width: auto; padding: 3px 10px; color: var(--dim); background: var(--surface-2); text-align: left; }
-.diff-tbl tr.dl-meta td { color: var(--dim); font-style: italic; }
-.diff-empty { padding: 40px 20px; text-align: center; color: var(--text-2); line-height: 1.7; }
-.diff-empty small { color: var(--dim); }
-@media (max-width: 700px) { .diff-view { grid-template-columns: 1fr; grid-template-rows: minmax(90px, 30%) 1fr; } .diff-files { border-right: 0; border-bottom: 1px solid var(--line-2); } }
 
 /* ---------- 최소화한 회로 기판: 헤더 바로 아래 한 줄 (매니저 + 워커 칩) ---------- */
 .floor-tools { position: absolute; top: 12px; right: 14px; z-index: 2; display: flex; gap: 4px; }
@@ -2116,9 +2034,6 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
   .stage { height: 70px; padding-bottom: 8px; }
   .toast { bottom: calc(16px + env(safe-area-inset-bottom)); max-width: calc(100% - 24px); }
 }
-/* diff 는 터미널 자리를 덮는다 — 확대 보기의 가로 스크롤·키 줄은 그동안 쉰다 */
-.touch .term-wrap.diffing .term-stage { overflow: hidden; }
-.touch .term-wrap.diffing .term-keys { display: none; }
 
 /* ---------- 나의 Claude 사용 리포트 — userreport.js ---------- */
 /* 창 높이에 맞춘 틀 안에서 본문만 스크롤 — 머리(기간 탭·닫기)는 늘 보이고, 바깥 스크롤에 기대지 않아 아래가 잘리지 않는다 */
@@ -2154,7 +2069,7 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 .ur-loading span { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgb(var(--ink) / .1); border-top-color: var(--accent); animation: ur-spin .8s linear infinite; }
 @keyframes ur-spin { to { transform: rotate(360deg); } }
 .ur-empty { color: var(--dim); margin: 6px 0; } .ur-empty.big { text-align: center; padding: 70px 0; }
-.ur-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.ur-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .ur-kpi { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: 4px; padding: 13px 14px 10px; border-radius: 14px;
   background: linear-gradient(160deg, rgb(var(--ink) / .05), rgb(var(--ink) / .015)); border: 1px solid var(--line-2); animation: ur-rise .5s both; }
 .ur-kpi:nth-child(2) { animation-delay: .04s } .ur-kpi:nth-child(3) { animation-delay: .08s } .ur-kpi:nth-child(4) { animation-delay: .12s } .ur-kpi:nth-child(5) { animation-delay: .16s } .ur-kpi:nth-child(6) { animation-delay: .2s }
@@ -2163,7 +2078,6 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 .ur-kpi-t span { font-size: 11.5px; color: var(--dim); }
 .ur-kpi-t > b { font-size: 25px; font-weight: 750; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ur-kpi-t small { font-size: 11.5px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ur-add { color: var(--ur-good); font-weight: 650; } .ur-del { color: var(--ur-bad); font-weight: 650; }
 .ur-spark { width: 100%; height: 30px; margin-top: 4px; }
 .ur-ring { width: 54px; height: 54px; flex: none; overflow: visible; } /* 빛 번짐이 SVG 네모 밖으로 나가도 잘리지 않게 */
 .ur-ring-v { transition: stroke-dasharray 1s ease; }
@@ -2729,38 +2643,10 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 .cv-chip .cv-dur { font-style: normal; color: var(--text-2); opacity: .7; flex-shrink: 0; } /* 도구 소요 시간: 인자가 길어 잘려도 남는다 */
 .cv-chip.err b { color: var(--decision); }
 .cv-chip.run b { color: var(--text); }
-.cv-chip.cv-ed { cursor: pointer; color: var(--text); border-color: var(--done); box-shadow: 0 0 0 1px var(--done); } /* diff 를 볼 수 있는 칩 — 늘 두꺼운 초록 외곽선 */
-.cv-chip.cv-ed, :root[data-theme="light"] .cv-chip.cv-ed { background: color-mix(in srgb, var(--done) 14%, var(--surface)); }
-.cv-chip.cv-ed { transition: background-color .15s, box-shadow .15s, transform .15s; }
-.cv-chip.cv-ed:hover, .cv-chip.cd-on, :root[data-theme="light"] :is(.cv-chip.cv-ed:hover, .cv-chip.cd-on) { background: color-mix(in srgb, var(--done) 28%, var(--surface)); }
-/* 올리면 살짝 떠오르고 초록 빛이 번진다 — 누를 수 있다는 표시 */
-.cv-chip.cv-ed:hover { transform: translateY(-1px); box-shadow: 0 0 0 1px var(--done), 0 0 12px color-mix(in srgb, var(--done) 45%, transparent); }
-.cv-chip.cv-ed:active { transform: none; }
 /* 답 속 결과물 경로 — 링크처럼 */
 a.cv-path { color: inherit; text-decoration: none; }
 a.cv-path code { cursor: pointer; color: var(--done); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--done) 45%, transparent); text-underline-offset: 3px; }
 a.cv-path:hover code { text-decoration-color: var(--done); background: color-mix(in srgb, var(--done) 12%, transparent); }
-/* 채팅 칩 diff 패널 — 가로로 긴 화면은 오른쪽(왼쪽 가장자리를 끌어 넓힘), 세로로 긴 화면은 위(아래 가장자리를 끌어 늘림).
-   높이는 내용에 맞추고(아래 여백 12px) 화면을 넘으면 화면 높이까지 채운 뒤 안에서 스크롤.
-   크기는 --cd-w / --cd-h (app.js 가 끌기·기억한 값으로 넣는다) */
-.chip-diff { position: fixed; top: 0; right: 0; max-height: 100vh; z-index: 150; width: var(--cd-w, min(640px, 92vw)); max-width: calc(100vw - 40px); min-width: 320px; display: flex; flex-direction: column; background: linear-gradient(var(--surface), var(--surface)), var(--term-bg); border-left: 1px solid var(--line-2); border-bottom: 1px solid var(--line-2); border-bottom-left-radius: 10px; box-shadow: -12px 12px 32px rgb(0 0 0 / .5), -2px 2px 8px rgb(0 0 0 / .3); } /* 왼쪽·아래 그림자 — 높이가 내용에 맞춰 짧으면 아래가 떠 보인다. 바탕은 --surface 를 불투명한 --term-bg 위에 겹친다(glass 처럼 --surface 가 반투명인 테마에서 뒤가 비쳤다) */
-:root[data-theme="light"] .chip-diff { box-shadow: -12px 12px 32px rgb(0 0 0 / .16), -2px 2px 8px rgb(0 0 0 / .08); }
-.chip-diff[hidden] { display: none; }
-.chip-diff.cd-drag { user-select: none; }
-.cd-grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; }
-.cd-grip:hover, .cd-drag .cd-grip { background: color-mix(in srgb, var(--done) 35%, transparent); }
-.cd-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--line); background: var(--surface-2); } /* 패널 바탕(불투명) 위에 겹친다 */
-.cd-title { flex: 1; min-width: 0; font: 600 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cd-x { flex: none; background: none; border: 0; color: var(--dim); font-size: 14px; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
-.cd-x:hover { color: var(--text); background: var(--surface-3); }
-.cd-body { flex: 0 1 auto; min-height: 0; overflow: auto; padding-bottom: 12px; scrollbar-gutter: stable; } /* 스크롤바가 생겨도 내용 폭이 흔들리지 않게 자리를 미리 잡는다 */
-.cd-body .diff-path { position: static; margin-top: 8px; border-bottom: 0; background: none; }
-@media (max-aspect-ratio: 1/1) {
-  .chip-diff { left: 0; bottom: auto; width: auto; min-width: 0; max-width: none; height: var(--cd-h, auto); max-height: 100vh; border-left: 0; border-bottom-left-radius: 0; box-shadow: 0 12px 32px rgb(0 0 0 / .5), 0 2px 8px rgb(0 0 0 / .3); } /* 위에 붙으면 아래 그림자만 */
-  :root[data-theme="light"] .chip-diff { box-shadow: 0 12px 32px rgb(0 0 0 / .16), 0 2px 8px rgb(0 0 0 / .08); }
-  .cd-grip { top: auto; bottom: -4px; left: 0; right: 0; width: auto; height: 8px; cursor: ns-resize; }
-}
-@media (max-width: 640px) and (min-aspect-ratio: 1/1) { .chip-diff { width: 100vw; max-width: 100vw; min-width: 0; } .cd-grip { display: none; } }
 button.cv-more { cursor: pointer; color: var(--dim); }
 button.cv-more:hover { color: var(--text); }
 .cv-md { overflow-wrap: anywhere; }

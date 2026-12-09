@@ -8,7 +8,7 @@ import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { createProfile, readProfile, profileSummary } from './profile.js';
 
-const VERSION = 4; // 요약 형식이 바뀌면 올린다 — 다른 값이면 모두 다시 읽는다
+const VERSION = 5; // 요약 형식이 바뀌면 올린다 — 다른 값이면 모두 다시 읽는다
 const PROMPT_KEEP = 160;
 
 // 요청 유형 — 키워드 규칙(한·영). 앞에 있는 규칙이 우선: 운영(커밋·빌드) → 버그 → 리뷰·정리 → 기능 → 조사·질문
@@ -70,7 +70,7 @@ export function createUserProfile(dataDir) {
     return {
       model: s.model, models: modelsOf(p), turns, cost: s.total.cost, tokens: { input: s.total.input, cacheWrite: s.total.cacheWrite, cacheRead: s.total.cacheRead, output: s.total.output },
       cacheHit: s.cacheHit, compactions: s.compactions, cacheMisses: s.cacheMisses, interrupts: p.interrupts || 0,
-      tools: { ...p.tools }, toolErrors: s.toolErrors, edits: { files: s.edits.files, add: s.edits.add, del: s.edits.del },
+      tools: { ...p.tools }, toolErrors: s.toolErrors,
       subagents: p.subs.size, subCost: s.sub.cost, thinking: s.thinking,
       time: { model: s.time.model, tool: s.time.tool, approval: s.time.approval, total: s.time.total },
     };

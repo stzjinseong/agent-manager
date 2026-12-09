@@ -6,10 +6,6 @@
 //  - user 줄: content 가 문자열(또는 text 블록)이면 사람이 보낸 질문 = 턴 경계. tool_result 는 턴 내부.
 //  - 서브에이전트: <세션파일명>/subagents/agent-*.jsonl, 옆의 .meta.json 의 toolUseId 가
 //    메인 트랜스크립트에서 그 서브에이전트를 띄운 tool_use id 다 → 해당 턴에 귀속.
-//  - 파일 수정: Edit/Write 결과가 담긴 user 줄의 toolUseResult{ filePath, structuredPatch[{oldStart, oldLines, newStart,
-//    newLines, lines['+…'|'-…'|' …']}], userModified }. 새로 만든 파일(Write, type 'create')은 patch 가 비고 content 만 있다.
-//    서브에이전트 트랜스크립트에도 같은 모양으로 남는다 → 띄운 메인 턴에 귀속. 셸 명령(Bash)으로 바뀐 파일은
-//    트랜스크립트에 내용이 없어 서버가 git 으로 명령 전후를 비교해 p.shellEdits 에 넣는다(shelldiff.js).
 import fs from 'node:fs';
 import path from 'node:path';
 import { priceFor, costOf, windowFor } from './pricing.js';
@@ -43,9 +39,6 @@ export function createProfile(file) {
     apiErrors: [], quota: null, // API 오류(429 등)·사용량 한도 — Claude Code 가 '<synthetic>' 응답 줄로 남긴다
     toolErrors: 0, toolErrBy: {}, // 도구 결과 is_error
     compactLog: [], // compact_boundary.compactMetadata
-    edits: [], editSeen: new Set(), // Edit/Write 로 고친 파일 이력 (diff 보기) — editOf. editSeen: 같은 결과가 두 번 기록돼도 한 번만
-    diffClearedAt: 0, // diff 목록 비우기(🗑) 시각 — 그때까지의 수정은 다시 읽어도 담지 않는다(clearEdits)
-    shellEdits: [], // 셸 명령으로 바뀐 파일 (서버가 git 비교로 채운다 — 트랜스크립트엔 없음)
     // 채팅 보기용 대화 목록 — 서버가 워커 세션에만 [] 로 켠다(사용자 프로파일은 전체 기록을 읽으므로 null 그대로).
     // 항목: { seq, rev, k:'u'(요청)|'n'(알림)|'a'(답 글)|'t'(도구)|'x'(중단)|'e'(API 오류), ts, text?, name?, arg?, st?, ms?(도구 소요) }
     // rev 는 새로 생기거나 바뀔 때마다(도구 결과 ok/err) 오른다 — 화면은 since=rev 로 바뀐 것만 받는다
@@ -70,71 +63,6 @@ function chipArg(name, inp) {
 }
 
 const empty = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
-
-const MAX_EDIT_LINES = 3000; // 아주 큰 파일을 통째로 쓴 경우 메모리·전송량이 커지지 않게 수정 하나의 줄 수를 자른다
-// diff 보관 기준: 파일을 고친 최근 요청 KEEP_REQUESTS 개까지, 바뀐 줄을 다 합쳐 MAX_DIFF_LINES 줄까지 — 넘으면 오래된 요청부터 통째로 뺀다
-// (가장 최근 요청은 늘 남김). 건수가 아니라 요청 단위라 한 요청의 기록이 중간에 잘리지 않는다. MAX_EDITS 는 줄이 없는 기록(삭제·바이너리)용 안전판
-export const KEEP_REQUESTS = 30, MAX_DIFF_LINES = 20_000;
-const MAX_EDITS = 2000;
-
-// 도구 결과(toolUseResult) → 수정 이력 한 건. 수정이 아니면 null
-function editOf(r, id, tool, turn, ts) {
-  if (!r || typeof r !== 'object' || typeof r.filePath !== 'string') return null;
-  let hunks;
-  if (Array.isArray(r.structuredPatch) && r.structuredPatch.length) hunks = r.structuredPatch;
-  else if (r.type === 'create' && typeof r.content === 'string') {
-    const lines = r.content.replace(/\n$/, '').split('\n');
-    hunks = [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: lines.length, lines: lines.map((l) => `+${l}`) }];
-  } else return null;
-  return { id, ts, turn: turn?.n ?? null, tool: tool || null, file: r.filePath, kind: r.type === 'create' ? 'create' : 'edit',
-    ...trimHunks(hunks), userModified: Boolean(r.userModified) };
-}
-// +/− 를 세고, 아주 긴 변경은 앞 MAX_EDIT_LINES 줄만 남긴다 (cut). 셸 명령 비교 결과도 같은 규칙
-export function trimHunks(hunks) {
-  let add = 0, del = 0, budget = MAX_EDIT_LINES, cut = false;
-  hunks = hunks.map((h) => {
-    const lines = Array.isArray(h.lines) ? h.lines : [];
-    for (const l of lines) { if (l[0] === '+') add++; else if (l[0] === '-') del++; }
-    const keep = lines.slice(0, Math.max(0, budget));
-    if (keep.length < lines.length) cut = true;
-    budget -= keep.length;
-    return { oldStart: h.oldStart, oldLines: h.oldLines, newStart: h.newStart, newLines: h.newLines, lines: keep };
-  }).filter((h) => h.lines.length);
-  return { add, del, cut, hunks };
-}
-function pushEdit(p, ed) {
-  if (ed.ts <= p.diffClearedAt) return null;
-  p.edits.push(ed);
-  // 긴 트랜스크립트를 읽는 동안에도 메모리가 불지 않게 가끔 — 이때는 Edit/Write 만(셸 수정은 아직 안 읽은 턴에 속할 수 있어 다 읽은 뒤에)
-  if (p.edits.length % 50 === 0) pruneEdits(p, false);
-}
-const editLines = (ed) => (ed.hunks || []).reduce((a, h) => a + h.lines.length, 0);
-// 보관 기준(KEEP_REQUESTS · MAX_DIFF_LINES · MAX_EDITS)에 맞게 오래된 요청의 수정을 뺀다 — Edit/Write 와 셸 수정을 같은 요청 단위로
-export function pruneEdits(p, withShell = true) {
-  // 상태를 보낼 때마다 불리므로(profileSummary) 수정·턴 수가 그대로면 건너뛴다
-  const key = `${withShell}:${p.edits.length}:${p.shellEdits.length}:${p.turns.length}:${p.turns.at(-1)?.n}`;
-  if (p.pruneKey === key) return false;
-  p.pruneKey = key;
-  const all = withShell ? allEdits(p) : p.edits;
-  const lines = new Map(), count = new Map(), order = [];
-  for (let i = all.length - 1; i >= 0; i--) {
-    const t = all[i].turn ?? null;
-    if (!lines.has(t)) { lines.set(t, 0); count.set(t, 0); order.push(t); } // 최근에 고친 요청부터
-    lines.set(t, lines.get(t) + editLines(all[i])); count.set(t, count.get(t) + 1);
-  }
-  const keep = new Set();
-  let sumL = 0, sumN = 0;
-  for (const t of order) {
-    if (keep.size >= KEEP_REQUESTS) break;
-    if (keep.size && (sumL + lines.get(t) > MAX_DIFF_LINES || sumN + count.get(t) > MAX_EDITS)) break;
-    keep.add(t); sumL += lines.get(t); sumN += count.get(t);
-  }
-  if (keep.size === order.length) return false;
-  const turnOfShell = (ed) => (p.toolTurn.get(ed.toolUseId) || turnAt(p, ed.ts))?.n ?? null;
-  p.edits = p.edits.filter((ed) => keep.has(ed.turn ?? null));
-  if (withShell) p.shellEdits = p.shellEdits.filter((ed) => keep.has(turnOfShell(ed)));
-  return true;
-}
 
 function usageOf(m, p) {
   const u = m.usage;
@@ -264,11 +192,6 @@ function apply(p, e, line) {
       p.toolResults.add(b.tool_use_id);
       const ci = p.chatTools.get(b.tool_use_id);
       if (ci) { ci.st = b.is_error ? 'err' : 'ok'; ci.ms = Math.max(0, ts - ci.ts); ci.rev = ++p.chatRev; p.chatTools.delete(b.tool_use_id); } // ms: 채팅 칩의 소요 시간
-      if (!b.is_error && !p.editSeen.has(b.tool_use_id)) {
-        const st = p.toolStart.get(b.tool_use_id);
-        const ed = editOf(e.toolUseResult, b.tool_use_id, st?.name, st?.turn || p.toolTurn.get(b.tool_use_id), ts);
-        if (ed) { p.editSeen.add(b.tool_use_id); pushEdit(p, ed); if (ci) ci.ed = 1; } // 채팅 칩: 누르면 이 수정의 diff
-      }
       // 이미지 블록: { type:'image', source:{ type:'base64', media_type, data } } — 실측 Read 134건 모두 이 모양
       if (Array.isArray(b.content)) b.content.forEach((x, i) => {
         if (x?.type !== 'image' || x.source?.type !== 'base64' || !x.source.data) return;
@@ -440,20 +363,12 @@ function readSubagents(p) {
       let meta = {};
       try { meta = JSON.parse(fs.readFileSync(full.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch {}
       const agentId = f.replace(/^agent-/, '').replace(/\.jsonl$/, '');
-      s = { agentId, offset: 0, rest: '', meta, msgs: new Map(), model: null, calls: 0, start: null, end: null, tools: new Map(), ...empty() };
+      s = { agentId, offset: 0, rest: '', meta, msgs: new Map(), model: null, calls: 0, start: null, end: null, ...empty() };
       p.subs.set(f, s);
     }
     const r = readLines(s, full, (e) => {
       const ts = Date.parse(e.timestamp) || null;
       if (ts) { s.start ??= ts; s.end = ts; }
-      // 서브에이전트가 Edit/Write 로 고친 파일 — 그 서브에이전트를 띄운 메인 턴의 수정으로 (시간이 없으면 그 시각의 턴)
-      if (e.type === 'assistant') for (const b of e.message?.content || []) if (b.type === 'tool_use') s.tools.set(b.id, b.name);
-      if (e.type === 'user' && Array.isArray(e.message?.content)) for (const b of e.message.content) {
-        if (b.type !== 'tool_result' || !b.tool_use_id || b.is_error || p.editSeen.has(b.tool_use_id)) continue;
-        const turn = p.toolTurn.get(s.meta.toolUseId) || turnAt(p, ts);
-        const ed = editOf(e.toolUseResult, b.tool_use_id, s.tools.get(b.tool_use_id), turn, ts || Date.now());
-        if (ed) { ed.agent = s.meta.agentType || 'subagent'; p.editSeen.add(b.tool_use_id); pushEdit(p, ed); }
-      }
       if (e.type !== 'assistant' || !e.message?.usage) return;
       const usage = usageOf(e.message, p), prev = s.msgs.get(e.message.id);
       if (!prev) s.calls++;
@@ -490,10 +405,10 @@ export function runningSubagents(p) {
 // 변화가 있으면 true
 export function readProfile(p) {
   let r = readLines(p, p.path, (e, line) => apply(p, e, line));
-  // 트랜스크립트가 줄었으면 처음부터 다시 읽는다 — 셸 수정은 트랜스크립트에 없는 서버 기록이라 그대로 둔다(비우면 다음 정리 때 디스크 파일까지 지워졌다)
+  // 트랜스크립트가 줄었으면 처음부터 다시 읽는다
   if (r === 'reset') {
-    const { shellEdits: shell, diffClearedAt } = p, chatOn = Boolean(p.chat), chatGen = p.chatGen + 1; // 채팅은 세대를 올려 화면이 통째로 다시 받게
-    Object.assign(p, createProfile(p.path)); Object.assign(p, { shellEdits: shell, diffClearedAt, chatGen, chat: chatOn ? [] : null });
+    const chatOn = Boolean(p.chat), chatGen = p.chatGen + 1; // 채팅은 세대를 올려 화면이 통째로 다시 받게
+    Object.assign(p, createProfile(p.path)); Object.assign(p, { chatGen, chat: chatOn ? [] : null });
     r = readLines(p, p.path, (e, line) => apply(p, e, line));
   }
   const s = readSubagents(p);
@@ -506,59 +421,6 @@ function turnAt(p, ts) {
   for (let i = p.turns.length - 1; i >= 0; i--) if (p.turns[i].start <= ts) return p.turns[i];
   return null;
 }
-// diff 목록 비우기 — 지금까지의 수정(Edit/Write·셸)을 버리고, 트랜스크립트를 다시 읽어도(서버 재시작) 그 시각 전 것은 담지 않는다
-export function clearEdits(p, at = Date.now()) {
-  p.diffClearedAt = at;
-  p.edits = [];
-  p.shellEdits = [];
-  p.pruneKey = null;
-}
-// Edit/Write(메인·서브에이전트) + 셸 명령 수정을 시간순으로. 셸 수정의 턴은 그 Bash 호출의 턴(서브에이전트 Bash 면 그 시각의 턴)
-function allEdits(p) {
-  const shell = p.shellEdits.filter((ed) => ed.ts > p.diffClearedAt).map((ed) => ({ ...ed, turn: (p.toolTurn.get(ed.toolUseId) || turnAt(p, ed.ts))?.n ?? null }));
-  return shell.length ? [...p.edits, ...shell].sort((a, b) => a.ts - b.ts) : p.edits;
-}
-
-// 채팅 칩의 diff 표시(ed)를 지금 남은 기록에 맞춘다. 보관 기준으로 빠지거나 비운 기록의 칩은 ed 를 떼고 rev 를 올려 화면에도 다시 보낸다.
-// 다시 읽은 세션의 셸 명령 칩은 기록 파일에서 복원한 수정으로 ed 를 붙인다. 기록·칩 수가 그대로면 건너뛴다
-export function syncChipEd(p) {
-  if (!p?.chat) return;
-  pruneEdits(p);
-  const key = `${p.pruneKey}:${p.diffClearedAt}:${p.chat.length}:${p.chatRev}`;
-  if (p.chipEdKey === key) return;
-  const live = new Set(p.edits.map((ed) => ed.id));
-  for (const ed of p.shellEdits) if (ed.ts > p.diffClearedAt) live.add(ed.toolUseId);
-  for (const x of p.chat) {
-    if (x.k !== 't') continue;
-    const want = live.has(x.id);
-    if (want === Boolean(x.ed)) continue;
-    if (want) x.ed = 1; else delete x.ed;
-    x.rev = ++p.chatRev;
-  }
-  p.chipEdKey = `${p.pruneKey}:${p.diffClearedAt}:${p.chat.length}:${p.chatRev}`;
-}
-
-// diff 보기: 파일별로 묶은 수정 이력(최근에 고친 파일이 위)과, 파일을 고친 요청 목록(최근 요청이 위)
-export function editLog(p) {
-  pruneEdits(p);
-  const files = new Map(), reqs = new Map();
-  for (const ed of allEdits(p)) {
-    const f = files.get(ed.file) || { file: ed.file, add: 0, del: 0, last: 0, created: false, edits: [] };
-    f.add += ed.add; f.del += ed.del; f.last = Math.max(f.last, ed.ts);
-    if (ed.kind === 'create') f.created = true;
-    f.edits.push(ed);
-    files.set(ed.file, f);
-    const r = reqs.get(ed.turn) || { turn: ed.turn, files: new Set(), add: 0, del: 0, last: 0 };
-    r.files.add(ed.file); r.add += ed.add; r.del += ed.del; r.last = Math.max(r.last, ed.ts);
-    reqs.set(ed.turn, r);
-  }
-  // 요청 글은 들고 있는 최근 턴(MAX_TURNS)에서 찾는다 — 그보다 오래된 요청은 번호만
-  const turnOf = new Map(p.turns.map((t) => [t.n, t]));
-  const requests = [...reqs.values()].map((r) => ({ ...r, files: r.files.size, prompt: turnOf.get(r.turn)?.prompt ?? null, start: turnOf.get(r.turn)?.start ?? null }))
-    .sort((a, b) => (b.turn ?? -1) - (a.turn ?? -1));
-  return { files: [...files.values()].sort((a, b) => b.last - a.last), requests };
-}
-
 // 카드 · 상단 통계에 쓰는 값만 — 상세 패널을 열지 않은 워커는 이것만 방송한다.
 // profileSummary 는 턴 30개 · 서브에이전트 목록 등 배열을 매번 새로 만들어 워커 20개면 상태 한 번에 280KB 였다(실측)
 export function profileLite(p) {
@@ -652,12 +514,6 @@ export function profileSummary(p, waits = []) {
     toolErrors: p.toolErrors,
     toolErrTop: Object.entries(p.toolErrBy).sort((a, b) => b[1] - a[1]).slice(0, 5),
     compactLog: p.compactLog.slice(-5),
-    edits: (() => {
-      pruneEdits(p);
-      const all = allEdits(p);
-      return { n: all.length, files: new Set(all.map((x) => x.file)).size,
-        add: all.reduce((a, x) => a + x.add, 0), del: all.reduce((a, x) => a + x.del, 0), last: all.at(-1)?.ts || 0 };
-    })(),
     sub, subagents: subagents.slice(0, 12),
     bgTasks: runningTasks(p).map(({ id, kind, desc, startedAt, expiresAt }) => ({ id, kind, desc, startedAt, expiresAt })),
     bgRunning: subagents.filter((s) => s.running).length + runningTasks(p).length,

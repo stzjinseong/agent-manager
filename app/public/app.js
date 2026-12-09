@@ -259,7 +259,7 @@ function applyScheme() {
 //  · 237: 지난 요청(❯ 요청 글) 줄 배경 — 회색 대신 타임라인 요청 행처럼 강조색(--accent)을 배경에 섞은 연한 색(라이트 11% · 다크는 바탕이 더 어두워 15%)
 //  · 231(흰 글자): 요청 줄 글자색. 라이트에선 대비 보정만으로는 회색으로 남아서 기본 글자색(검정)으로
 // 이 번호들은 diff·요청 줄 말고는 거의 쓰이지 않는다. 글자 대비는 minimumContrastRatio 가 맞춘다
-// diff 색은 라이트·다크 같은 한 벌 — GitHub 풍 연한 초록/분홍 줄에 진한 단어 강조(diff 화면 --dl-* 과 같은 값). 다크에서도 줄은 밝아서
+// diff 색은 라이트·다크 같은 한 벌 — GitHub 풍 연한 초록/분홍 줄에 진한 단어 강조. 다크에서도 줄은 밝아서
 // 그 위 흰 글자는 minimumContrastRatio 가 어둡게 맞춘다
 const TERM_DIFF = { 22: '#e9ffed', 28: '#addeb2', 52: '#fdeeef', 88: '#f2bac4', 77: '#1a7f37', 167: '#cf222e' };
 const TERM_256 = {
@@ -896,8 +896,8 @@ function placeMeters() {
   const h = head.getBoundingClientRect(), t = wrap.getBoundingClientRect(), n = name.getBoundingClientRect();
   if (!t.width) return;
   // 좁은 화면에서 옆 패널이 터미널 아래로 내려가면 터미널이 전체 폭이라 오른쪽 버튼과 겹친다 → 버튼 왼쪽까지만
-  // 기준은 버튼 묶음의 맨 왼쪽(diff) — 영어처럼 버튼 글자가 길면 diff 가 터미널 오른쪽 끝보다 왼쪽까지 온다
-  const btn = ($('#btn-link').hidden ? $('#btn-diff') : $('#btn-link')).getBoundingClientRect();
+  // 기준은 버튼 묶음의 맨 왼쪽 — 영어처럼 버튼 글자가 길면 버튼이 터미널 오른쪽 끝보다 왼쪽까지 온다
+  const btn = ($('#btn-link').hidden ? $('#btn-full') : $('#btn-link')).getBoundingClientRect();
   const right = Math.min(t.right, btn.left - 14);
   box.style.setProperty('--mt-right', `${Math.max(0, h.right - right)}px`);
   box.style.setProperty('--mt-top', `${n.top - h.top}px`);
@@ -914,8 +914,8 @@ function placeMeters() {
 }
 new ResizeObserver(() => requestAnimationFrame(placeMeters)).observe($('#term-wrap'));
 new ResizeObserver(() => requestAnimationFrame(placeMeters)).observe($('.detail-head'));
-// diff 버튼에 고친 파일 수가 붙거나 중지(■) 버튼이 나타나고 숨으면 diff 의 왼쪽 끝이 움직인다 — 헤더 크기는 그대로라 위 감시로는 못 잡아
-// 미터가 diff 와 겹쳤다. 오른쪽 버튼들의 크기 변화도 본다
+// 중지(■) 버튼이 나타나고 숨으면 버튼 묶음의 왼쪽 끝이 움직인다 — 헤더 크기는 그대로라 위 감시로는 못 잡아
+// 미터가 버튼과 겹쳤다. 오른쪽 버튼들의 크기 변화도 본다
 { const ro = new ResizeObserver(() => requestAnimationFrame(placeMeters)); for (const b of document.querySelectorAll('.detail-head .btn')) ro.observe(b); }
 // 터미널 칸 수(가로 글자 수)를 고정하고, 공간이 넓으면 글자를 키워 채운다.
 // 칸 수가 줄면 화면 위로 밀려난 기록(스크롤백)은 Claude 가 다시 그릴 수 없어서, 넓을 때 줄 끝까지
@@ -2245,7 +2245,6 @@ function renderDetail() {
   // 워커를 바꾼 직후엔 프로파일(차트 · 턴 표 · 숫자 애니메이션, 실측 30~60ms)을 첫 화면이 그려진 뒤로 미룬다 — 채팅이 먼저 보이게
   if (profileWid === w.id) renderProfile(w);
   else { profileWid = w.id; afterFrame('profile', () => setTimeout(() => { const cur = state.workers.find((x) => x.id === selected); if (cur) renderProfile(cur); }, 0)); }
-  renderDiffButton(w);
   renderLinkButton(w);
   syncChat(w);
   // 접은 영역 제목줄에 건수를 보여 준다 (펼쳐 있으면 안에 보이므로 비움)
@@ -3182,7 +3181,7 @@ function switchFxStart(from, to) {
   // 앞 워커에서 열어 둔 '아래 터미널 드러냄'(CLI 가 입력을 기다려요)은 바로 닫는다 — 남아 있으면 새 워커 터미널이 잠깐 보였다가
   // 다시 판정(cliPeekCheck, 0.12초 뒤)하며 닫혔다. 새 워커 화면을 받은 뒤 필요하면 다시 열린다
   if (peekOn || !$('#cv-peek').hidden) { clearTimeout(peekTimer); peekSince = 0; peekHidden = false; $('#cv-peek').hidden = true; setCliPeek(false); }
-  if (!from || from === to || $('#detail').hidden || !$('#diff-view').hidden) return;
+  if (!from || from === to || $('#detail').hidden) return;
   const target = chatOpen ? $('#cv-list') : $('#term .xterm-screen');
   if (!target || !target.offsetHeight) return;
   target.style.opacity = '0';
@@ -4777,7 +4776,6 @@ document.addEventListener('langchange', () => {
   tick();
   const w = state.workers.find((x) => x.id === selected);
   if (w && !$('#profile').classList.contains('collapsed')) renderProfile(w, true);
-  if (diffOpen) renderDiff();
 });
 
 // ---------- 업데이트 확인 (헤더, 🌐 오른쪽) ----------
@@ -5322,7 +5320,7 @@ function setTermFull(on) {
   // 채팅 보기면 터미널은 채팅에 덮여(글래스는 CSS 로 opacity 0) 안 보인다 — 드러내기 애니메이션(0→1)이 그 감춤을 덮어써 연출 중 CLI 가 비쳤다 → 건드리지 않는다
   const veil = !chatOpen;
   const reveal = () => { clearTimeout(revealTimer); inner.style.opacity = ''; if (veil) inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' }); };
-  const done = () => { placeMeters(); if (!diffOpen) term.focus(); };
+  const done = () => { placeMeters(); term.focus(); };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { requestAnimationFrame(() => { fitTerm(); done(); }); return; }
   const last = wrap.getBoundingClientRect();
   termAnim?.cancel();
@@ -5356,40 +5354,6 @@ function setTermFull(on) {
 }
 let sideAnim = null;
 
-// ---------- diff 보기 ----------
-// 워커가 고친 파일의 변경을 터미널 자리에 덮어 보여 준다 — Edit·Write(메인·서브에이전트)와 셸 명령(서버가 명령 전후를 git 으로 비교). 터미널은 그 아래 그대로 있어(크기도 그대로)
-// 닫으면 다시 맞출 것 없이 바로 돌아온다. 내용은 열 때·새 수정이 생길 때만 서버에서 가져온다(상태 방송엔 개수만)
-let diffOpen = false, diffData = null, diffKey = '', diffTimer = null;
-// 왼쪽 목록은 파일을 고친 요청을 오래된 것부터(오름차순) 나열하고, 요청을 누르면 그 요청에서 바뀐 파일이 펼쳐진다.
-// diffSel: 보고 있는 { turn, file } — turn 은 문자열 키(번호 없는 요청은 'null'). diffExpanded: 펼친 요청 키.
-// diffFollow: 마지막 요청을 보고 있으면 새 요청이 생길 때 따라간다(사람이 지난 요청을 고르면 멈춤)
-let diffSel = null, diffExpanded = new Set(), diffFollow = true;
-const turnKey = (t) => String(t ?? null);
-const diffKeyOf = (w) => `${w.id}:${w.profile?.edits?.n || 0}:${w.profile?.edits?.last || 0}`;
-function renderDiffButton(w) {
-  const e = w.profile?.edits, n = e?.files || 0;
-  for (const b of document.querySelectorAll('.btn-diff')) {
-    const html = n ? `diff <b>${n}</b>` : 'diff';
-    if (b._html !== html) b.innerHTML = b._html = html;
-    b.classList.toggle('on', diffOpen);
-    b.classList.toggle('none', !n);
-    b.title = n ? `${_t('고친 파일 {n}개', { n })} · +${e.add} −${e.del} — ${_t('누르면 변경 내용')}${diffOpen ? _t(' (다시 누르면 터미널로)') : ''}` : _t('아직 고친 파일이 없습니다');
-  }
-  // 열려 있는 동안 새 수정이 생기거나 다른 워커로 바뀌면 다시 가져온다
-  if (diffOpen && diffKeyOf(w) !== diffKey) { clearTimeout(diffTimer); diffTimer = setTimeout(loadDiff, 150); }
-}
-async function loadDiff() {
-  const w = state.workers.find((x) => x.id === selected);
-  if (!w || !diffOpen) return;
-  const key = diffKeyOf(w);
-  let data;
-  try { data = await (await fetch(`/api/workers/${w.id}/diff`)).json(); } catch { toast(_t('변경 내용을 가져오지 못했습니다'), 3000); return; }
-  if (!diffOpen || selected !== w.id) return;
-  if (diffData?.wid !== w.id) { diffSel = null; diffExpanded = new Set(); diffFollow = true; } // 다른 워커면 마지막 요청부터
-  diffData = { ...data, wid: w.id };
-  diffKey = key;
-  renderDiff();
-}
 // 파일 탭 접기/펼치기 — 펼친 탭 오른쪽 접기 아이콘으로 통째로 접고, 접히면 상세 패널 윗부분 가운데의 작은 버튼으로 펼친다. 브라우저에 기억(워커 공통)
 const ATT_FOLD_KEY = 'am.attFold';
 function setAttFold(on) {
@@ -5406,29 +5370,6 @@ $('#att-clear').addEventListener('click', async () => {
   if (!(await ask({ title: _t('파일 탭을 정리할까요?'), body: _t('지금까지의 결과물 · 캡처 · 입력을 이 탭에서 지웁니다. 실제 파일과 타임라인은 그대로이고, 앞으로 생기는 파일부터 다시 쌓입니다.'), ok: _t('정리'), danger: true }))) return;
   api(`/api/workers/${w.id}/attclear`, {});
 });
-// 🗑 diff 목록 비우기 — 이 세션의 지금까지 수정을 목록에서 뺀다(파일은 그대로). 이후 수정부터 다시 쌓인다
-$('#diff-clear').addEventListener('click', async () => {
-  const w = state.workers.find((x) => x.id === selected);
-  if (!w) return;
-  if (!(await ask({ title: _t('diff 목록을 비울까요?'), body: _t('지금까지의 요청·파일 변경 기록을 목록에서 지웁니다. 실제 파일은 바뀌지 않고, 앞으로의 수정부터 다시 쌓입니다.'), ok: _t('비우기'), danger: true }))) return;
-  const r = await api(`/api/workers/${w.id}/diffclear`, {});
-  if (r?.error) return;
-  diffSel = null; diffExpanded = new Set(); diffFollow = true;
-  loadDiff();
-});
-// 채팅 보기에서 diff 를 열었으면 닫을 때 채팅 보기로 돌아간다(저장해 둔 보기 설정도 채팅 그대로)
-let diffFromChat = false;
-function setDiffOpen(on) {
-  if (on && chatOpen) { diffFromChat = true; setChatOpen(false, true); } // 채팅 보기와 diff 는 같은 자리 — 하나만
-  diffOpen = on;
-  $('#diff-view').hidden = !on;
-  $('#term-wrap').classList.toggle('diffing', on);
-  const w = state.workers.find((x) => x.id === selected);
-  if (w) renderDiffButton(w);
-  if (on) { term.blur(); diffKey = ''; $('.term-stage').scrollLeft = 0; loadDiff(); } // 터치 기기의 확대 보기는 옆으로 밀려 있을 수 있다
-  else if (diffFromChat) { diffFromChat = false; setChatOpen(true); }
-  else term.focus();
-}
 // ---------- 채팅 보기 (터미널 자리) ----------
 // 터미널(실제 Claude Code)은 뒤에서 그대로 돌고, 이 화면은 트랜스크립트에서 모은 대화(server /chat · profile.js chatPush)를
 // 타임라인으로 다시 그린다. 내 요청은 오른쪽 말풍선, 클로드 쪽(도구 칩 · 답 글 · 권한 카드)은 왼쪽 코랄 줄을 따라 시간순.
@@ -5606,10 +5547,9 @@ function chatUserMd(text) {
 const chatTime = (ts) => fmtDate(ts + clockSkew, TIME_HM);
 function chatChip(x) {
   const st = x.st === 'err' ? ' err' : x.st === 'ok' ? '' : ' run';
-  const ed = x.ed && x.id ? ` cv-ed" data-ed="${esc(x.id)}` : '';
   const dur = x.ms >= 1000 ? fmtMs(x.ms) : ''; // 끝난 도구의 소요 시간. 1초 미만은 '0초'라 생략
-  const tip = `${x.name}${x.arg ? ` · ${x.arg}` : ''}${dur ? ` · ${dur}` : ''}${x.ed ? `\n${_t('누르면 바뀐 내용(diff)')}` : ''}`;
-  return `<span class="cv-chip${st}${ed}" title="${esc(tip)}">${esc(x.name)}${x.arg ? ` <b>${esc(x.arg)}</b>` : ''}${dur ? ` <i class="cv-dur">${dur}</i>` : ''}${x.st === 'err' ? ' ✕' : x.st === 'ok' ? '' : ' …'}</span>`;
+  const tip = `${x.name}${x.arg ? ` · ${x.arg}` : ''}${dur ? ` · ${dur}` : ''}`;
+  return `<span class="cv-chip${st}" title="${esc(tip)}">${esc(x.name)}${x.arg ? ` <b>${esc(x.arg)}</b>` : ''}${dur ? ` <i class="cv-dur">${dur}</i>` : ''}${x.st === 'err' ? ' ✕' : x.st === 'ok' ? '' : ' …'}</span>`;
 }
 // 요청에 붙은 파일: 글 속 업로드 경로 + 붙인 그림의 원본 경로(files). 경로를 모르는 그림(클립보드)은 개수만
 function chatAtt(x) {
@@ -6044,112 +5984,9 @@ function cvHoldFrame(now) {
 window.addEventListener('keyup', (e) => { if (cvHold.raf && ['ArrowUp', 'ArrowDown', 'Control', 'Meta'].includes(e.key)) cvHoldStop(); }, true);
 addEventListener('blur', cvHoldStop);
 $('#cv-list').addEventListener('click', (e) => {
-  if (e.target.closest('[data-older]')) { chatShowOlder(); return; }
-  const chip = e.target.closest('.cv-chip[data-ed]');
-  if (chip) openChipDiff(chip);
+  if (e.target.closest('[data-older]')) chatShowOlder();
 });
-// ---------- 채팅 칩 diff 패널 ----------
-// 파일을 고친 도구 칩(서버가 ed 표시)을 누르면 그 도구 호출 한 번의 변경을 오른쪽 패널로 띄운다. 내용은 diff 보기와 같은 /diff 에서
-// tool_use id 로 찾는다(Edit/Write = id, 셸 명령 = toolUseId). 가로로 긴 화면은 오른쪽 · 세로로 긴 화면은 위에 붙고 가장자리를 끌어 크기를 바꾼다(브라우저에 기억), 패널 밖을 누르거나 Esc 면 닫힌다
-const CD_W_KEY = 'am.chipDiffW';
-const cdTall = window.matchMedia('(max-aspect-ratio: 1/1)'); // 세로로 긴 화면이면 위에 붙는다(style.css 와 같은 조건)
-const chipDiff = document.createElement('aside');
-chipDiff.className = 'chip-diff';
-chipDiff.hidden = true;
-chipDiff.innerHTML = `<div class="cd-grip" title=""></div><div class="cd-head"><span class="cd-title"></span><span class="cv-zoom diff-zoom"><button type="button" data-dz="-1" title="글자 작게 (Ctrl+휠)" data-i18n-attr="title">가−</button><button type="button" data-dz="0" class="cv-zpct" title="원래 크기로" data-i18n-attr="title">100%</button><button type="button" data-dz="1" title="글자 크게 (Ctrl+휠)" data-i18n-attr="title">가+</button></span><button type="button" class="cd-x" aria-label="close">✕</button></div><div class="cd-body"></div>`;
-document.body.append(chipDiff);
-applyI18n(chipDiff);
-// diff 글자 크기 — 채팅(setChatZoom)과 같은 단계 · 방식(내용만 CSS zoom). 칩 diff 패널과 diff 보기가 같은 크기를 쓴다
 const CHAT_ZOOM_KEY = 'am.chatZoom', CHAT_ZOOMS = [0.8, 0.9, 1, 1.1, 1.2, 1.35, 1.5];
-const DIFF_ZOOM_KEY = 'am.diffZoom';
-let diffZoom = 1;
-try { const z = Number(localStorage.getItem(DIFF_ZOOM_KEY)); if (CHAT_ZOOMS.includes(z)) diffZoom = z; } catch {}
-function setDiffZoom(z) {
-  diffZoom = z;
-  for (const el of [chipDiff.querySelector('.cd-body'), $('#diff-main')]) el.style.zoom = z === 1 ? '' : String(z);
-  for (const box of document.querySelectorAll('.diff-zoom')) {
-    box.querySelector('.cv-zpct').textContent = `${Math.round(z * 100)}%`;
-    for (const b of box.querySelectorAll('[data-dz]')) b.disabled = (b.dataset.dz === '-1' && z === CHAT_ZOOMS[0]) || (b.dataset.dz === '1' && z === CHAT_ZOOMS.at(-1));
-  }
-  try { z === 1 ? localStorage.removeItem(DIFF_ZOOM_KEY) : localStorage.setItem(DIFF_ZOOM_KEY, String(z)); } catch {}
-}
-const stepDiffZoom = (d) => setDiffZoom(d ? CHAT_ZOOMS[Math.max(0, Math.min(CHAT_ZOOMS.length - 1, CHAT_ZOOMS.indexOf(diffZoom) + d))] : 1);
-document.addEventListener('click', (e) => { const b = e.target.closest('.diff-zoom [data-dz]'); if (b) stepDiffZoom(Number(b.dataset.dz)); });
-for (const el of [chipDiff.querySelector('.cd-body'), $('#diff-main')]) el.addEventListener('wheel', (e) => {
-  if (!e.ctrlKey && !e.metaKey) return;
-  e.preventDefault();
-  stepDiffZoom(e.deltaY < 0 ? 1 : -1);
-}, { passive: false });
-setDiffZoom(diffZoom);
-// diff 위에서 굴린 휠은 diff 안에서만 — 내용이 끝에 닿았거나 짧아 스크롤할 게 없을 때 페이지가 대신 굴러갔다.
-// 마우스가 있는 칸(파일 목록 · 변경 내용 · 패널 본문)을 직접 굴리고 브라우저 기본 동작은 막는다. Ctrl+휠은 위 글자 크기
-function diffWheel(e) {
-  if (e.ctrlKey || e.metaKey) return;
-  const el = e.target.closest('.cd-body, #diff-main, #diff-files') || (chipDiff.contains(e.target) ? chipDiff.querySelector('.cd-body') : null);
-  e.preventDefault();
-  if (!el) return;
-  const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1; // 줄 · 쪽 단위 휠
-  const dx = e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, dy = e.shiftKey && !e.deltaX ? 0 : e.deltaY;
-  el.scrollBy({ left: dx * k, top: dy * k });
-}
-chipDiff.addEventListener('wheel', diffWheel, { passive: false });
-$('#diff-view').addEventListener('wheel', diffWheel, { passive: false });
-let chipDiffFor = null, chipDiffSeq = 0;
-try { // 가로 배치 폭만 기억한다 — 높이는 열 때마다 내용에 맞춘다(세로 배치에서 끌어 바꾼 높이는 그 패널에만)
-  const cw = Number(localStorage.getItem(CD_W_KEY));
-  if (cw) chipDiff.style.setProperty('--cd-w', `${cw}px`);
-} catch {}
-function closeChipDiff() {
-  if (chipDiff.hidden) return;
-  chipDiff.hidden = true; chipDiffFor = null; chipDiffSeq++;
-  $('#cv-list .cv-chip.cd-on')?.classList.remove('cd-on');
-}
-async function openChipDiff(chip) {
-  const id = chip.dataset.ed, wid = chatData.wid;
-  if (!chipDiff.hidden && chipDiffFor === id) { closeChipDiff(); return; } // 같은 칩을 다시 누르면 닫기
-  $('#cv-list .cv-chip.cd-on')?.classList.remove('cd-on');
-  chip.classList.add('cd-on');
-  chipDiffFor = id;
-  chipDiff.style.removeProperty('--cd-h'); // 높이는 새 내용에 맞춘다
-  const seq = ++chipDiffSeq;
-  chipDiff.querySelector('.cd-grip').title = _t('끌어서 크기 조절');
-  chipDiff.querySelector('.cd-title').textContent = chip.title.split('\n')[0];
-  const body = chipDiff.querySelector('.cd-body');
-  body.innerHTML = `<div class="diff-empty">${_t('불러오는 중…')}</div>`;
-  chipDiff.hidden = false;
-  let data;
-  try { data = await (await fetch(`/api/workers/${wid}/diff?lite=1`, { signal: AbortSignal.timeout(20000) })).json(); } catch { data = null; } // 서버가 바쁘면 20초 뒤 '못 가져옴'으로
-  if (seq !== chipDiffSeq) return; // 그새 닫았거나 다른 칩을 눌렀다
-  const hits = (data?.files || []).flatMap((f) => f.edits.filter((ed) => ed.id === id || ed.toolUseId === id).map((ed) => ({ f, ed }))).sort((a, b) => a.ed.ts - b.ed.ts);
-  if (!hits.length) { body.innerHTML = `<div class="diff-empty">${_t(data ? '이 기록의 변경 내용을 찾지 못했습니다 (diff 목록을 비웠거나 오래된 기록).' : '변경 내용을 가져오지 못했습니다')}</div>`; return; }
-  body.innerHTML = hits.map(({ f, ed }) => `<div class="diff-path" title="${esc(f.file)}">${esc(f.rel)}</div>${diffEditHtml(ed, wid)}`).join('');
-  body.scrollTop = 0;
-}
-chipDiff.querySelector('.cd-x').addEventListener('click', closeChipDiff);
-// 패널 밖을 누르면 닫는다 — 다른 diff 칩은 그 칩으로 바뀌므로 제외
-document.addEventListener('pointerdown', (e) => {
-  if (chipDiff.hidden || chipDiff.contains(e.target) || e.target.closest?.('.cv-chip[data-ed]')) return;
-  closeChipDiff();
-}, true);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !chipDiff.hidden) { e.stopPropagation(); closeChipDiff(); } }, true);
-// 가장자리 끌기: 오른쪽 배치는 왼쪽 가장자리, 위 배치는 아래 가장자리(화면 - 40px 까지)
-chipDiff.querySelector('.cd-grip').addEventListener('pointerdown', (e) => {
-  e.preventDefault();
-  const grip = e.currentTarget;
-  grip.setPointerCapture(e.pointerId);
-  chipDiff.classList.add('cd-drag');
-  const tall = cdTall.matches; // 오른쪽 배치: 왼쪽으로 끌수록 넓게 · 위 배치: 아래로 끌수록 높게
-  const move = (ev) => {
-    if (tall) chipDiff.style.setProperty('--cd-h', `${Math.max(160, Math.min(window.innerHeight - 40, ev.clientY))}px`);
-    else chipDiff.style.setProperty('--cd-w', `${Math.max(320, Math.min(window.innerWidth - 40, window.innerWidth - ev.clientX))}px`);
-  };
-  const up = () => {
-    grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
-    chipDiff.classList.remove('cd-drag');
-    if (!tall) try { localStorage.setItem(CD_W_KEY, String(chipDiff.offsetWidth)); } catch {}
-  };
-  grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
-});
 // ---------- 채팅 상단 고정 요청 ----------
 // 위로 스크롤돼 가려진 내 요청(.cv-u — 대기 중 말풍선 제외) 가운데 가장 아래(최근) 것을 목록 맨 위에 덮어 보여 준다.
 // 지금 보는 답이 어떤 요청에 대한 것인지 알 수 있고, 누르면 그 요청이 목록 맨 위에 오게 스크롤하고 잠깐 강조한다
@@ -6445,16 +6282,13 @@ function placeCvThumb(animate) {
 new ResizeObserver(() => placeCvThumb(false)).observe(document.querySelector('.cv-bar .cv-seg'));
 document.addEventListener('langchange', () => requestAnimationFrame(() => placeCvThumb(false)));
 function setChatOpen(on, keepPref = false) {
-  if (!on) closeChipDiff();
-  if (!keepPref) { // 직접 CLI/채팅을 고르면 그 선택대로 — diff 를 닫아도 채팅으로 돌아가지 않는다
-    diffFromChat = false;
+  if (!keepPref) { // 직접 CLI/채팅을 고르면 그 선택대로
     try { localStorage.setItem(CHAT_KEY, on ? '1' : '0'); } catch {}
   }
   if (on === chatOpen) return;
   chatOpen = on;
   chatSeg();
   sendChatView();
-  if (on && diffOpen) setDiffOpen(false);
   $('#chat-view').hidden = !on;
   $('#term-wrap').classList.toggle('chatting', on);
   $('#detail').classList.toggle('chat-mode', on);
@@ -6782,7 +6616,7 @@ function renderBtw() {
     if (it) Object.assign(it, { text: b.text, open: b.open }); else { items.push({ at: b.at, q: b.q, text: b.text, open: b.open }); if (items.length > 50) items.splice(0, items.length - 50); } // 새로고침 전까지 워커마다 끝없이 쌓였다 — 최근 50개
     if (!btwSeenAt.has(b.at)) { btwSeenAt.add(b.at); btwOpenFor[w.id] = true; } // 새 곁질문(채팅 입력칸의 /btw 포함)이면 창을 연다
   } else for (const x of items) x.open = false;
-  // 창은 body 에 붙어 있으므로(아래 'body 로 옮김') 채팅 화면이 안 보이면(CLI 보기 · diff · 워커 닫힘) 직접 숨긴다
+  // 창은 body 에 붙어 있으므로(아래 'body 로 옮김') 채팅 화면이 안 보이면(CLI 보기 · 워커 닫힘) 직접 숨긴다
   // 별도 창(btwPip)은 워커를 바꿔도 떠 있고 지금 고른 워커의 곁질문을 보여 준다(그 워커에서 창을 연 적 없어도) — 닫는 건 ✕ · 창 닫기뿐.
   // 워커를 하나도 안 고른 순간(목록만 보기 등)엔 보던 내용을 그대로 둔다
   if (btwPip && !w) return;
@@ -7382,130 +7216,6 @@ $('#chat-view').addEventListener('click', (e) => {
 });
 document.addEventListener('langchange', () => { chatHtml.clear(); $('#cv-list')._html = ''; renderChat(); });
 if (chatOpen) { chatOpen = false; setChatOpen(true); } // 지난번에 채팅 보기로 두었으면 그대로
-const fmtClock = (t) => fmtDate(t + clockSkew, TIME_HMS);
-// 요청 글: 붙여 넣은 글 표시(<pasted_content …>) 같은 태그는 빼고 한 줄로
-const reqText = (t) => String(t || '').replace(/<\/?[a-z_-]+[^>]*>/gi, ' ').replace(/\s+/g, ' ').trim();
-// 요청별로 묶기: 요청(오름차순) → 그 요청에서 고친 파일(처음 고친 순) · 파일별 +/− 는 그 요청 안의 수정만 센다
-function diffGroups() {
-  const files = diffData?.files || [], byTurn = new Map();
-  for (const f of files) for (const ed of f.edits) {
-    const k = turnKey(ed.turn);
-    if (!byTurn.has(k)) byTurn.set(k, new Map());
-    const m = byTurn.get(k);
-    const x = m.get(f.file) || { ...f, edits: [], add: 0, del: 0, first: Infinity, last: 0, created: false };
-    x.edits.push(ed); x.add += ed.add; x.del += ed.del; x.first = Math.min(x.first, ed.ts); x.last = Math.max(x.last, ed.ts);
-    if (ed.kind === 'create') x.created = true;
-    x.deleted = ed.kind === 'delete'; // 시간순이라 마지막 수정이 지운 것이면 지금은 없는 파일
-    m.set(f.file, x);
-  }
-  const reqOf = new Map((diffData?.requests || []).map((r) => [turnKey(r.turn), r]));
-  return [...byTurn.entries()].map(([k, m]) => {
-    const fs = [...m.values()].sort((a, b) => a.first - b.first);
-    for (const x of fs) x.edits.sort((a, b) => a.ts - b.ts);
-    const r = reqOf.get(k) || {};
-    return { key: k, turn: r.turn ?? (k === 'null' ? null : Number(k)), prompt: r.prompt, start: r.start ?? fs[0].first, files: fs,
-      add: fs.reduce((a, x) => a + x.add, 0), del: fs.reduce((a, x) => a + x.del, 0) };
-  }).sort((a, b) => (a.turn ?? -1) - (b.turn ?? -1));
-}
-// 수정 한 건(diff 보기의 한 칸) — diff 보기와 채팅 칩 diff 패널이 같이 쓴다
-function diffEditHtml(ed, wid) {
-  const tool = ed.tool === 'Bash' ? `${_t('셸 명령')} $ ${ed.cmd || ''}` : ed.tool || (ed.kind === 'create' ? 'Write' : 'Edit');
-  const head = [fmtClock(ed.ts), ed.agent ? `🤖 ${ed.agent}` : '', tool, ed.kind === 'create' ? _t('새 파일') : ed.kind === 'delete' ? _t('삭제') : '']
-    .filter(Boolean).join(' · ');
-  const body = ed.hunks.map((h) => {
-    let o = h.oldStart, n = h.newStart;
-    const rows = h.lines.map((l) => {
-      const sign = l[0], text = esc(l.slice(1));
-      if (sign === '+') return `<tr class="dl-add"><td></td><td>${n++}</td><td class="dl-s">+</td><td>${text}</td></tr>`;
-      if (sign === '-') return `<tr class="dl-del"><td>${o++}</td><td></td><td class="dl-s">−</td><td>${text}</td></tr>`;
-      if (sign === '\\') return `<tr class="dl-meta"><td></td><td></td><td></td><td>${text}</td></tr>`; // \ No newline at end of file
-      return `<tr><td>${o++}</td><td>${n++}</td><td class="dl-s"></td><td>${text}</td></tr>`;
-    }).join('');
-    return `<tr class="dl-hunk"><td colspan="4">@@ −${h.oldStart},${h.oldLines} +${h.newStart},${h.newLines} @@</td></tr>${rows}`;
-  }).join('') || (ed.binary && !ed.img ? `<tr class="dl-meta"><td></td><td></td><td></td><td>${_t('바이너리 파일 — 내용은 비교하지 않음')}</td></tr>` : '');
-  // 셸 명령이 바꾼 그림: 전/후를 좌우로 나란히(새 파일은 전, 지운 파일은 후가 빈 칸). 못 꺼내면(git gc 등) 그 칸에 안내
-  const imgSide = (side, label) => `<figure class="di-side"><figcaption>${_t(label)}</figcaption>${ed.img[side]
-    ? `<a href="/api/workers/${wid}/diff-image?edit=${encodeURIComponent(ed.id)}&side=${side}" target="_blank" rel="noopener"><img loading="lazy" alt="${_t(label)}" src="/api/workers/${wid}/diff-image?edit=${encodeURIComponent(ed.id)}&side=${side}" onerror="this.parentNode.outerHTML='<span class=&quot;di-none&quot;>${_t('그림을 꺼낼 수 없음')}</span>'"></a>`
-    : `<span class="di-none">${_t(side === 'before' ? '없음 (새 파일)' : '없음 (삭제됨)')}</span>`}</figure>`;
-  const imgCmp = ed.img ? `<div class="diff-img">${imgSide('before', '변경 전')}${imgSide('after', '변경 후')}</div>` : '';
-  return `<section class="diff-edit"><div class="de-head"><span title="${esc(head)}">${esc(head)}</span><span class="d-add">+${ed.add}</span><span class="d-del">−${ed.del}</span>${ed.userModified ? `<i class="de-user" title="${_t('승인 창에서 사람이 내용을 고쳐서 반영됨')}">${_t('사람이 고침')}</i>` : ''}${ed.cut ? `<i title="${_t('너무 길어 앞부분만 보여 줌')}">${_t('일부만')}</i>` : ''}</div>${body ? `<table class="diff-tbl">${body}</table>` : ''}${imgCmp}</section>`;
-}
-function renderDiff() {
-  const groups = diffGroups(), latest = groups.at(-1);
-  const find = (sel) => sel && groups.find((g) => g.key === sel.turn)?.files.find((x) => x.file === sel.file);
-  // 고른 것이 없거나 사라졌으면, 또는 마지막 요청을 따라가는 중이면 마지막 요청의 첫 파일
-  if (latest && (!find(diffSel) || (diffFollow && diffSel.turn !== latest.key))) {
-    diffSel = { turn: latest.key, file: latest.files[0].file };
-    diffExpanded.add(latest.key);
-  }
-  if (!latest) diffSel = null;
-  const allFiles = diffData?.files || [];
-  const add = allFiles.reduce((a, f) => a + f.add, 0), del = allFiles.reduce((a, f) => a + f.del, 0);
-  $('#diff-clear').hidden = !allFiles.length;
-  $('#diff-sum').innerHTML = allFiles.length
-    ? `${_t('요청 <b>{n}</b>', { n: groups.length })} · ${_t('파일 <b>{n}</b>', { n: allFiles.length })} <span class="d-add">+${add}</span> <span class="d-del">−${del}</span>` : _t('고친 파일 없음');
-  const list = $('#diff-files');
-  const fileRow = (g, x) => {
-    const slash = x.rel.lastIndexOf('/') + 1 || x.rel.lastIndexOf('\\') + 1;
-    const on = diffSel && diffSel.turn === g.key && diffSel.file === x.file;
-    return `<li class="df${on ? ' sel' : ''}" data-turn="${g.key}" data-file="${esc(x.file)}" title="${esc(x.file)}">
-      <span class="df-name">${esc(x.rel.slice(slash))}${x.deleted ? ` <i class="df-gone">${_t('삭제')}</i>` : x.created ? ` <i class="df-new">${_t('새 파일')}</i>` : ''}</span>
-      <span class="df-dir"><bdi>${esc(x.rel.slice(0, slash))}</bdi></span>
-      <span class="df-stat"><span class="d-add">+${x.add}</span> <span class="d-del">−${x.del}</span>${x.edits.length > 1 ? ` · ${_t('{n}번', { n: x.edits.length })}` : ''}</span></li>`;
-  };
-  const listHtml = groups.map((g) => {
-    const open = diffExpanded.has(g.key), cur = diffSel?.turn === g.key;
-    const text = reqText(g.prompt) || _t('(지난 요청 — 글이 남아 있지 않음)');
-    return `<li class="dr${open ? ' open' : ''}${cur ? ' cur' : ''}">
-      <div class="dr-head" data-turn="${g.key}" role="button" tabindex="0" aria-expanded="${open}" title="${esc(text)}">
-        <span class="dr-main"><span class="dr-top"><b>${g.turn != null ? `#${g.turn}` : '#?'}</b><time>${fmtClock(g.start).slice(0, -3)}</time>
-          <span class="dr-stat">${_t('파일 {n}', { n: g.files.length })} · <span class="d-add">+${g.add}</span> <span class="d-del">−${g.del}</span></span></span>
-        <span class="dr-text">${esc(text)}</span></span>
-      </div>
-      ${open ? `<ul class="dr-files">${g.files.map((x) => fileRow(g, x)).join('')}</ul>` : ''}</li>`;
-  }).join('');
-  if (list._html !== listHtml) {
-    const first = !list._html;
-    list.innerHTML = list._html = listHtml;
-    if (first) list.querySelector('.df.sel')?.scrollIntoView({ block: 'nearest' }); // 처음 열 땐 마지막 요청이 보이게
-  }
-  const g = diffSel && groups.find((x) => x.key === diffSel.turn), f = g && find(diffSel);
-  const main = $('#diff-main');
-  // git 저장소가 아니면 셸 명령 비교를 못 한다 — 비어 있는 게 '안 고침'으로 읽히지 않게 늘 알린다
-  const shellNote = diffData && diffData.shellTracked === false
-    ? `<div class="diff-warn">${_t('이 작업 폴더는 git 저장소가 아니라, 셸 명령(sed·스크립트 등)으로 바뀐 파일은 여기 나오지 않습니다.')}</div>` : '';
-  if (!f) { main.innerHTML = `${shellNote}<div class="diff-empty">${_t('이 워커가 고친 파일이 아직 없습니다.')}</div>`; main._file = main._html = null; return; }
-  // 고른 요청 안에서 이 파일을 고친 순서대로(위에서 아래로)
-  const reqLine = `<div class="diff-reqline"><b>${_t('요청')} ${g.turn != null ? `#${g.turn}` : '#?'}</b>${esc(reqText(g.prompt) || _t('(지난 요청 — 글이 남아 있지 않음)'))}</div>`;
-  const html = shellNote + `<div class="diff-path">${reqLine}${esc(f.rel)}<small>${_t('수정 {n}번', { n: f.edits.length })}</small></div>` + f.edits.map((ed) => diffEditHtml(ed, selected)).join('');
-  const view = `${g.key}|${f.file}`; // 같은 요청·파일을 다시 그릴 땐 보던 스크롤 자리를 지킨다
-  if (main._html !== html) {
-    const keep = main._file === view ? main.scrollTop : 0;
-    main.innerHTML = main._html = html;
-    main.scrollTop = keep;
-    main._file = view;
-  }
-}
-// 요청 줄: 펼치기/접기 · 파일 줄: 그 요청에서 이 파일의 변경 보기
-function toggleDiffReq(key) {
-  if (diffExpanded.has(key)) diffExpanded.delete(key); else diffExpanded.add(key);
-  renderDiff();
-}
-$('#diff-files').addEventListener('click', (e) => {
-  const head = e.target.closest('.dr-head');
-  if (head) { toggleDiffReq(head.dataset.turn); return; }
-  const li = e.target.closest('li.df');
-  if (!li) return;
-  const groups = diffGroups();
-  diffSel = { turn: li.dataset.turn, file: li.dataset.file };
-  diffFollow = li.dataset.turn === groups.at(-1)?.key; // 마지막 요청을 고르면 다시 따라간다
-  renderDiff();
-});
-$('#diff-files').addEventListener('keydown', (e) => {
-  const head = e.target.closest('.dr-head');
-  if (head && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleDiffReq(head.dataset.turn); }
-});
-for (const b of document.querySelectorAll('.btn-diff')) b.onclick = () => setDiffOpen(!diffOpen);
 $('#btn-full').onclick = () => setTermFull(!$('#term-wrap').classList.contains('full'));
 $('#btn-full-exit').onclick = () => setTermFull(false);
 // 상세 닫기 — 선택된 워커 카드(또는 칩)를 다시 누르면 (닫기 버튼 대신: 버튼줄이 좁은 화면·영어에서 넘치지 않게)
@@ -7662,7 +7372,7 @@ if (TOUCH) {
   stage.addEventListener('touchstart', (e) => {
     cancelAnimationFrame(glide);
     const t = e.touches[0];
-    pan = e.touches.length === 1 && !diffOpen ? { x: t.clientX, y: t.clientY, left: stage.scrollLeft, axis: null, rest: 0, v: 0, at: e.timeStamp } : null;
+    pan = e.touches.length === 1 ? { x: t.clientX, y: t.clientY, left: stage.scrollLeft, axis: null, rest: 0, v: 0, at: e.timeStamp } : null;
   }, { passive: true });
   stage.addEventListener('touchmove', (e) => {
     if (!pan) return;

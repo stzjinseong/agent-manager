@@ -3,7 +3,7 @@
 **English** | [한국어](README.ko.md)
 
 A dashboard that runs **several Claude Code sessions (workers) on your PC from one browser screen**.
-Hand out work, follow it as a chat, and check what changed and what it cost. You can also link workers so they pass work to each other.
+Hand out work, follow it as a chat, and check what it cost. You can also link workers so they pass work to each other.
 
 ![Clawdgotchi overview](docs/screenshots/en/overview.png)
 
@@ -38,7 +38,6 @@ Open `claude` in the cloned folder and type the command below — it checks ever
 | **Backlog** | Park things for later and send them with one ▶, or pull one into the input with **↓** to edit before sending |
 | **Linked workers 🔗** | Workers in different repos hand off tasks and send results back (e.g. W1 edits → W2 builds · tests → reports to W1) |
 | **Headers** | Rules always attached for all workers (or chosen roles) — like "commit when done" |
-| **diff** | Files a worker changed, per request — including shell commands and subagents. Click a tool chip in the chat to see just that edit |
 | **Usage · profile** | Context, 5-hour and weekly limit bars; tokens, estimated cost, cache hit rate, time per tool |
 
 ## How to use
@@ -55,7 +54,7 @@ The card board at the top is grouped into **boxes per working folder (repo)**. A
 
 - A finished result you haven't checked makes the card border blink green until you open it.
 - Folder paths are not shown on cards — the box header shows the folder, and hovering the card's bottom line shows the full path.
-- Context usage lives in the detail panel's meter (section 9), not on the card.
+- Context usage lives in the detail panel's meter (section 8), not on the card.
 - Double-click a chip name to rename the role; drag a card to reorder.
 
 ### 2. Start a worker
@@ -76,7 +75,6 @@ Click a card to open that worker below. It opens in **Chat** first; the **CLI | 
 - **Send now** sends right away. If Claude is busy, it goes in at the next gap between tools; until then it waits under the **Waiting · not read by Claude yet** line, where you can remove it or move it to Backlog.
 - Permission requests appear at the end of the chat as an **Allow · Deny · Choose in CLI** card; questions (AskUserQuestion) and plan approvals appear as cards above the input. The worker card turns **needs decision** and the browser tab icon gets a dot.
 - While working, **what Claude is doing now** (its latest thinking) is shown. Background commands that keep running, like servers, are listed as **long-running processes**.
-- Click a **tool chip** that edited a file (green outline) to open that edit's diff in a side panel.
 - Input shortcuts: `/` autocompletes slash commands (from that worker's Claude Code) · **↑** messages sent in this session · **↓** take from Backlog · **Esc** interrupts (your message comes back to the input).
 - Select text in a Claude answer to get **1 Ask · 2 Insert · 3 Copy** (number keys work too).
 - Scrolling up pins your hidden request at the top; when you are not at the bottom, a **↓** button appears above the input.
@@ -128,13 +126,7 @@ and are attached once to the first message of each session (edits go with the ne
 
 ![Headers](docs/screenshots/en/headers.png)
 
-### 8. Review changes — diff
-
-Click **diff** to see the changed files, per request. **가− 100% 가+** (or Ctrl + wheel) sets the text size.
-
-![diff view](docs/screenshots/en/diff.png)
-
-### 9. Tokens · cost — usage bars · session profile
+### 8. Tokens · cost — usage bars · session profile
 
 The bars at the top right of the detail show **context**, your account's **5-hour and weekly limits** with time to reset, and time until the cache expires.
 The **session profile** below the worker shows total tokens, estimated cost, cache hit rate, and per-tool usage; hover **ⓘ** to learn what each metric means and how to use it.
@@ -143,7 +135,7 @@ The **session profile** below the worker shows total tokens, estimated cost, cac
 
 > Usage limits are read even on PCs where a managed (company) setting controls the status line — your original status line command still runs.
 
-### 10. Tidy up · customize
+### 9. Tidy up · customize
 
 **▴ Minimize** folds the cards into a one-line chip row. Click a chip to open that worker.
 
