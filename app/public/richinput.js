@@ -365,23 +365,23 @@
       },
     });
     const noRules = { addInputRules: () => [], addPasteRules: () => [] };
-    // 문서 맨 끝 코드 블록의 (화면상) 마지막 줄에서 ↓ → 블록 아래에 빈 줄을 만들어 나간다. 블록 아래가 있으면 기본 이동에 맡긴다
-    const codeExitDown = (editor) => {
+    // 코드 블록 · 인용이 문서 맨 끝(맨 앞)에 있으면 (화면상) 마지막(첫) 줄에서 ↓(↑) → 블록 아래(위)에 빈 줄을 만들어 나간다.
+    // 블록 밖에 줄이 있으면 기본 이동에 맡긴다. 인용은 안에 문단이 여럿일 수 있어 가장 가까운 인용 조상을 블록으로 본다
+    const exitBlock = (editor, type, down) => {
       const { state, view } = editor, { $from, empty } = state.selection;
-      if (!empty || $from.parent.type.name !== 'codeBlock' || $from.after() !== state.doc.content.size) return false;
+      if (!empty) return false;
+      let d = $from.depth;
+      while (d > 0 && $from.node(d).type.name !== type) d--;
+      if (!d) return false;
+      if (down ? $from.after(d) !== state.doc.content.size : $from.before(d) !== 0) return false;
       const lh = parseFloat(getComputedStyle(view.dom).lineHeight) || 20;
-      if (view.coordsAtPos($from.end()).top - view.coordsAtPos($from.pos).top >= lh / 2) return false;
-      const at = $from.after();
+      const edge = view.coordsAtPos(down ? $from.end(d) - (type === 'codeBlock' ? 0 : 1) : $from.start(d) + (type === 'codeBlock' ? 0 : 1)).top;
+      if (Math.abs(edge - view.coordsAtPos($from.pos).top) >= lh / 2) return false;
+      const at = down ? $from.after(d) : 0;
       return editor.chain().insertContentAt(at, { type: 'paragraph' }).setTextSelection(at + 1).scrollIntoView().run();
     };
-    // ↑ 도 같은 방식 — 문서 맨 앞 코드 블록의 첫 줄에서 ↑ 면 블록 위에 빈 줄을 만들어 나간다(위에 다른 줄이 있으면 기본 동작으로 올라간다)
-    const codeExitUp = (editor) => {
-      const { state, view } = editor, { $from, empty } = state.selection;
-      if (!empty || $from.parent.type.name !== 'codeBlock' || $from.before() !== 0) return false;
-      const lh = parseFloat(getComputedStyle(view.dom).lineHeight) || 20;
-      if (view.coordsAtPos($from.pos).top - view.coordsAtPos($from.start()).top >= lh / 2) return false;
-      return editor.chain().insertContentAt(0, { type: 'paragraph' }).setTextSelection(1).scrollIntoView().run();
-    };
+    const codeExitDown = (editor) => exitBlock(editor, 'codeBlock', true);
+    const codeExitUp = (editor) => exitBlock(editor, 'codeBlock', false);
     return [
       LivePreview(T),
       StarterKit.configure({
@@ -390,7 +390,10 @@
         bulletList: false, orderedList: false, blockquote: false, heading: false, codeBlock: false,
       }),
       T.Bold.extend(noRules), T.Strike.extend(noRules), T.Code.extend(noRules),
-      T.BulletList.extend(noRules), T.OrderedList.extend(noRules), T.Blockquote.extend(noRules),
+      T.BulletList.extend(noRules), T.OrderedList.extend(noRules), T.Blockquote.extend({ ...noRules, addKeyboardShortcuts: () => ({
+        ArrowDown: ({ editor }) => exitBlock(editor, 'blockquote', true),
+        ArrowUp: ({ editor }) => exitBlock(editor, 'blockquote', false),
+      }) }),
       T.Heading.extend(noRules), T.CodeBlock.extend({ ...noRules, addKeyboardShortcuts: () => ({
         ArrowDown: ({ editor }) => codeExitDown(editor),
         ArrowUp: ({ editor }) => codeExitUp(editor),
@@ -479,8 +482,10 @@
     if (!isOn()) return null;
     const v = editor.view, s = v.state.selection, lh = parseFloat(getComputedStyle(v.dom).lineHeight) || 20;
     try {
-      if (which === 'first') return s.$from.parent.type.name !== 'codeBlock' && v.coordsAtPos(s.from).top - v.coordsAtPos(1).top < lh / 2; // 코드 블록 안 ↑ 는 지난 지시 대신 블록 밖으로(codeExitUp)
-      if (s.$to.parent.type.name === 'codeBlock') return false; // 코드 블록 안 ↓ 는 Backlog 대신 블록 밖으로(codeExitDown)
+      // 코드 블록 · 인용 안의 ↑ ↓ 는 지난 지시 · Backlog 대신 블록 밖으로(exitBlock)
+      const $p = which === 'first' ? s.$from : s.$to;
+      for (let d = $p.depth; d > 0; d--) if (['codeBlock', 'blockquote'].includes($p.node(d).type.name)) return false;
+      if (which === 'first') return v.coordsAtPos(s.from).top - v.coordsAtPos(1).top < lh / 2;
       return v.coordsAtPos(v.state.doc.content.size - 1).top - v.coordsAtPos(s.to).top < lh / 2;
     } catch { return true; }
   };
