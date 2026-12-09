@@ -55,7 +55,13 @@ function readProfile(buf) {
 }
 
 let ok = 0;
+const blocked = []; // 프로필이 안 읽히는 실행 정책인 셸 — 마지막 '이제 해야 할 일' 1번에 정책 변경 명령을 넣는다
 for (const s of shells) {
+  // 정책은 바꾸지 않는다 — 사용자가 실행. 5.1 과 7 은 정책을 따로 둔다. '이미 등록됨' 으로 건너뛰기 전에 본다
+  if (/^(Restricted|AllSigned|Undefined)$/i.test(s.policy || '')) {
+    console.log(L(`! ${s.label}: 실행 정책이 ${s.policy} 라 프로필이 로드되지 않습니다 (새 창마다 PSSecurityException 오류)`, `! ${s.label}: the execution policy is ${s.policy}, so the profile will not load (PSSecurityException in every new window)`));
+    blocked.push(s.label);
+  }
   const file = s.profile;
   let cur = '', enc = 'new';
   if (fs.existsSync(file)) {
@@ -86,12 +92,11 @@ for (const s of shells) {
   const how = hasBlock ? L('갱신', 'updated') : loose.test(cur) ? L('교체(직접 적어 둔 줄 → 표식 블록)', 'replaced (hand-written line → marked block)') : L('추가', 'added');
   console.log(L(`✓ ${s.label}: agent-manager 명령 ${how} (${file})`, `✓ ${s.label}: agent-manager command ${how} (${file})`));
   ok++;
-  // 프로필이 아예 안 읽히는 실행 정책이면 알려 준다 (정책은 바꾸지 않는다 — 사용자가 결정)
-  if (/^(Restricted|AllSigned|Undefined)$/i.test(s.policy || '') && s.policy !== null) {
-    console.log(L(`  ! 실행 정책이 ${s.policy} 라 프로필이 로드되지 않을 수 있습니다. 쓰려면 한 번:`, `  ! The execution policy is ${s.policy}, so the profile may not load. To use it, run once:`) + '\n    Set-ExecutionPolicy -Scope CurrentUser RemoteSigned');
-  }
 }
 
 if (!shells.length) { console.error(L('✗ PowerShell 을 찾지 못했습니다', '✗ PowerShell not found')); process.exit(1); }
-console.log(ok ? L('\n완료. 새 PowerShell 창에서 agent-manager 를 입력하면 대시보드가 열립니다 (지금 창은 . $PROFILE 후).', '\nDone. Type agent-manager in a new PowerShell window to open the dashboard (in this one, run . $PROFILE first).')
-  : L('\n프로필을 바꾸지 못했습니다. 위 안내대로 직접 추가하세요.', '\nCould not update the profile. Add the line yourself as described above.'));
+if (!ok) { console.log(L('\n프로필을 바꾸지 못했습니다. 위 안내대로 직접 추가하세요.', '\nCould not update the profile. Add the line yourself as described above.')); process.exit(0); }
+const todo = [];
+if (blocked.length) todo.push(L(`${blocked.join(', ')} 창에서 아래 명령을 한 번 실행하세요 (스크립트 실행 허용, 내 계정에만 적용):`, `Run this once in ${blocked.join(', ')} (allows scripts, for your account only):`) + '\n       Set-ExecutionPolicy -Scope CurrentUser RemoteSigned');
+todo.push(L('새 PowerShell 창을 열고, 아무 경로에서나 agent-manager 를 입력하면 대시보드가 열립니다.', 'Open a new PowerShell window and type agent-manager from any folder to open the dashboard.'));
+console.log(L('\n완료.\n\n이제 해야 할 일', '\nDone.\n\nWhat to do next') + todo.map((t, i) => `\n  ${i + 1}. ${t}`).join(''));

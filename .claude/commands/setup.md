@@ -38,7 +38,8 @@ agent-manager 를 이 컴퓨터에 설치한다. 인자: `$ARGUMENTS`
 - 실행 방법: 주소 http://127.0.0.1:7788
   - macOS: `Launch.app` 더블클릭 또는 새 터미널에서 `agent-manager` (지금 창은 `source ~/.zshrc` 후)
   - Windows: `Launch.vbs` 더블클릭 또는 새 PowerShell 창에서 `agent-manager` (지금 창은 `. $PROFILE` 후)
-- Windows 에서 실행 정책 경고가 나왔으면 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 를 안내한다
-  (정책은 대신 바꾸지 않는다).
+- 설치 스크립트 마지막의 **이제 해야 할 일** 목록을 빠짐없이 그대로 옮겨, 보고의 맨 끝에 보여 준다.
+  - Windows 에서 실행 정책이 프로필을 막으면 1번이 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` 다.
+    정책은 대신 바꾸지 않는다 — 사용자가 직접 실행한다.
 - macOS 는 `Launch.app` 을 처음 열 때 보안 경고가 뜨면 Finder 에서 **우클릭 → 열기** 를 한 번 해야 한다.
 - 서버를 직접 띄우지는 않는다 — 실행은 사용자가 한다.

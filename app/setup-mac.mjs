@@ -53,4 +53,5 @@ if (cur.includes(begin)) {
   console.log(L('✓ ~/.zshrc 에 agent-manager 명령 추가 (새 터미널부터 적용, 지금 창은 `source ~/.zshrc`)', '✓ Added the agent-manager command to ~/.zshrc (new terminals pick it up; in this one run `source ~/.zshrc`)'));
 }
 
-console.log(L('\n완료. Launch.app 을 처음 열 때 보안 경고가 뜨면 Finder 에서 우클릭 → 열기 를 한 번 하세요.', '\nDone. If a security warning appears the first time you open Launch.app, right-click → Open it once in Finder.'));
+console.log(L('\n완료.\n\n이제 해야 할 일\n  1. 새 터미널을 열고, 아무 경로에서나 agent-manager 를 입력하면 대시보드가 열립니다.\n     (Launch.app 을 처음 열 때 보안 경고가 뜨면 Finder 에서 우클릭 → 열기 를 한 번 하세요.)',
+  '\nDone.\n\nWhat to do next\n  1. Open a new terminal and type agent-manager from any folder to open the dashboard.\n     (If a security warning appears the first time you open Launch.app, right-click → Open it once in Finder.)'));
