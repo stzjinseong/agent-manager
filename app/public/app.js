@@ -1252,7 +1252,7 @@ function nodeTemplate() {
   return el(`
     <div class="node">
       <div class="node-head"><span class="repo-sw" hidden></span><span class="nid"></span><span class="nname" title="${_t('더블클릭해 이름 변경 · 칩을 끌어 순서 변경')}"></span><button class="node-link" data-act="link" hidden></button><button class="node-more" data-act="more" aria-label="${_t('메뉴')}">⋯</button></div>
-      <div class="stage"><div class="avatar">${clawdSVG()}</div><div class="fx"><span></span><span></span><span></span></div><span class="pill"></span><span class="nlink" hidden></span></div>
+      <div class="stage"><div class="avatar">${clawdSVG()}</div><div class="fx"><span></span><span></span><span></span></div><span class="pill"></span></div>
       <div class="meta"></div>
       <div class="path-row"><span class="branch" hidden></span></div>
     </div>`);
@@ -1359,7 +1359,6 @@ function updateNode(node, w) {
   $('.nid', node).textContent = w.id;
   if (!node.classList.contains('renaming')) $('.nname', node).textContent = w.name;
   $('.pill', node).textContent = statusLabel(viewStatus(w));
-  renderLinkChip($('.nlink', node), w);
   renderLinkCardBtn($('.node-link', node), w);
   const running = w.status === 'working' || w.status === 'decision';
   $('.meta', node).innerHTML =
@@ -3806,7 +3805,7 @@ const floorMin = () => $('#floor').hidden;
 const workerAvatar = (id) => (floorMin() ? dockEls : nodeEls).get(id)?.querySelector('.avatar');
 const managerEl = () => (floorMin() ? $('.brand-mark') : $('.core-dot'));
 function linkChipOf(id) {
-  const c = floorMin() ? null : nodeEls.get(id)?.querySelector('.nlink');
+  const c = floorMin() ? null : nodeEls.get(id)?.querySelector('.node-link');
   return c && !c.hidden && c.offsetParent ? c : null;
 }
 function flyToWorker(id, fromEl, kind, toEl = null) {
@@ -5689,17 +5688,9 @@ function renderLinkCardBtn(b, w) {
   b.hidden = w.status === 'exited' && !ids.length;
   if (!b.firstChild) b.innerHTML = LINK_SVG;
   b.classList.toggle('on', ids.length > 0);
+  if (ids.length) b.style.setProperty('--pc', linkColor(w.id)); else b.style.removeProperty('--pc');
   const tip = ids.length ? _t('연결된 워커: {ids} — 눌러서 연결 관리', { ids: ids.join(', ') }) : _t('다른 워커와 연결');
   if (b.title !== tip) { b.title = tip; b.setAttribute('aria-label', tip); }
-}
-function renderLinkChip(chip, w) {
-  const ids = w.links || [];
-  chip.hidden = !ids.length;
-  if (!ids.length) return;
-  const html = `${LINK_SVG}${ids.map(esc).join(' ')}`;
-  if (chip._html !== html) chip.innerHTML = chip._html = html;
-  chip.style.setProperty('--pc', linkColor(w.id));
-  chip.title = _t('연결된 워커: {ids} — 마우스를 올리면 짝을 선으로 보여 줘요', { ids: ids.join(', ') });
 }
 let pairHover = null, pairLinkSig = '';
 const pairFlash = new Map(); // 'W1|W2' → 선을 켜 둘 시각(ms)
@@ -5736,9 +5727,9 @@ function drawPairLinks() {
   for (const [k, hot] of pairs) {
     const [na, nb] = k.split('|').map((id) => nodeEls.get(id));
     if (!na?.isConnected || !nb?.isConnected || !na.offsetParent || !nb.offsetParent) continue;
-    // 선은 카드끼리가 아니라 카드 안의 짝 칩(🔗 W2)끼리 잇는다 — 칩이 안 보이면(가려짐 등) 카드 윗변 가운데로
+    // 선은 카드끼리가 아니라 카드 머리줄의 연결 버튼(🔗)끼리 잇는다 — 버튼이 안 보이면(가려짐 등) 카드 윗변 가운데로
     const box = (n) => {
-      const c = $('.nlink', n), r = (c && !c.hidden && c.offsetParent ? c : n).getBoundingClientRect();
+      const c = $('.node-link', n), r = (c && !c.hidden && c.offsetParent ? c : n).getBoundingClientRect();
       return { x: r.left + r.width / 2 + scrollX, top: r.top + scrollY, bottom: r.bottom + scrollY };
     };
     let [ra, rb] = [box(na), box(nb)];

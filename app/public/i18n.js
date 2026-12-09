@@ -703,7 +703,6 @@ const EN = {
   '{id} 로 가기': 'Go to {id}',
   '{id} 에게서': 'From {id}',
   '연결할 다른 워커가 없어요 — 워커를 하나 더 투입하세요': 'No other worker to link — launch another one',
-  '연결된 워커: {ids} — 마우스를 올리면 짝을 선으로 보여 줘요': 'Linked workers: {ids} — hover to see the link line',
   '워커 연결': 'Link workers',
   '가기': 'Go',
   '연결됨': 'Linked',
