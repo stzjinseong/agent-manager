@@ -1156,7 +1156,8 @@ function renderXpBar() {
   bar.classList.toggle('max', max);
   bar.firstElementChild.style.width = `${Math.max(0, Math.min(1, r)) * 100}%`;
   bar.title = max ? _t('최종 단계 · 누적 {xp} XP', { xp: p.xp.toLocaleString() })
-    : `Lv.${p.stage} · ${(p.xp - p.stageMin).toLocaleString()} / ${(p.nextMin - p.stageMin).toLocaleString()} XP (${_t('누적 {xp}', { xp: p.xp.toLocaleString() })})`;
+    // Lv 는 1부터 보인다 — 저장값 stage 는 0~5 그대로(해금 조건 · 진화 연출 · 그림 슬롯이 0 기준), 표시만 +1
+    : `Lv.${p.stage + 1} · ${(p.xp - p.stageMin).toLocaleString()} / ${(p.nextMin - p.stageMin).toLocaleString()} XP (${_t('누적 {xp}', { xp: p.xp.toLocaleString() })})`;
 }
 function renderStats() {
   renderXpBar();
@@ -1178,7 +1179,7 @@ function renderStats() {
   dot.classList.toggle('busy', busy > 0);
   dot.classList.toggle('alert', pend > 0);
   const shown = mgrStageSync();
-  dot.title = `${_t('매니저 · {busy}명 작업 중', { busy })}${pend ? _t(' · 결정 대기 {n}건', { n: pend }) : ''}${state.progress ? ` · Lv.${shown} · ${_t(NEAR_TEXT[shown < state.progress.stage ? 'near' : state.progress.near])}` : ''}`;
+  dot.title = `${_t('매니저 · {busy}명 작업 중', { busy })}${pend ? _t(' · 결정 대기 {n}건', { n: pend }) : ''}${state.progress ? ` · Lv.${shown + 1} · ${_t(NEAR_TEXT[shown < state.progress.stage ? 'near' : state.progress.near])}` : ''}`;
   document.title = pend ? `(${pend}) ${_t('클로드 키우기')}` : _t('클로드 키우기');
   setFavicon(pend > 0);
 }
