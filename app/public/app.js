@@ -1306,8 +1306,12 @@ document.addEventListener('keydown', ackSeen, true);
 
 // 역할별 캐릭터 색 — 서버가 역할마다 정해 둔 색상각(0~360, 서로 멀게)을 고른 파스텔 팔레트의 가장 가까운 색으로 바꾼다.
 // 예전엔 밝기·채도를 고정한 OKLCH 를 색상각 그대로 써서 색상에 따라 탁하거나 형광처럼 튀었다(연두·청록 등) →
-// '클로드 놀이터' 테마 그림의 부드러운 톤(머티리얼 300~400 계열)으로 통일. 저장된 색상각은 그대로라 역할 색이 바뀌어도 순서는 유지
-const AVATAR_PALETTE = ['#ff8a65', '#ffb74d', '#ffd54f', '#aed581', '#7ccf8a', '#4db6ac', '#4dd0e1', '#64b5f6', '#7986cb', '#b39ddb', '#f48fb1', '#e57373'];
+// '클로드 놀이터' 테마 그림의 부드러운 톤으로 통일. 저장된 색상각은 그대로라 역할 색이 바뀌어도 순서는 유지.
+// OKLCH 밝기 0.80 · 채도 0.12 · 색상각 25° 부터 18° 간격 20색 — 12색일 땐 역할 17개에 색이 모자라 겹치고 비슷한 쌍(색상각 차 30° 미만)이 6개였다
+const AVATAR_PALETTE = [
+  '#fda19a', '#ffa47e', '#f6ab6a', '#e7b45d', '#d3be5d', '#bbc769', '#9fce7d', '#81d496', '#62d7b0', '#4ad6cb',
+  '#44d4e2', '#56cef6', '#79c7fe', '#97bffe', '#adb8fe', '#c3b0fd', '#d9a7f5', '#eaa1e1', '#f79dca', '#fd9eb1',
+];
 // sRGB → OKLCH 색상각(도) — 팔레트 색을 색상각 순으로 세워 가장 가까운 것을 찾으려고
 function okHue(hex) {
   const lin = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
@@ -1321,7 +1325,7 @@ function okHue(hex) {
 const AVATAR_HUES = AVATAR_PALETTE.map(okHue);
 const hueGap = (a, b) => { const d = Math.abs(a - b) % 360; return Math.min(d, 360 - d); };
 // 역할마다 아직 다른 역할이 안 쓴 팔레트 색 중 색상각이 가장 가까운 것 — 같은 색이 두 역할에 겹치지 않게(먼저 생긴 역할부터).
-// 팔레트(12색)보다 역할이 많으면 그때부터는 가장 가까운 색을 함께 쓴다. 역할 색 목록이 바뀔 때만 다시 계산
+// 팔레트(20색)보다 역할이 많으면 그때부터는 가장 가까운 색을 함께 쓴다. 역할 색 목록이 바뀔 때만 다시 계산
 let avatarMap = { key: '', map: {} };
 const avatarColor = (name) => {
   const colors = state.colors || {};
