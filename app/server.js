@@ -2823,14 +2823,28 @@ const server = http.createServer(async (req, res) => {
 
   // ↻ 서버 재시작: 실행기(launch.mjs)를 '포트가 빌 때까지 기다렸다 띄우기' 모드로 남겨 두고 이 서버는 내려간다.
   // 워커는 PTY 호스트에서 계속 돌고, 새 서버가 뜨면 다시 붙는다. 화면은 서버가 돌아오면 스스로 새로고침
-  if (req.method === 'POST' && p === '/api/restart') {
-    json(res, 200, { ok: true });
-    console.log(L('브라우저에서 서버 재시작 요청', 'Server restart requested from the browser'));
+  const restartSelf = () => {
     spawnProcess(process.execPath, [path.join(APP_DIR, 'launch.mjs')], {
       cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true,
       env: { ...process.env, AM_NO_BROWSER: '1', AM_WAIT_FREE: '1' },
     }).unref();
     setTimeout(shutdown, 300);
+  };
+  if (req.method === 'POST' && p === '/api/restart') {
+    json(res, 200, { ok: true });
+    console.log(L('브라우저에서 서버 재시작 요청', 'Server restart requested from the browser'));
+    restartSelf();
+    return;
+  }
+  // git pull 안내 띠의 '업데이트': git pull --ff-only → 받은 게 있으면 서버 재시작(워커는 PTY 호스트에서 계속 돈다).
+  // 작업 중인 워커가 있으면 거절 — 턴 도중에 훅 · 스크립트가 바뀌지 않게. 의존성이 바뀌면 재시작하지 않고 npm install 을 안내
+  if (req.method === 'POST' && p === '/api/self-update') {
+    if ([...workers.values()].some((w) => w.status === 'working')) return json(res, 409, { error: 'busy' });
+    const r = await updates.pull();
+    json(res, 200, r);
+    console.log(L(`브라우저에서 업데이트 요청 — ${JSON.stringify(r)}`, `Update requested from the browser: ${JSON.stringify(r)}`));
+    if (r.ok && r.changed && !r.deps) restartSelf();
+    else updates.check();
     return;
   }
 

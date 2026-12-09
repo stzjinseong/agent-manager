@@ -56,6 +56,21 @@ async function checkBranch(root) {
   return { name, remote: `${remote}/${ref}`, behind: has == null };
 }
 
+// 화면의 '업데이트' 버튼 — git pull --ff-only (내 커밋과 갈라졌거나 손댄 파일과 겹치면 git 이 거절 → 그대로 오류로 돌려준다).
+// package.json · package-lock.json 이 바뀌었으면 npm install 이 필요하다고 알린다(서버를 그대로 다시 켜면 새 의존성이 없어 죽을 수 있다)
+async function pull(root) {
+  const head = () => run('git', ['rev-parse', 'HEAD'], root).then((s) => s?.trim());
+  const before = await head();
+  if (!before) return { ok: false, error: 'git' };
+  const msg = await new Promise((resolve) => execFile('git', ['pull', '--ff-only'], { cwd: root, timeout: 60_000, windowsHide: true, env: NO_PROMPT },
+    (err, out, errOut) => resolve(err ? String(errOut || err.message).split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('hint:')).slice(-3).join('\n') || 'pull failed' : null)));
+  if (msg) return { ok: false, error: 'pull', detail: msg };
+  const after = await head();
+  if (after === before) return { ok: true, changed: false };
+  const files = (await run('git', ['diff', '--name-only', before, after], root) || '').split('\n');
+  return { ok: true, changed: true, deps: files.some((f) => /^package(-lock)?\.json$/.test(f.trim())) };
+}
+
 async function checkClaude(bin) {
   const installed = ver(await run(bin, ['--version']));
   let latest = null;
@@ -166,5 +181,5 @@ export function createUpdates({ root, claudeBin, onChange }) {
     if (!all?.length) return { error: 'network', url: CC_LOG_PAGE, current, latest };
     return { ...pickNotes(all, current, latest), source, url: CC_LOG_PAGE, current, latest };
   }
-  return { check, releases, claudeNotes, public: () => ({ ...state }) };
+  return { check, releases, claudeNotes, pull: () => pull(root), public: () => ({ ...state }) };
 }

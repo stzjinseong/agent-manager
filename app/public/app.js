@@ -4807,7 +4807,7 @@ function updRow(title, x, kind) {
   if (kind === 'claude' && x?.newer) notes = `<div class="upd-acts"><button class="upd-notes upd-run" data-claude-update title="${esc(_t('이 PC 에 터미널 창을 띄워 claude update 를 실행해요. 실행 중인 워커가 있으면 실패할 수 있어요 — 그때는 워커를 끄고 다시'))}">${_t('지금 업데이트')}</button>${notes}</div>`;
   return `<div class="upd-row"><div class="upd-top"><b>${title}</b><span class="upd-cur">${esc(cur)}</span></div>${status}${guide}${notes}</div>`;
 }
-// 원격 브랜치에 새 커밋이 있으면 상단 띠로 'git pull' 안내 — 하루(KST) 한 번. ✕ 로 닫으면 그날은 다시 안 뜬다(브라우저에 날짜 기록)
+// 원격 브랜치에 새 커밋이 있으면 상단 띠로 'git pull' 안내 — 하루(KST) 한 번, 작업 중인 워커가 없을 때. ✕ 로 닫으면 그날은 다시 안 뜬다(브라우저에 날짜 기록)
 const PULL_KEY = 'am.pullBarDay';
 const pullBar = el(`<div class="pull-bar" role="status" hidden>
     <span class="db-ico" aria-hidden="true">📥</span>
@@ -4818,18 +4818,39 @@ const pullBar = el(`<div class="pull-bar" role="status" hidden>
 $('#top-stack').append(pullBar);
 const kstToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); // YYYY-MM-DD
 const closePullBar = () => { try { localStorage.setItem(PULL_KEY, kstToday()); } catch {} renderPullBar(); };
-$('.db-open', pullBar).onclick = () => { closePullBar(); setUpdPop(true); };
+// '업데이트': 서버가 git pull --ff-only 후 받은 게 있으면 스스로 재시작(워커는 그대로) — 화면은 재시작 화면을 띄우고 돌아오면 새로고침
+$('.db-open', pullBar).onclick = async () => {
+  const btn = $('.db-open', pullBar);
+  btn.disabled = true; btn.textContent = _t('업데이트 중…');
+  let r = {};
+  try { r = await (await fetch('/api/self-update', { method: 'POST' })).json(); } catch { r = { error: 'network' }; }
+  btn.disabled = false; btn.textContent = _t('업데이트');
+  if (r.ok && r.changed && !r.deps) {
+    serverDown = true;
+    $('#down-detail').textContent = _t('업데이트를 받았어요. 서버를 다시 켜는 중입니다… 워커는 그대로 실행 중입니다.');
+    $('#down-screen').hidden = false;
+    return;
+  }
+  if (r.ok) closePullBar();
+  toast(r.error === 'busy' ? _t('작업 중인 워커가 있어 지금은 업데이트할 수 없어요')
+    : r.error === 'pull' ? `${_t('git pull 에 실패했어요')}: ${r.detail || ''}`
+    : r.error ? _t('서버에 연결할 수 없습니다')
+    : r.deps ? _t('받았어요. 의존성이 바뀌어 프로젝트 폴더에서 npm install 후 ↻ 서버 재시작이 필요해요')
+    : _t('이미 최신이에요'), 6000);
+};
 $('.db-x', pullBar).onclick = closePullBar;
 function renderPullBar() {
   const b = state.updates?.branch;
   let seen = null;
   try { seen = localStorage.getItem(PULL_KEY); } catch {}
-  const show = Boolean(b?.behind && seen !== kstToday());
+  const busy = (state.workers || []).some((w) => w.status === 'working'); // 작업 중인 워커가 있으면 띄우지 않는다 — 끝나면 뜬다
+  const show = Boolean(b?.behind && !busy && seen !== kstToday());
   pullBar.hidden = !show;
   if (!show) return;
   const text = `<b>${esc(_t('{b} 브랜치에 새 커밋이 있어요', { b: b.remote || b.name }))}</b> <small>${_t('프로젝트 폴더에서 <code>git pull</code> 후 <b>↻ 서버 재시작</b>')}</small>`;
   if (pullBar._html !== text) $('.db-text', pullBar).innerHTML = pullBar._html = text;
-  $('.db-open', pullBar).textContent = _t('업데이트 보기');
+  if (!$('.db-open', pullBar).disabled) $('.db-open', pullBar).textContent = _t('업데이트');
+  $('.db-open', pullBar).title = _t('git pull 후 서버를 다시 켜요. 워커는 그대로 실행돼요');
   $('.db-x', pullBar).title = _t('오늘은 그만 보기');
   $('.db-x', pullBar).setAttribute('aria-label', _t('오늘은 그만 보기'));
 }
