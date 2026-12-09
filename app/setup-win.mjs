@@ -98,5 +98,5 @@ if (!shells.length) { console.error(L('✗ PowerShell 을 찾지 못했습니다
 if (!ok) { console.log(L('\n프로필을 바꾸지 못했습니다. 위 안내대로 직접 추가하세요.', '\nCould not update the profile. Add the line yourself as described above.')); process.exit(0); }
 const todo = [];
 if (blocked.length) todo.push(L(`${blocked.join(', ')} 창에서 아래 명령을 한 번 실행하세요 (스크립트 실행 허용, 내 계정에만 적용):`, `Run this once in ${blocked.join(', ')} (allows scripts, for your account only):`) + '\n       Set-ExecutionPolicy -Scope CurrentUser RemoteSigned');
-todo.push(L('새 PowerShell 창을 열고, 아무 경로에서나 agent-manager 를 입력하면 대시보드가 열립니다.', 'Open a new PowerShell window and type agent-manager from any folder to open the dashboard.'));
+todo.push(L('새 PowerShell 창을 열고, 아무 경로에서나 agent-manager 를 입력하면 대시보드가 열립니다.\n     앞으로 PC를 켜면 터미널을 열고 agent-manager 입력하시면 돼요!', 'Open a new PowerShell window and type agent-manager from any folder to open the dashboard.\n     From now on, after you turn on your PC, just open a terminal and type agent-manager!'));
 console.log(L('\n완료.\n\n이제 해야 할 일', '\nDone.\n\nWhat to do next') + todo.map((t, i) => `\n  ${i + 1}. ${t}`).join(''));
