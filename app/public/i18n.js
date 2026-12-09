@@ -591,7 +591,6 @@ const EN = {
   '전송 실패 — 워커가 아직 시작 중입니다. 준비되면 다시 보내세요': 'Not sent — the worker is still starting. Send again once it is ready',
   '휠·+/− 확대 · 드래그 이동 · 더블클릭·0 원래대로': 'Wheel/+/− zoom · drag to pan · double-click/0 reset',
   '그림을 불러올 수 없음': 'Could not load image',
-  '파일 탭 접기': 'Collapse file tab', '파일 탭 펼치기': 'Expand file tab',
   '파일 탭 정리': 'Clear file tab', '파일 탭을 정리할까요?': 'Clear the file tab?', '정리': 'Clear',
   '지금까지의 결과물 · 캡처 · 입력을 이 탭에서 지웁니다. 실제 파일과 채팅은 그대로이고, 앞으로 생기는 파일부터 다시 쌓입니다.': 'Removes the outputs, captures and inputs so far from this tab. The files and the chat stay; new files will show up again.',
   '클로드 답 속 그림': 'Image in Claude reply',
