@@ -272,8 +272,14 @@ body.card-drag .repo-boxes { opacity: .25; transition: opacity .2s; }
 /* 머리줄 선은 묶음 상자(.repo-boxes)의 위쪽 변이 대신 그린다 — 자리(flex: 1 · min-width)만 남겨 이름 길이 계산은 그대로 */
 .repo-head::after { content: ""; flex: 1; height: 2px; }
 .repo-head > :not(b) { background: var(--floor); } /* 이름 칸은 비워 둔다 — 묶음 상자의 옅은 바탕에 바닥색이 네모로 비쳤다 */
-/* repo 색 네모 — 둥근 상태 LED 와 헷갈리지 않게 각진 네모. 색은 user-report 의 범주색(--k-feature·bug·ops·review)과 같은 값 */
-:root { --repo-0: #4f8fe6; --repo-1: #d65f8c; --repo-2: #16a0b2; --repo-3: #869a2c; }
+/* repo 색 네모 — 둥근 상태 LED 와 헷갈리지 않게 각진 네모.
+   OKLCH 밝기 0.68 · 채도 0.14 로 맞춘 16색. 색상각 순이 아니라 비트 역순(0,8,4,12,…)으로 늘어놔 앞 번호끼리 색상이 멀다 — repo 가 적을 때도 이웃 repo 가 확실히 갈린다 */
+:root {
+  --repo-0: #e17174; --repo-1: #05adb4; --repo-2: #9e9f1e; --repo-3: #9887e8;
+  --repo-4: #d28425; --repo-5: #3f9fe8; --repo-6: #3fb171; --repo-7: #cc75ba;
+  --repo-8: #de784d; --repo-9: #0ca8d0; --repo-10: #75aa4a; --repo-11: #b67dd5;
+  --repo-12: #bb9213; --repo-13: #7393ee; --repo-14: #01b198; --repo-15: #db7098;
+}
 :root[data-theme="light"] { --repo-0: #2a78d6; --repo-1: #c4467a; --repo-2: #00899e; --repo-3: #6f8a12; }
 .repo-sw { flex: none; width: 9px; height: 9px; border-radius: 2px; background: var(--repo); }
 .repo-sw[hidden] { display: none; }

@@ -1415,7 +1415,7 @@ const repoHeadEls = new Map();
 try { localStorage.removeItem('am.repoGroup'); } catch {}
 // repo 색: 묶음 머리줄·카드 머리·최소화 칩의 네모 표시. 폴더 키 가나다순으로 정해 묶음 순서를 바꿔도 색은 그대로.
 // 상태색(초록·호박·빨강·보라 백그라운드 대기)과 겹치지 않는 파랑·자홍·청록·올리브 — 넷을 넘으면 돌아 쓴다
-const REPO_COLORS = 4;
+const REPO_COLORS = 16;
 // 카드 머리·칩의 네모 — 묶였을 때만 보이고, 칩에는 카드에 붙은 색(--repo)을 그대로 옮긴다
 function setRepoSwatch(box, color, label) {
   const sw = $('.repo-sw', box);
