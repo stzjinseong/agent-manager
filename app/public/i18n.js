@@ -670,6 +670,7 @@ const EN = {
   '인터넷에 접속하지 못해 최신 버전을 모르겠어요': 'Couldn\'t reach the internet to check the latest version',
   '새 버전 {v}': 'New version {v}',
   '프로젝트 폴더에서 <code>git pull</code> 후 <b>↻ 서버 재시작</b>': 'Run <code>git pull</code> in the project folder, then <b>↻ Restart server</b>',
+  '연결된 워커: {ids} — 눌러서 연결 관리': 'Linked workers: {ids} (click to manage)', '다른 워커와 연결': 'Link with another worker',
   '{b} 브랜치에 새 커밋이 있어요': 'New commits on {b}', '업데이트 중…': 'Updating…', 'git pull 후 서버를 다시 켜요. 워커는 그대로 실행돼요': 'Runs git pull, then restarts the server. Workers keep running', '업데이트를 받았어요. 서버를 다시 켜는 중입니다… 워커는 그대로 실행 중입니다.': 'Update pulled. Restarting the server… Workers are still running.', '작업 중인 워커가 있어 지금은 업데이트할 수 없어요': 'A worker is busy, so the update cannot run now', 'git pull 에 실패했어요': 'git pull failed', '받았어요. 의존성이 바뀌어 프로젝트 폴더에서 npm install 후 ↻ 서버 재시작이 필요해요': 'Pulled. Dependencies changed: run npm install in the project folder, then ↻ Restart server', '이미 최신이에요': 'Already up to date', '오늘은 그만 보기': 'Hide for today',
   '1. 터미널에서 <code>claude update</code><br>2. 서버 + 워커 모두 종료 후 다시 돌아와 작업 중이던 워커를 투입하세요.': '1. Run <code>claude update</code> in a terminal<br>2. Shut down the server and all workers, then come back and redeploy the workers you were using.',
   '최신 버전이에요': 'You\'re up to date',

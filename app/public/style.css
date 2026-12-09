@@ -1508,6 +1508,12 @@ html[data-char="clawd-white"] :is(.node, .dchip, .term-wrap) { --avatar: var(--c
 .btn-link[hidden] { display: none; }
 .link-ic { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; flex: none; }
 .btn-link b { font-weight: 600; color: var(--accent-hi); }
+/* 카드 머리줄의 연결 버튼(.node-link) — 늘 보이는 작은 아이콘. 연결이 있으면 강조색 */
+.node-link { flex: none; display: inline-grid; place-items: center; width: 24px; height: 22px; margin: -3px -4px -3px 0; padding: 0; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--dim); cursor: pointer; }
+.node-link[hidden] { display: none; }
+.node-link:hover, .node-link:focus-visible { color: var(--text); background: var(--surface-3); border-color: var(--line); }
+.node-link.on { color: var(--accent-hi); }
+.node-link .link-ic { width: 13px; height: 13px; }
 .btn-link.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent-hi); }
 /* 연결된 워커가 보낸 메시지 — 내 요청 자리(오른쪽)에 강조색 테두리로 갈라 보인다. 머리의 '보낸 워커'를 누르면 그 워커로 */
 .cv-u.cv-relay .cv-msg { background: color-mix(in srgb, var(--accent) 10%, var(--surface-2, var(--surface-3))); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }

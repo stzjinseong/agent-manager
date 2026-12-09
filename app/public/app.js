@@ -1251,7 +1251,7 @@ const ltrPath = (p) => (p ? `\u200E${p}` : '');
 function nodeTemplate() {
   return el(`
     <div class="node">
-      <div class="node-head"><span class="repo-sw" hidden></span><span class="nid"></span><span class="nname" title="${_t('더블클릭해 이름 변경 · 칩을 끌어 순서 변경')}"></span><button class="node-more" data-act="more" aria-label="${_t('메뉴')}">⋯</button></div>
+      <div class="node-head"><span class="repo-sw" hidden></span><span class="nid"></span><span class="nname" title="${_t('더블클릭해 이름 변경 · 칩을 끌어 순서 변경')}"></span><button class="node-link" data-act="link" hidden></button><button class="node-more" data-act="more" aria-label="${_t('메뉴')}">⋯</button></div>
       <div class="stage"><div class="avatar">${clawdSVG()}</div><div class="fx"><span></span><span></span><span></span></div><span class="pill"></span><span class="nlink" hidden></span></div>
       <div class="meta"></div>
       <div class="path-row"><span class="branch" hidden></span></div>
@@ -1360,6 +1360,7 @@ function updateNode(node, w) {
   if (!node.classList.contains('renaming')) $('.nname', node).textContent = w.name;
   $('.pill', node).textContent = statusLabel(viewStatus(w));
   renderLinkChip($('.nlink', node), w);
+  renderLinkCardBtn($('.node-link', node), w);
   const running = w.status === 'working' || w.status === 'decision';
   $('.meta', node).innerHTML =
     `<span title="${_t(running ? '이번 턴 경과' : '마지막 갱신')}">⏱ <em data-since="${running ? w.turnStartedAt : w.updatedAt}"></em></span>` +
@@ -3509,6 +3510,7 @@ $('#nodes').addEventListener('click', async (e) => {
   if (!node || e.target.closest('.card-doc')) return; // 문서 타일은 새 탭만 열고 카드는 선택하지 않음
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'more') { cardMenu(node); return; } // 터치 기기의 ⋯ (아래 '모바일')
+  if (act === 'link') { const w = state.workers.find((x) => x.id === node.dataset.id); if (w) linkMenu(w); return; }
   if (node.classList.contains('socket')) {
     const p = state.profiles.find((x) => x.name === node.dataset.profile);
     if (!p) return;
@@ -5649,6 +5651,15 @@ function linkColor(id) {
     linkColorMemo = { ws: state.workers, map };
   }
   return linkColorMemo.map.get(id) || 'var(--accent)';
+}
+// 카드 머리줄의 🔗 — 누르면 이 워커의 연결 창(linkMenu). 헤더 버튼과 같은 조건: 종료됐고 연결이 없으면 숨김
+function renderLinkCardBtn(b, w) {
+  const ids = w.links || [];
+  b.hidden = w.status === 'exited' && !ids.length;
+  if (!b.firstChild) b.innerHTML = LINK_SVG;
+  b.classList.toggle('on', ids.length > 0);
+  const tip = ids.length ? _t('연결된 워커: {ids} — 눌러서 연결 관리', { ids: ids.join(', ') }) : _t('다른 워커와 연결');
+  if (b.title !== tip) { b.title = tip; b.setAttribute('aria-label', tip); }
 }
 function renderLinkChip(chip, w) {
   const ids = w.links || [];
