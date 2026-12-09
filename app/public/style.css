@@ -2425,18 +2425,18 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 /* ---------- 하루 요약 (growth.js) ---------- */
 .daily-btn { position: relative; }
 
-/* 도착 띠 — 상단 알림 띠 묶음(.top-stack) 안, 가운데 작은 띠 */
-.daily-bar {
+/* 도착 띠 (git pull 안내 띠 .pull-bar 도 같은 모양 — 클래스는 따로: stash.js 가 .daily-bar 를 하루 요약 띠로 잡는다) — 상단 알림 띠 묶음(.top-stack) 안, 가운데 작은 띠 */
+:is(.daily-bar, .pull-bar) {
   width: min(560px, 100%);
   display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; border-radius: 12px; font-size: 13px; color: var(--text);
   background: color-mix(in srgb, var(--gold) 12%, var(--surface)); border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
   box-shadow: 0 14px 36px rgb(0 0 0 / .4), 0 0 24px color-mix(in srgb, var(--gold) 18%, transparent);
 }
-.daily-bar[hidden] { display: none; }
-.daily-bar .db-ico { font-size: 20px; animation: db-bob 1.6s ease-in-out 3; }
-.daily-bar .db-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
-.daily-bar .db-text small { color: var(--dim); font-size: 12px; }
-.daily-bar .db-open { font-weight: 700; }
+:is(.daily-bar, .pull-bar)[hidden] { display: none; }
+:is(.daily-bar, .pull-bar) .db-ico { font-size: 20px; animation: db-bob 1.6s ease-in-out 3; }
+:is(.daily-bar, .pull-bar) .db-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+:is(.daily-bar, .pull-bar) .db-text small { color: var(--dim); font-size: 12px; }
+:is(.daily-bar, .pull-bar) .db-open { font-weight: 700; }
 @keyframes db-bob { 50% { transform: translateY(-3px) rotate(-8deg); } }
 
 /* 모달 공통 */

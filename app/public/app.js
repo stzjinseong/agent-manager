@@ -4807,7 +4807,34 @@ function updRow(title, x, kind) {
   if (kind === 'claude' && x?.newer) notes = `<div class="upd-acts"><button class="upd-notes upd-run" data-claude-update title="${esc(_t('이 PC 에 터미널 창을 띄워 claude update 를 실행해요. 실행 중인 워커가 있으면 실패할 수 있어요 — 그때는 워커를 끄고 다시'))}">${_t('지금 업데이트')}</button>${notes}</div>`;
   return `<div class="upd-row"><div class="upd-top"><b>${title}</b><span class="upd-cur">${esc(cur)}</span></div>${status}${guide}${notes}</div>`;
 }
+// 원격 브랜치에 새 커밋이 있으면 상단 띠로 'git pull' 안내 — 하루(KST) 한 번. ✕ 로 닫으면 그날은 다시 안 뜬다(브라우저에 날짜 기록)
+const PULL_KEY = 'am.pullBarDay';
+const pullBar = el(`<div class="pull-bar" role="status" hidden>
+    <span class="db-ico" aria-hidden="true">📥</span>
+    <span class="db-text"></span>
+    <button class="btn db-open"></button>
+    <button class="btn ghost db-x">✕</button>
+  </div>`);
+$('#top-stack').append(pullBar);
+const kstToday = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Seoul' }); // YYYY-MM-DD
+const closePullBar = () => { try { localStorage.setItem(PULL_KEY, kstToday()); } catch {} renderPullBar(); };
+$('.db-open', pullBar).onclick = () => { closePullBar(); setUpdPop(true); };
+$('.db-x', pullBar).onclick = closePullBar;
+function renderPullBar() {
+  const b = state.updates?.branch;
+  let seen = null;
+  try { seen = localStorage.getItem(PULL_KEY); } catch {}
+  const show = Boolean(b?.behind && seen !== kstToday());
+  pullBar.hidden = !show;
+  if (!show) return;
+  const text = `<b>${esc(_t('{b} 브랜치에 새 커밋이 있어요', { b: b.remote || b.name }))}</b> <small>${_t('프로젝트 폴더에서 <code>git pull</code> 후 <b>↻ 서버 재시작</b>')}</small>`;
+  if (pullBar._html !== text) $('.db-text', pullBar).innerHTML = pullBar._html = text;
+  $('.db-open', pullBar).textContent = _t('업데이트 보기');
+  $('.db-x', pullBar).title = _t('오늘은 그만 보기');
+  $('.db-x', pullBar).setAttribute('aria-label', _t('오늘은 그만 보기'));
+}
 function renderUpd() {
+  renderPullBar();
   const u = state.updates || {};
   const any = !!(u.app?.newer || u.claude?.newer);
   $('.upd-dot', updBtn).hidden = !any;
@@ -4929,7 +4956,7 @@ async function setNotesPop(open, kind = 'app') {
 notesPop.addEventListener('click', (e) => { if (e.target.closest('[data-notes-close]')) { setNotesPop(false); updBtn.focus(); } });
 document.addEventListener('click', (e) => { if (!notesPop.hidden && !e.target.closest('.upd-wrap')) setNotesPop(false); });
 document.addEventListener('keydown', (e) => { if (!notesPop.hidden && e.key === 'Escape') { setNotesPop(false); updBtn.focus(); } });
-document.addEventListener('langchange', () => { updPop._html = ''; renderUpd(); });
+document.addEventListener('langchange', () => { updPop._html = ''; pullBar._html = ''; renderUpd(); });
 
 const themeSw = $('#btn-theme'), themeKnob = $('.ts-knob', themeSw), themeFace = $('.ts-face', themeSw);
 const THEME_ANIM_MS = 720;

@@ -1,4 +1,5 @@
 // 업데이트 확인 — 서버가 시작할 때 한 번, 화면의 업데이트 아이콘을 누를 때마다. 알려 주기만 하고 설치는 사용자가 한다.
+//  · 지금 브랜치: 원격 브랜치에 받지 않은 커밋이 있는지(checkBranch) — 화면이 하루 한 번 'git pull' 안내 띠를 띄운다
 //  · 클로드 키우기: 릴리즈는 release-N 태그. 지금 코드(HEAD)가 품은 가장 높은 release-N 과, 원격(origin)의 가장 높은 release-N 을 비교
 //    (git ls-remote — 로컬 저장소는 바꾸지 않는다). dev 처럼 최신 릴리즈보다 앞선 코드면 새 릴리즈 없음
 //  · Claude Code: 설치된 `claude --version` 과 npm 레지스트리의 최신 버전(@anthropic-ai/claude-code)을 비교
@@ -38,6 +39,21 @@ async function checkApp(root) {
   // 원격엔 릴리즈가 있는데 이 설치본에서 태그를 못 찾으면(얕은 클론·태그를 안 받은 경우) 지금 버전을 모른다 — '최신'이라 하지 않는다
   if (current == null && latest != null) return { latest, url: gh, error: 'version' };
   return { current, latest, newer: current != null && latest != null && latest > current, url: gh };
+}
+
+// 지금 브랜치의 원격(upstream, 없으면 origin 의 같은 이름)에 이 HEAD 가 안 가진 커밋이 있는가 — 태그 없이 커밋만 쌓여도 알린다.
+// fetch 없이 ls-remote 로 원격 끝 커밋만 받아, 그 커밋이 HEAD 의 조상인지 본다(로컬에 없는 커밋이면 당연히 아님 → 새 커밋 있음)
+async function checkBranch(root) {
+  const name = (await run('git', ['rev-parse', '--abbrev-ref', 'HEAD'], root))?.trim();
+  if (!name || name === 'HEAD') return null; // git 아님 · 분리된 HEAD
+  const up = (await run('git', ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], root))?.trim();
+  const [remote, ...rest] = up ? up.split('/') : ['origin', name];
+  const ref = up ? rest.join('/') : name;
+  const out = await run('git', ['ls-remote', '--heads', remote, `refs/heads/${ref}`], root);
+  const sha = out?.split(/\s/)[0];
+  if (!sha) return { name, error: out == null ? 'network' : 'none' }; // 접속 실패 · 원격에 이 브랜치가 없음
+  const has = await run('git', ['merge-base', '--is-ancestor', sha, 'HEAD'], root); // 조상이면 exit 0 → ''
+  return { name, remote: `${remote}/${ref}`, behind: has == null };
 }
 
 async function checkClaude(bin) {
@@ -119,13 +135,13 @@ function pickNotes(all, current, latest) {
 }
 
 export function createUpdates({ root, claudeBin, onChange }) {
-  const state = { checking: false, checkedAt: null, app: null, claude: null };
+  const state = { checking: false, checkedAt: null, app: null, claude: null, branch: null };
   let running = null;
   async function check() {
     if (running) return running;
     state.checking = true; onChange();
-    running = Promise.all([checkApp(root), checkClaude(claudeBin)]).then(([app, claude]) => {
-      Object.assign(state, { app, claude, checkedAt: Date.now(), checking: false });
+    running = Promise.all([checkApp(root), checkClaude(claudeBin), checkBranch(root)]).then(([app, claude, branch]) => {
+      Object.assign(state, { app, claude, branch, checkedAt: Date.now(), checking: false });
     }).catch(() => { state.checking = false; }).finally(() => { running = null; onChange(); });
     return running;
   }
