@@ -3510,7 +3510,8 @@ $('#nodes').addEventListener('click', async (e) => {
   if (!node || e.target.closest('.card-doc')) return; // 문서 타일은 새 탭만 열고 카드는 선택하지 않음
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'more') { cardMenu(node); return; } // 터치 기기의 ⋯ (아래 '모바일')
-  if (act === 'link') { const w = state.workers.find((x) => x.id === node.dataset.id); if (w) linkMenu(w); return; }
+  if (act === 'link') { setLinkPick(linkPick === node.dataset.id ? null : node.dataset.id); return; }
+  if (linkPick) { pickLinkTarget(node); return; } // 연결 고르기 중에는 카드 클릭 = 연결(대상이 아니면 취소)
   if (node.classList.contains('socket')) {
     const p = state.profiles.find((x) => x.name === node.dataset.profile);
     if (!p) return;
@@ -5652,9 +5653,39 @@ function linkColor(id) {
   }
   return linkColorMemo.map.get(id) || 'var(--accent)';
 }
-// 카드 머리줄의 🔗 — 누르면 이 워커의 연결 창(linkMenu). 헤더 버튼과 같은 조건: 종료됐고 연결이 없으면 숨김
+// 카드 머리줄의 🔗 — 누르면 '연결 고르기': 연결할 수 있는 카드(투입된 다른 워커)를 강조하고, 카드를 누르면 바로 연결(이미 연결된 카드는 끊기).
+// 다시 🔗 · Esc · 카드 밖 클릭 · 대상이 아닌 카드 클릭이면 취소. 헤더 버튼과 같은 조건: 종료됐고 연결이 없으면 숨김
+let linkPick = null; // 연결을 고르는 중인 워커 id
+function setLinkPick(id) {
+  linkPick = id && state.workers.some((x) => x.id === id) ? id : null;
+  document.body.classList.toggle('link-picking', !!linkPick);
+  for (const n of document.querySelectorAll('#nodes .node:not(.socket)')) markLinkPick(n, state.workers.find((x) => x.id === n.dataset.id));
+  if (linkPick) toast(_t('연결할 워커 카드를 누르세요 (Esc 취소)'), 3000);
+}
+function markLinkPick(n, w) {
+  const src = linkPick && state.workers.find((x) => x.id === linkPick);
+  const linked = !!(src && w && src.links?.includes(w.id));
+  const cand = !!(src && w && w.id !== src.id && (linked || w.status !== 'exited'));
+  n.classList.toggle('lk-src', !!(src && w?.id === src.id));
+  n.classList.toggle('lk-cand', cand);
+  n.classList.toggle('lk-linked', cand && linked);
+  if (cand) n.dataset.lkTip = linked ? _t('눌러서 연결 끊기') : _t('눌러서 연결'); else delete n.dataset.lkTip;
+}
+async function pickLinkTarget(node) {
+  const from = linkPick, to = node.dataset.id;
+  const ok = node.classList.contains('lk-cand'), on = !node.classList.contains('lk-linked');
+  setLinkPick(null);
+  if (!ok) return;
+  const r = await api(`/api/workers/${from}/link`, { to, on });
+  if (r.error) toast(r.error, 3000);
+  else toast(on ? _t('{a} ↔ {b} 연결했어요', { a: from, b: to }) : _t('{a} ↔ {b} 연결을 끊었어요', { a: from, b: to }), 2500);
+}
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && linkPick) { e.preventDefault(); e.stopPropagation(); setLinkPick(null); } }, true);
+document.addEventListener('click', (e) => { if (linkPick && !e.target.closest('#nodes .node:not(.socket)')) setLinkPick(null); }, true);
 function renderLinkCardBtn(b, w) {
   const ids = w.links || [];
+  markLinkPick(b.closest('.node'), w);
+  b.classList.toggle('picking', linkPick === w.id);
   b.hidden = w.status === 'exited' && !ids.length;
   if (!b.firstChild) b.innerHTML = LINK_SVG;
   b.classList.toggle('on', ids.length > 0);
