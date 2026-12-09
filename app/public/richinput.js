@@ -374,6 +374,14 @@
       const at = $from.after();
       return editor.chain().insertContentAt(at, { type: 'paragraph' }).setTextSelection(at + 1).scrollIntoView().run();
     };
+    // ↑ 도 같은 방식 — 문서 맨 앞 코드 블록의 첫 줄에서 ↑ 면 블록 위에 빈 줄을 만들어 나간다(위에 다른 줄이 있으면 기본 동작으로 올라간다)
+    const codeExitUp = (editor) => {
+      const { state, view } = editor, { $from, empty } = state.selection;
+      if (!empty || $from.parent.type.name !== 'codeBlock' || $from.before() !== 0) return false;
+      const lh = parseFloat(getComputedStyle(view.dom).lineHeight) || 20;
+      if (view.coordsAtPos($from.pos).top - view.coordsAtPos($from.start()).top >= lh / 2) return false;
+      return editor.chain().insertContentAt(0, { type: 'paragraph' }).setTextSelection(1).scrollIntoView().run();
+    };
     return [
       LivePreview(T),
       StarterKit.configure({
@@ -385,6 +393,7 @@
       T.BulletList.extend(noRules), T.OrderedList.extend(noRules), T.Blockquote.extend(noRules),
       T.Heading.extend(noRules), T.CodeBlock.extend({ ...noRules, addKeyboardShortcuts: () => ({
         ArrowDown: ({ editor }) => codeExitDown(editor),
+        ArrowUp: ({ editor }) => codeExitUp(editor),
         // ``` 치자마자 블록이 되므로 예전 습관('``` 다음 개행')이 첫 줄을 비우지 않게 빈 블록의 개행은 버린다
         Enter: ({ editor }) => { const p = editor.state.selection.$from.parent; return p.type.name === 'codeBlock' && p.content.size === 0; },
       }) }),
@@ -470,7 +479,7 @@
     if (!isOn()) return null;
     const v = editor.view, s = v.state.selection, lh = parseFloat(getComputedStyle(v.dom).lineHeight) || 20;
     try {
-      if (which === 'first') return v.coordsAtPos(s.from).top - v.coordsAtPos(1).top < lh / 2;
+      if (which === 'first') return s.$from.parent.type.name !== 'codeBlock' && v.coordsAtPos(s.from).top - v.coordsAtPos(1).top < lh / 2; // 코드 블록 안 ↑ 는 지난 지시 대신 블록 밖으로(codeExitUp)
       if (s.$to.parent.type.name === 'codeBlock') return false; // 코드 블록 안 ↓ 는 Backlog 대신 블록 밖으로(codeExitDown)
       return v.coordsAtPos(v.state.doc.content.size - 1).top - v.coordsAtPos(s.to).top < lh / 2;
     } catch { return true; }
