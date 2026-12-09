@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { slashCommands } from './slashcmds.js';
 import { createProfile, readProfile, profileSummary, profileLite, runningSubagents } from './profile.js';
 import { createProgress, isCommit } from './progress.js';
+import { createPins } from './pins.js';
 import { createUserProfile } from './userprofile.js';
 import { createRoleStats } from './rolestats.js';
 import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
@@ -69,6 +70,7 @@ const progress = createProgress(DATA_DIR, {
   onStageUp: (stage) => broadcast({ type: 'fx', kind: 'stage', stage }),
   onStageDown: (stage) => broadcast({ type: 'fx', kind: 'stage', stage, down: true }),
 });
+const pins = createPins(DATA_DIR); // 채팅 답 고정 (pins.js)
 // 경험치 변화 연출: 얻으면 워커 카드에서 매니저로 날아가고, 잃으면 매니저 위에 빨갛게. reason·detail 은 문구용
 function award(w, xp, reason, detail) {
   if (xp) broadcast({ type: 'fx', kind: 'xp', id: w.id, xp, reason, detail });
@@ -1577,6 +1579,7 @@ function publicState(sel = null) {
     profiles: config.profiles,
     order: config.order,
     memos: config.memos,
+    pins: pins.public(), // 고정한 답 요약 [{ id, wid, key, ts, name, sessionId, workerStartedAt, pinnedAt, preview }] — 본문은 GET /api/pins/:id
     manualQueue: config.manualQueue, // 대기열 자동 투입을 끈 역할 (이름 → true)
     colors: config.colors,
     // 대기실 카드: 이어 갈 수 있는 마지막 세션의 시각 (역할 이름 → at)
@@ -2457,6 +2460,25 @@ const server = http.createServer(async (req, res) => {
     const { from, name } = await readBody(req);
     const r = renameRole(from, name, null);
     return json(res, r.error ? 409 : 200, r);
+  }
+
+  // 채팅 답 고정(📌) — op: add { wid, key, ts, text } · remove { id }. 워커 이름·세션·시작 시각은 서버가 붙인다(워커가 이미 없으면 비움)
+  if (req.method === 'POST' && p === '/api/pins') {
+    const { op, wid, key, ts, text, id } = await readBody(req);
+    if (op === 'add') {
+      const w = workers.get(wid);
+      const r = pins.add({ wid, key, ts, text, sessionId: w?.sessionId, name: w?.name, workerStartedAt: w?.startedAt });
+      if (r.error) return json(res, 400, r);
+      if (!r.dup) emitState();
+      return json(res, 200, r);
+    }
+    if (op === 'remove') { if (pins.remove(id)) emitState(); return json(res, 200, { ok: true }); }
+    return json(res, 400, { error: 'op 는 add · remove' });
+  }
+  const pg = req.method === 'GET' && p.match(/^\/api\/pins\/([\w]+)$/);
+  if (pg) {
+    const pin = pins.get(pg[1]);
+    return pin ? json(res, 200, pin) : json(res, 404, { error: '고정한 답이 없습니다' });
   }
 
   // 기판 칩 순서 — 역할 이름 기준이라 서버를 다시 켜도, 대기실 슬롯↔워커 전환에도 자리가 유지된다

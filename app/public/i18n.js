@@ -505,6 +505,7 @@ const EN = {
   '복사했습니다': "Copied",
   '복사하지 못했습니다': "Couldn't copy",
   '코드 복사': 'Copy code', '답 전체 복사': 'Copy whole reply', '계획 복사': 'Copy plan', '인용 복사': 'Copy quote', '눌러서 고치기': 'Click to edit',
+  '고정한 답': 'Pinned replies', '답 고정': 'Pin reply', '고정 해제': 'Unpin', '고정한 답이 없어요': 'No pinned replies', '지금 대화에 없는 답 · 저장해 둔 내용': 'Not in the current chat · saved copy',
   '탐색기를 열었어요. 앞에 안 보이면 작업 표시줄에서 깜빡이는 탐색기 창을 누르세요': 'Opened File Explorer. If it is not in front, click the flashing Explorer window on the taskbar.',
   '단축키 안내': 'Shortcuts', '클릭': 'click',
   '채팅 대화 스크롤 (꾹 누르면 이어서)': 'Scroll the chat (hold to keep scrolling)',

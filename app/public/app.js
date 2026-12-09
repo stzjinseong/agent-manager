@@ -5831,6 +5831,12 @@ function chatBlocks(items, limit = Infinity) {
   }
   const cut = Math.max(0, out.length - limit);
   if (cut) out = out.slice(cut);
+  const starred = new Map(cvStarsOf(chatData.wid).map((p) => [p.key, p.id])); // 고정한 답(📌) 키 → 핀 id
+  const aiHtml = (x) => {
+    const pin = starred.get(cvStarKey(x)), tip = _t(pin ? '고정 해제' : '답 고정');
+    const fl = starFlash.seq === x.seq && Date.now() < starFlash.until ? ' cv-flash' : '';
+    return `<div class="cv-ai${pin ? ' cv-starred' : ''}${fl}" data-seq="${x.seq}"><button type="button" class="cv-star" data-star="${esc(pin || '')}" aria-pressed="${Boolean(pin)}" title="${tip}" aria-label="${tip}">📌</button>${chatPathLinks(chatItemHtml(x))}</div>`;
+  };
   return (cut ? `<button type="button" class="cv-older" data-older="1">${_t('이전 대화 {n}개 더 보기', { n: cut })}</button>` : '') + out.map((b) => {
     if (b.k === 't') {
       const id = b.list[0].seq, open = chatUnfold.has(id) || b.list.length <= CHIP_FOLD + 1;
@@ -5839,7 +5845,7 @@ function chatBlocks(items, limit = Infinity) {
       return `<div class="cv-ev cv-t"><span class="cv-dot"></span><div class="cv-body"><div class="cv-chips">${shown.map(chatChip).join('')}${more}</div>${chatShots(b.list)}</div></div>`;
     }
     if (b.k === 'd') return `<div class="cv-ev cv-d"><span class="cv-dot"></span><div class="cv-body"><div class="cv-lab"><b>${_t('📄 결과물')}</b>${chatTime(b.list.at(-1).t)}</div><div class="cv-docs">${b.list.map(docCard).join('')}</div></div></div>`;
-    if (b.k === 'a') return `<div class="cv-ev cv-a"><span class="cv-dot"></span><div class="cv-body"><div class="cv-lab"><b>${_t('클로드')}</b>${chatTime(b.list[0].ts)}${copyBtn('msg', _t('답 전체 복사'))}</div>${b.list.map((x) => `<div class="cv-ai" data-seq="${x.seq}">${chatPathLinks(chatItemHtml(x))}</div>`).join('')}</div></div>`;
+    if (b.k === 'a') return `<div class="cv-ev cv-a"><span class="cv-dot"></span><div class="cv-body"><div class="cv-lab"><b>${_t('클로드')}</b>${chatTime(b.list[0].ts)}${copyBtn('msg', _t('답 전체 복사'))}</div>${b.list.map(aiHtml).join('')}</div></div>`;
     return chatItemHtml(b.x);
   }).join('');
 }
@@ -6060,6 +6066,96 @@ cvPin.addEventListener('click', () => {
   el.classList.remove('cv-flash'); void el.offsetWidth; el.classList.add('cv-flash');
   setTimeout(() => el.classList.remove('cv-flash'), 1300);
 });
+// ---------- 답 고정(📌) ----------
+// 답(.cv-ai) 하나를 서버 data/pins.json 에 본문째 남긴다(pins.js). 상태(state.pins)엔 요약만 오고 본문은 GET /api/pins/:id.
+// 키: 원본 메시지 id(mid) + 글 앞 200자 해시 — seq 는 재시작 · /clear 마다 바뀌고, 한 메시지에 글 블록이 여럿일 수 있어서. mid 가 없으면 ts
+function cvStarHash(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function cvStarKey(x) { return `${x.mid || x.ts}:${cvStarHash(String(x.text || '').slice(0, 200))}`; }
+// shortcut: 지운 워커의 W 번호를 새 워커가 다시 받으면, 이름이 같거나 새 워커를 띄운 뒤에 고정한 것만 그 워커 것으로 본다 — 같은 이름으로 다시 띄우면 예전 핀도 보인다. 섞여 보이는 일이 잦으면 핀에 워커 고유 id 를 둔다
+function cvStarsOf(wid) {
+  const w = state.workers?.find((x) => x.id === wid);
+  return w ? (state.pins || []).filter((p) => p.wid === wid && (p.name === w.name || p.pinnedAt >= w.startedAt)) : [];
+}
+let starFlash = { seq: -1, until: 0 }, starOpen = null; // starOpen: 목록에서 본문을 펼친 핀 id
+const starBodies = new Map(), starChip = $('#cv-star-chip'), starPop = $('#cv-star-pop');
+async function cvStarApi(body) {
+  const r = await api('/api/pins', body);
+  if (r.error && r.error !== 'network') toast(r.error, 3000);
+}
+function cvStarSync(w) {
+  const n = chatOpen && w ? cvStarsOf(w.id).length : 0;
+  starChip.hidden = !n;
+  starChip.querySelector('span').textContent = n;
+  if (!n) setStarPop(false); else if (!starPop.hidden) renderStarPop();
+}
+function setStarPop(on) {
+  if (!on && starPop.hidden) return;
+  starPop.hidden = !on;
+  starChip.classList.toggle('on', on);
+  starChip.setAttribute('aria-expanded', String(on));
+  if (!on) { starOpen = null; return; }
+  starPop.style.maxHeight = `${Math.max(200, $('#cv-list').clientHeight - 16)}px`; // 채팅 칸 안에서만
+  renderStarPop();
+}
+function renderStarPop() {
+  const list = cvStarsOf(selected).sort((a, b) => b.pinnedAt - a.pinnedAt);
+  const body = (p) => starOpen !== p.id ? '' : `<div class="sp-body">${starBodies.has(p.id) ? `<small>${_t('지금 대화에 없는 답 · 저장해 둔 내용')}</small>${chatMd(starBodies.get(p.id))}` : _t('불러오는 중…')}</div>`;
+  const html = `<div class="sp-h"><b>${_t('고정한 답')}</b><button type="button" class="sp-x" data-sp="close" title="${_t('닫기')}" aria-label="${_t('닫기')}">✕</button></div>`
+    + (list.length ? `<ul>${list.map((p) => `<li data-pin="${esc(p.id)}"><button type="button" class="sp-go"><span>${esc(p.preview || '…')}</span><time>${fmtDate((p.ts || p.pinnedAt) + clockSkew, DATE_MD_HM)}</time></button><button type="button" class="sp-x" data-sp="del" title="${_t('고정 해제')}" aria-label="${_t('고정 해제')}">✕</button>${body(p)}</li>`).join('')}</ul>` : `<p class="sp-empty">${_t('고정한 답이 없어요')}</p>`);
+  if (starPop._html === html) return; // 상태가 올 때마다 다시 그리면 펼쳐 둔 본문 스크롤이 튄다
+  starPop.innerHTML = starPop._html = html;
+  for (const a of starPop.querySelectorAll('.cv-md a[href]')) { a.target = '_blank'; a.rel = 'noopener'; }
+}
+// 답이 지금 대화에 있으면 렌더 창(chatWin)을 넓혀 그 답으로 스크롤하고 잠깐 강조(요청 막대 cvPin 과 같은 cv-flash)
+function cvStarGoto(seq) {
+  const list = $('#cv-list'), sel = `.cv-ai[data-seq="${seq}"]`;
+  starFlash = { seq, until: Date.now() + 1300 }; // 그사이 상태가 와서 다시 그려도 강조가 남게(chatBlocks)
+  list._atBottom = false; // renderChat 이 맨 아래로 붙이지 않게
+  while (!list.querySelector(sel) && list.querySelector('[data-older]')) { chatWin += CHAT_MORE; renderChat(); }
+  const el = list.querySelector(sel);
+  if (!el) return;
+  el.classList.remove('cv-flash'); void el.offsetWidth; el.classList.add('cv-flash');
+  afterFrame('cv-star', () => {
+    if (!el.isConnected) return;
+    list._atBottom = false;
+    list.scrollTo({ top: list.scrollTop + el.getBoundingClientRect().top - list.getBoundingClientRect().top - 8, behavior: 'smooth' });
+  });
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest?.('.cv-star');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  if (b.dataset.star) return void cvStarApi({ op: 'remove', id: b.dataset.star });
+  const seq = Number(b.closest('.cv-ai')?.dataset.seq), x = chatData.items.find((i) => i.k === 'a' && i.seq === seq);
+  if (x) cvStarApi({ op: 'add', wid: chatData.wid, key: cvStarKey(x), ts: x.ts, text: x.text });
+}, true);
+starChip.addEventListener('click', () => setStarPop(starPop.hidden));
+starPop.addEventListener('click', async (e) => {
+  if (e.target.closest('[data-sp="close"]')) return setStarPop(false);
+  const li = e.target.closest('li[data-pin]'), pin = li && (state.pins || []).find((p) => p.id === li.dataset.pin);
+  if (!pin) return;
+  if (e.target.closest('[data-sp="del"]')) return cvStarApi({ op: 'remove', id: pin.id });
+  if (!e.target.closest('.sp-go')) return;
+  const x = chatData.wid === pin.wid && chatData.items.find((i) => i.k === 'a' && cvStarKey(i) === pin.key);
+  if (x) { setStarPop(false); return cvStarGoto(x.seq); }
+  // 300개 밖으로 밀렸거나 세션이 바뀐 답 — 저장해 둔 본문을 목록 안에 펼친다
+  starOpen = starOpen === pin.id ? null : pin.id;
+  renderStarPop();
+  if (!starOpen || starBodies.has(pin.id)) return;
+  const d = await fetch(`/api/pins/${encodeURIComponent(pin.id)}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  if (!d?.text) { toast(_t('서버에 연결할 수 없습니다'), 3000); starOpen = null; return renderStarPop(); }
+  starBodies.set(pin.id, d.text);
+  renderStarPop();
+});
+// 바깥을 누르면 닫고, Esc 도 — 채팅의 Esc(작업 중단)로 번지지 않게 먼저 받는다(Backlog 팝업과 같게)
+document.addEventListener('pointerdown', (e) => {
+  if (!starPop.hidden && !e.target.closest('#cv-star-pop, #cv-star-chip')) setStarPop(false);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || starPop.hidden || e.isComposing) return;
+  e.preventDefault(); e.stopPropagation();
+  setStarPop(false);
+}, true);
 const chatCache = new Map(), CHAT_CACHE_N = 8; // 워커 id → chatData
 async function loadChat() {
   const w = state.workers.find((x) => x.id === selected);
@@ -6259,6 +6355,7 @@ function syncChat(w) {
   chatBar(w);
   sendChatView();
   renderAsk(w);
+  cvStarSync(w);
   if (!chatOpen) return;
   if (chatData.wid !== w.id || chatData.key !== w.chatRev) { clearTimeout(chatTimer); chatTimer = setTimeout(loadChat, chatData.wid === w.id ? 120 : 0); }
   renderChat();

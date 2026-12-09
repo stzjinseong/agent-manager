@@ -295,7 +295,7 @@ function apply(p, e, line) {
     if (p.chatSeen.has(key)) continue;
     if (p.chatSeen.size > 3000) p.chatSeen.clear();
     p.chatSeen.add(key);
-    chatPush(p, { k: 'a', ts, text: b.text.trim().slice(0, CHAT_TEXT) });
+    chatPush(p, { k: 'a', ts, mid: m.id, text: b.text.trim().slice(0, CHAT_TEXT) }); // mid: 답 고정(pins) 안정 키
   }
   for (const b of m.content || []) {
     if (b.type !== 'tool_use' || p.toolTurn.has(b.id)) continue;
