@@ -6063,15 +6063,25 @@ new MutationObserver(cvPinSoon).observe($('#cv-list'), { childList: true, subtre
 // 나눠 준다(실측: zoom 1.2 에서 scrollTop +100 = 화면 120px). 안 나누면 누를 때마다 조금씩 어긋났다. scrollIntoView 는 페이지까지 굴려서 쓰지 않는다
 // 부드럽게 가는 동안 지나간 답들이 실제 높이로 다시 그려져 목록이 길어지면(실측 4095 → 4368px) 목표가 밀려 멈춘다 → 끝나면 한 번 더 맞춘다.
 // scrollend 가 없는 브라우저(Safari 일부)는 시간으로
-function scrollListTo(list, el) {
+// underBar: 요청 막대(#cv-pin)가 떠 있으면 그 아래에 멈춘다 — 막대가 답 머리를 덮었다. 막대 높이는 스크롤 뒤 보정 때 다시 잰다
+function scrollListTo(list, el, underBar = false) {
   const go = (behavior) => {
     if (!el.isConnected) return;
     const z = parseFloat(list.style.zoom) || 1;
-    list.scrollTo({ top: list.scrollTop + (el.getBoundingClientRect().top - list.getBoundingClientRect().top) / z - 8, behavior });
+    const bar = underBar && !cvPin.hidden ? cvPin.getBoundingClientRect().height : 0;
+    list.scrollTo({ top: list.scrollTop + (el.getBoundingClientRect().top - list.getBoundingClientRect().top - bar) / z - 8, behavior });
   };
   go('smooth');
-  let done = false;
-  const fix = () => { if (done) return; done = true; list.removeEventListener('scrollend', fix); go('auto'); requestAnimationFrame(() => go('auto')); };
+  // 끝난 뒤에도 늦게 그려진 답 때문에 한 번 더 길어질 수 있어(실측) 잠깐 몇 번 더 맞춘다. 그사이 사용자가 직접 움직이면 그만
+  let done = false, stop = false;
+  const quit = () => { stop = true; };
+  const opts = { once: true, passive: true };
+  const fix = () => {
+    if (done) return; done = true; list.removeEventListener('scrollend', fix);
+    list.addEventListener('wheel', quit, opts); list.addEventListener('pointerdown', quit, opts); list.addEventListener('touchstart', quit, opts);
+    for (const ms of [0, 150, 400, 800]) setTimeout(() => { if (!stop) go('auto'); }, ms);
+    setTimeout(() => { for (const t of ['wheel', 'pointerdown', 'touchstart']) list.removeEventListener(t, quit); }, 900);
+  };
   list.addEventListener('scrollend', fix);
   setTimeout(fix, 900);
 }
@@ -6139,7 +6149,7 @@ function cvStarGoto(seq) {
   const el = list.querySelector(sel);
   if (!el) return;
   el.classList.remove('cv-flash'); void el.offsetWidth; el.classList.add('cv-flash');
-  afterFrame('cv-star', () => { if (el.isConnected) { list._atBottom = false; scrollListTo(list, el); } });
+  afterFrame('cv-star', () => { if (el.isConnected) { list._atBottom = false; scrollListTo(list, el, true); } });
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.cv-star');
