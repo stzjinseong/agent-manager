@@ -6059,10 +6059,26 @@ const cvPinSoon = () => { if (!cvPinRaf) cvPinRaf = requestAnimationFrame(update
 $('#cv-list').addEventListener('scroll', cvPinSoon, { passive: true });
 new ResizeObserver(cvPinSoon).observe($('#cv-list'));
 new MutationObserver(cvPinSoon).observe($('#cv-list'), { childList: true, subtree: true });
+// 목록 안의 el 이 목록 위에서 8px 아래 오도록 목록만 스크롤. 목록이 zoom(채팅 글자 크기) 돼 있으면 화면 좌표 차이가 scrollTop 의 배율배라
+// 나눠 준다(실측: zoom 1.2 에서 scrollTop +100 = 화면 120px). 안 나누면 누를 때마다 조금씩 어긋났다. scrollIntoView 는 페이지까지 굴려서 쓰지 않는다
+// 부드럽게 가는 동안 지나간 답들이 실제 높이로 다시 그려져 목록이 길어지면(실측 4095 → 4368px) 목표가 밀려 멈춘다 → 끝나면 한 번 더 맞춘다.
+// scrollend 가 없는 브라우저(Safari 일부)는 시간으로
+function scrollListTo(list, el) {
+  const go = (behavior) => {
+    if (!el.isConnected) return;
+    const z = parseFloat(list.style.zoom) || 1;
+    list.scrollTo({ top: list.scrollTop + (el.getBoundingClientRect().top - list.getBoundingClientRect().top) / z - 8, behavior });
+  };
+  go('smooth');
+  let done = false;
+  const fix = () => { if (done) return; done = true; list.removeEventListener('scrollend', fix); go('auto'); requestAnimationFrame(() => go('auto')); };
+  list.addEventListener('scrollend', fix);
+  setTimeout(fix, 900);
+}
 cvPin.addEventListener('click', () => {
   const el = cvPinFor, list = $('#cv-list');
   if (!el?.isConnected) return;
-  list.scrollTo({ top: list.scrollTop + el.getBoundingClientRect().top - list.getBoundingClientRect().top - 8, behavior: 'smooth' });
+  scrollListTo(list, el);
   el.classList.remove('cv-flash'); void el.offsetWidth; el.classList.add('cv-flash');
   setTimeout(() => el.classList.remove('cv-flash'), 1300);
 });
@@ -6088,13 +6104,21 @@ function cvStarSync(w) {
   starChip.querySelector('span').textContent = n;
   if (!n) setStarPop(false); else if (!starPop.hidden) renderStarPop();
 }
+// 칩 · 목록은 요청 막대(#cv-pin)가 보이면 그 아래에 — 겹치면 막대의 ↑ · 글자가 목록 위로 비쳤다
+function placeStar() {
+  const top = 8 + (cvPin.hidden ? 0 : Math.round(cvPin.getBoundingClientRect().height));
+  starChip.style.top = `${top}px`;
+  starPop.style.top = `${top + (starChip.hidden ? 0 : starChip.offsetHeight + 6)}px`;
+}
+new ResizeObserver(placeStar).observe(cvPin); // 막대가 뜨거나(0 → 높이) 줄 수가 바뀔 때
 function setStarPop(on) {
   if (!on && starPop.hidden) return;
   starPop.hidden = !on;
   starChip.classList.toggle('on', on);
   starChip.setAttribute('aria-expanded', String(on));
   if (!on) { starOpen = null; return; }
-  starPop.style.maxHeight = `${Math.max(200, $('#cv-list').clientHeight - 16)}px`; // 채팅 칸 안에서만
+  placeStar();
+  starPop.style.maxHeight = `${Math.max(200, $('#cv-list').clientHeight - starPop.offsetTop - 8)}px`; // 채팅 칸 안에서만
   renderStarPop();
 }
 function renderStarPop() {
@@ -6115,11 +6139,7 @@ function cvStarGoto(seq) {
   const el = list.querySelector(sel);
   if (!el) return;
   el.classList.remove('cv-flash'); void el.offsetWidth; el.classList.add('cv-flash');
-  afterFrame('cv-star', () => {
-    if (!el.isConnected) return;
-    list._atBottom = false;
-    list.scrollTo({ top: list.scrollTop + el.getBoundingClientRect().top - list.getBoundingClientRect().top - 8, behavior: 'smooth' });
-  });
+  afterFrame('cv-star', () => { if (el.isConnected) { list._atBottom = false; scrollListTo(list, el); } });
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('.cv-star');

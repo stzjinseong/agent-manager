@@ -2698,11 +2698,13 @@ button.cv-more:hover { color: var(--text); }
 .cv-ai.cv-starred > .cv-star { opacity: 1; filter: none; border-color: var(--accent); }
 @media (hover: none) { .cv-star { opacity: .8; } }
 .cv-ai.cv-flash { border-radius: 8px; animation: cv-flash 1.2s ease-out; }
-.cv-star-chip { all: unset; flex: none; cursor: pointer; margin-left: 4px; padding: 1px 6px; border-radius: 6px; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* 📌 칩 — 채팅 목록 오른쪽 위에 떠 있다. 요청 막대(.cv-pin)가 보이면 그 아래로(app.js placeStar) */
+.cv-star-chip { all: unset; position: absolute; top: 8px; right: 16px; z-index: 4; cursor: pointer; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; color: var(--text-2, var(--text)); font-variant-numeric: tabular-nums;
+  background: linear-gradient(var(--surface), var(--surface)), #15171d; border: 1px solid var(--line-2); box-shadow: 0 4px 12px rgb(0 0 0 / .35); }
 .cv-star-chip[hidden] { display: none; }
-.cv-star-chip:hover, .cv-star-chip.on, .cv-star-chip:focus-visible { color: var(--text); background: var(--surface-3); }
+.cv-star-chip:hover, .cv-star-chip.on, .cv-star-chip:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, var(--line-2)); }
 .cv-star-pop { position: absolute; top: 8px; right: 12px; z-index: 6; width: min(460px, calc(100% - 24px)); overflow: hidden auto; box-sizing: border-box;
-  background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 6px 6px; box-shadow: 0 12px 32px rgb(0 0 0 / calc(.2 + .35 * var(--shade))); }
+  background: linear-gradient(var(--surface), var(--surface)), #15171d; border: 1px solid var(--line-2); border-radius: 12px; padding: 8px 6px 6px; box-shadow: 0 12px 32px rgb(0 0 0 / calc(.2 + .35 * var(--shade))); } /* 불투명 — 글래스 테마의 --surface 는 투명이라 아래 요청 막대가 비쳤다 */
 .cv-star-pop[hidden] { display: none; }
 .cv-star-pop .sp-h { display: flex; align-items: center; padding: 0 2px 6px 8px; font-size: 13px; color: var(--text); }
 .cv-star-pop .sp-h b { flex: 1; }
