@@ -4656,13 +4656,14 @@ async function charIcon(src, pixel) {
 }
 
 // ---------- 캐릭터 추가·고치기 창 ----------
-// 매니저 칸 6개: 기본(매니저 시작 모습 · 워커 그림이 없으면 워커도, 꼭 필요) · 1~5단계(매니저가 성장하면 바뀌는 모습, 비우면 바로 앞 단계 그림)
+// 매니저 칸 6개: Lv.1 기본(매니저 시작 모습 · 워커 그림이 없으면 워커도, 꼭 필요) · Lv.2~6(매니저가 성장하면 바뀌는 모습, 비우면 바로 앞 단계 그림)
 // 워커 칸 1개(w): 워커 카드·칩에 쓰는 그림. 비우면 매니저 기본 그림을 같이 쓴다.
 // 칸 번호는 문자열('0'~'5', 'w'). 칸을 누르거나 그림을 끌어다 놓으면 다듬은 결과가 바로 보인다. 저장해야 서버에 올라간다
 const charModal = $('#char-modal'), charFile = $('#char-file');
 let ce = null; // { id, slots: { n: { src, w, h, pixel, data?, canvas? } }, cleared: Set, pick }
 const CHAR_MGR_SLOTS = ['0', '1', '2', '3', '4', '5'];
-function charStageLabel(n) { return n === 'w' ? _t('모든 워커') : n === '0' ? _t('기본') : _t('{n}단계', { n }); }
+// 칸 번호는 저장값 stage(0~5) 그대로, 화면엔 Lv(1~6) — 툴팁의 Lv 표시와 같게(renderXpBar)
+function charStageLabel(n) { return n === 'w' ? _t('모든 워커') : n === '0' ? _t('Lv.{n} (기본)', { n: 1 }) : _t('Lv.{n}', { n: Number(n) + 1 }); }
 function renderCharEditor() {
   const slot = (n) => {
     let s = ce.slots[n], inherited = false;
