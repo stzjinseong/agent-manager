@@ -3122,4 +3122,12 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
   body.layout-h .node:not(.socket) > :not(.stage) { grid-column: 2; }
   body.layout-h .node:not(.socket) .stage > .pill { top: 3px; left: 50%; translate: -50% 0; height: 16px; padding: 1px 6px 0; font-size: 10px; }
   body.layout-h .node:not(.socket) .meta { gap: 8px; font-size: 11.5px; overflow: hidden; white-space: nowrap; }
+  /* 패널을 굴릴 내용이 더 있는 쪽 끝 40px 를 흐린다(app.js hFade(#floor, true)). 마스크는 넘친 것을 잘라 내니 흐릴 때만 건다 */
+  body.layout-h #floor:is(.fade-t, .fade-b) {
+    --ft: 0px; --fb: 0px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--ft), #000 calc(100% - var(--fb)), transparent);
+  }
+  body.layout-h #floor.fade-t { --ft: 40px; }
+  body.layout-h #floor.fade-b { --fb: 40px; }
 }

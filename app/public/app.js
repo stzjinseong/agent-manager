@@ -1617,8 +1617,9 @@ function drawRepoBoxes() {
   const svg = $('#repo-boxes'), nodes = $('#nodes');
   if (!svg) return;
   if (!nodes.offsetParent || !repoBoxGroups.length) { if (repoBoxSig) { svg.innerHTML = ''; repoBoxSig = ''; } return; }
-  const fr = $('#floor').getBoundingClientRect(), nr = nodes.getBoundingClientRect();
-  const ox = nr.left - fr.left, oy = nr.top - fr.top, P = REPO_BOX_PAD;
+  const floor = $('#floor'), fr = floor.getBoundingClientRect(), nr = nodes.getBoundingClientRect();
+  // 가로 모드의 판은 안에서 굴러간다 — 상자 SVG 는 내용과 함께 굴러가니 굴린 만큼 더해 내용 기준 좌표로
+  const ox = nr.left - fr.left + floor.scrollLeft, oy = nr.top - fr.top + floor.scrollTop, P = REPO_BOX_PAD;
   // 줄 아래 끝은 그 줄 전체(모든 묶음) 카드 중 가장 낮은 끝 — 묶음마다 제 카드에 맞추면 같은 줄인데 상자 아래 변이 들쭉날쭉했다
   const lineBottom = new Map();
   for (const c of nodes.children) {
@@ -2341,15 +2342,17 @@ function renderAttTab(w) {
 
 // 가로 스크롤 줄의 양 끝을 부드럽게 흐린다 — 더 스크롤할 내용이 남은 쪽만(맨 앞이면 오른쪽만, 맨 끝이면 왼쪽만).
 // 칼로 자른 듯한 끝 대신 '더 있음' 신호. 모양은 style.css .hfade. 내용 · 크기 · 그림 로드가 바뀌어도 다시 잰다
-function hFade(box) {
+// v = 세로 스크롤(가로 모드의 워커 패널): fade-t / fade-b 를 켜고 끈다. 마스크는 CSS 가 그 클래스에만 건다
+function hFade(box, v = false) {
   if (!box || box._hfade) return;
   const upd = () => {
-    const rest = box.scrollWidth - box.clientWidth - box.scrollLeft;
-    box.classList.toggle('fade-l', box.scrollLeft > 1);
-    box.classList.toggle('fade-r', rest > 1);
+    const pos = v ? box.scrollTop : box.scrollLeft;
+    const rest = v ? box.scrollHeight - box.clientHeight - pos : box.scrollWidth - box.clientWidth - pos;
+    box.classList.toggle(v ? 'fade-t' : 'fade-l', pos > 1);
+    box.classList.toggle(v ? 'fade-b' : 'fade-r', rest > 1);
   };
   box._hfade = upd;
-  box.classList.add('hfade');
+  if (!v) box.classList.add('hfade');
   box.addEventListener('scroll', upd, { passive: true });
   box.addEventListener('load', upd, true); // 썸네일이 늦게 뜨면 폭이 바뀐다
   new ResizeObserver(upd).observe(box);
@@ -2357,6 +2360,7 @@ function hFade(box) {
   upd();
 }
 hFade($('#att-tab-list'));
+hFade($('#floor'), true);
 
 // 첨부 탭의 이미지(입력 · 캡처 · 그림 결과물)에 마우스를 올리면 크게 본 모습을 툴팁처럼 띄운다.
 // 탭은 상세 패널 위에 걸려 있어 위쪽이 넉넉하다 — 타일 위에, 모자라면 아래에. 설명(원래 title)은 그림 밑에 옮겨 브라우저 툴팁과 겹치지 않게
