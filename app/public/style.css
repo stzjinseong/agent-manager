@@ -1511,9 +1511,9 @@ html[data-char="clawd-white"] :is(.node, .dchip, .term-wrap) { --avatar: var(--c
 /* 연결 고르기 중 — 대상 카드는 강조 테두리와 안내 글, 나머지는 흐리게 */
 body.link-picking #nodes .node:not(.socket):not(.lk-cand):not(.lk-src) { opacity: .4; }
 body.link-picking #nodes .node.lk-src { outline: 2px dashed var(--accent); outline-offset: 3px; }
-body.link-picking #nodes .node.lk-cand { outline: 2px solid var(--accent); outline-offset: 3px; cursor: pointer; box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 35%, transparent); }
+body.link-picking #nodes .node.lk-cand { z-index: 4; /* 선택 카드는 transform 으로 쌓임 영역이 생겨 안쪽 안내 표시가 선(#traces 1 · #sel-link 2 · #pair-link 3) 밑에 깔렸다 — 카드째 위로 */ outline: 2px solid var(--accent); outline-offset: 3px; cursor: pointer; box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 35%, transparent); }
 body.link-picking #nodes .node.lk-cand.lk-linked { outline-color: var(--accent-hi); }
-body.link-picking #nodes .node.lk-cand::after { content: attr(data-lk-tip); position: absolute; left: 50%; top: -12px; transform: translateX(-50%); padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--accent) 55%, var(--surface)); pointer-events: none; }
+body.link-picking #nodes .node.lk-cand::after { content: attr(data-lk-tip); position: absolute; z-index: 5; /* 선(#sel-link 2, #pair-link 3)보다 위 */ left: 50%; top: 50%; bottom: auto; width: auto; height: auto; margin: 0; /* 선택 카드의 막대(.node.sel::after) 값이 남아 높이 3px 로 눌렸다 */ transform: translate(-50%, -50%); /* 카드 정중앙 */ padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--text); background: color-mix(in srgb, var(--accent) 55%, var(--surface)); pointer-events: none; }
 .btn-link.on { background: color-mix(in srgb, var(--accent) 14%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 55%, transparent); color: var(--accent-hi); }
 /* 연결된 워커가 보낸 메시지 — 내 요청 자리(오른쪽)에 강조색 테두리로 갈라 보인다. 머리의 '보낸 워커'를 누르면 그 워커로 */
 .cv-u.cv-relay .cv-msg { background: color-mix(in srgb, var(--accent) 10%, var(--surface-2, var(--surface-3))); border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
