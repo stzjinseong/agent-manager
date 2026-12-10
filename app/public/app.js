@@ -1683,10 +1683,11 @@ let dockDrag = null; // 끌고 있는 칩 (아래 '최소화한 칩 끌어서 �
 function renderDock() {
   // 최소화 중엔 헤더 로고가 매니저 역할 — 작업 중이면 걷고, 결정 대기면 주황 빛, 경험치 구슬도 여기로 (따로 두면 같은 캐릭터가 둘)
   const min = !$('#dock').hidden, mgr = $('.brand-mark'), core = $('.core-dot');
-  mgr.classList.toggle('mgr-on', min);
-  mgr.classList.toggle('busy', min && core.classList.contains('busy'));
-  mgr.classList.toggle('alert', min && core.classList.contains('alert'));
-  if (min) mgr.title = core.title; else mgr.removeAttribute('title');
+  const on = min || layoutH(); // 가로 모드도 판의 매니저를 숨기고 헤더 로고가 맡는다
+  mgr.classList.toggle('mgr-on', on);
+  mgr.classList.toggle('busy', on && core.classList.contains('busy'));
+  mgr.classList.toggle('alert', on && core.classList.contains('alert'));
+  if (on) mgr.title = core.title; else mgr.removeAttribute('title');
   syncBrandMgr();
   if (!min) return;
   const list = $('#dock-list');
@@ -2026,6 +2027,24 @@ async function setFloorMin(on, animate = true) {
 }
 $('#btn-floor-min').addEventListener('click', () => setFloorMin(true));
 $('#btn-dock-expand').addEventListener('click', () => setFloorMin(false));
+// ---------- 가로 모드: 워커 판 = CLI 왼쪽의 세로 패널(붙박이), 매니저 = 헤더 로고. 기본은 세로(지금 배치), 헤더 버튼으로 고른다.
+// 1100px 이하에선 패널 자리가 없어 골라 둬도 세로로 보인다(CSS 도 같은 기준). 모양은 style.css body.layout-h
+const LAYOUT_H_KEY = 'am.layoutH', WIDE_MQ = matchMedia('(min-width: 1101px)');
+function layoutH() { return document.body.classList.contains('layout-h') && WIDE_MQ.matches; }
+function applyLayout() {
+  if (layoutH() && $('#floor').hidden) setFloorMin(false, false); // 가로 모드엔 최소화가 없다
+  layoutRepoGroups(); renderDock(); renderHint();
+  traceSig = ''; drawTraces(); scheduleSelLink();
+}
+function setLayoutH(on) {
+  document.body.classList.toggle('layout-h', on);
+  $('#btn-layout').setAttribute('aria-pressed', String(on));
+  try { on ? localStorage.setItem(LAYOUT_H_KEY, '1') : localStorage.removeItem(LAYOUT_H_KEY); } catch {}
+  applyLayout();
+}
+$('#btn-layout').addEventListener('click', () => setLayoutH(!document.body.classList.contains('layout-h')));
+WIDE_MQ.addEventListener('change', applyLayout);
+$('#floor').addEventListener('scroll', () => { if (layoutH()) scheduleSelLink(); }, { passive: true });
 // 헤더 높이만큼 아래에 붙인다 (헤더가 줄바꿈되면 높이가 바뀜)
 new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${$('.topbar').offsetHeight}px`)).observe($('.topbar'));
 
@@ -2113,19 +2132,35 @@ let dockTraceSig = '';
 function drawDockTraces() {
   const mark = $('.brand-mark');
   // 움직이는 워커(작업 중 · 백그라운드 · 결정 대기)의 칩에만 선을 긋는다 — 쉬는 칩까지 모두 이으면 좁은 띠가 선으로 어지러웠다
-  const on = $('#floor').hidden && mark?.classList.contains('mgr-on') && !document.body.classList.contains('term-full');
-  const lr = on && $('#dock-list').getBoundingClientRect();
-  const chips = on ? [...document.querySelectorAll('#dock-list .dchip')].map((c) => {
+  const side = layoutH(), fr = side && $('#floor').getBoundingClientRect();
+  const on = (side || $('#floor').hidden) && mark?.classList.contains('mgr-on') && !document.body.classList.contains('term-full');
+  const lr = on && !side && $('#dock-list').getBoundingClientRect();
+  // 가로 모드: 패널 안 워커 카드 왼쪽 가장자리 가운데로. 패널을 굴려 밖으로 나간 카드는 뺀다
+  const chips = side ? (on ? [...document.querySelectorAll('#nodes > .node:not(.socket)')].map((c) => {
+    const r = c.getBoundingClientRect(), w = state.workers.find((x) => x.id === c.dataset.id);
+    return { tx: Math.round(r.left), ty: Math.round(r.top + r.height / 2), st: w ? viewStatus(w) : 'socket' };
+  }).filter((o) => ['working', 'waiting', 'decision'].includes(o.st) && o.ty >= fr.top + 8 && o.ty <= fr.bottom - 8) : []) : on ? [...document.querySelectorAll('#dock-list .dchip')].map((c) => {
     const r = c.getBoundingClientRect(), w = !c.classList.contains('socket') && state.workers.find((x) => x.id === c.dataset.id);
     return { tx: Math.round(r.left + r.width / 2), ty: Math.round(r.top) - 1, st: w ? viewStatus(w) : 'socket' };
   }).filter((o) => ['working', 'waiting', 'decision'].includes(o.st) && o.tx >= lr.left + 6 && o.tx <= lr.right - 6) : [];
   const mr = on && mark.getBoundingClientRect();
-  const sig = chips.length ? `${Math.round(mr.left)},${Math.round(mr.bottom)}|` + chips.map((o) => `${o.tx},${o.ty},${o.st}`).join('|') : '';
+  const sig = chips.length ? `${side ? 'h' : ''}${Math.round(mr.left)},${Math.round(mr.bottom)}|` + chips.map((o) => `${o.tx},${o.ty},${o.st}`).join('|') : '';
   if (sig === dockTraceSig) return;
   dockTraceSig = sig;
   if (!sig) { dockTraces.innerHTML = ''; return; }
   // 펼친 화면(drawTraces)과 같은 S 곡선 — 로고 아래 가장자리에 출발점을 칩 x 순서대로 펼쳐 두고 칩 위쪽 가운데로.
   // 띠가 낮아(약 29px) 곡선의 당김은 높이의 절반으로 둔다(펼친 화면의 최소 20px 을 쓰면 위아래로 넘친다)
+  if (side) {
+    // 로고 아래에서 패널 위쪽 왼편 여백으로 내려와, 여백을 줄기 삼아 세로로 달린 뒤 카드 왼쪽으로 꺾어 들어간다(선마다 3px 차선)
+    const ax = Math.round(mr.left + mr.width / 2), ay = Math.round(mr.bottom) + 1, y0 = Math.round(fr.top) + 14;
+    chips.sort((a, b) => a.ty - b.ty);
+    dockTraces.innerHTML = chips.map((o, i) => {
+      const gx = Math.round(fr.left) + 6 + Math.min(i, 4) * 3;
+      const d = `M${ax} ${ay} C${ax} ${y0} ${gx} ${ay} ${gx} ${y0} L${gx} ${o.ty - 6} Q${gx} ${o.ty} ${gx + 6} ${o.ty} L${o.tx} ${o.ty}`;
+      return `<g class="t-${o.st}"><path class="base" d="${d}"/><path class="flow" d="${d}"/><circle class="pad" cx="${o.tx}" cy="${o.ty}" r="2.5"/></g>`;
+    }).join('');
+    return;
+  }
   chips.sort((a, b) => a.tx - b.tx);
   const n = chips.length, cx = mr.left + mr.width / 2, ay = Math.round(mr.bottom) + 1;
   const span = Math.min(mr.width - 6, (n - 1) * 8);
@@ -2140,7 +2175,8 @@ function drawSelLink() {
   const detail = $('#detail'), min = $('#floor').hidden;
   // 최소화 중엔 칩 줄(#dock — 헤더 아래 붙박이)의 선택 칩에서 출발
   const from = selected && (min ? $(`#dock-list .dchip[data-id="${selected}"]`) : $(`#nodes .node[data-id="${selected}"]`));
-  const pts = from && !detail.hidden && !document.body.classList.contains('term-full') && (min ? dockLinkPoints(from) : cardLinkPoints(from));
+  const side = !min && layoutH();
+  const pts = from && !detail.hidden && !document.body.classList.contains('term-full') && (min ? dockLinkPoints(from) : side ? sideLinkPoints(from) : cardLinkPoints(from));
   if (!pts) {
     if (selLinkSig) { selLink.innerHTML = ''; selLinkSig = ''; }
     return;
@@ -2152,8 +2188,8 @@ function drawSelLink() {
   if (color) selLink.style.setProperty('--avatar', color); else selLink.style.removeProperty('--avatar');
   selLink.classList.toggle('on-dock', min);
   // 위아래로 늘어진 S 곡선 (다른 UI 를 피하지 않고 가로지름)
-  const [start, end] = pts, k = Math.max(24, Math.abs(end[1] - start[1]) / 2);
-  const d = `M${start[0]} ${start[1]} C${start[0]} ${start[1] + k} ${end[0]} ${end[1] - k} ${end[0]} ${end[1]}`;
+  const [start, end] = pts, k = Math.max(24, Math.abs((side ? end[0] - start[0] : end[1] - start[1])) / 2);
+  const d = side ? `M${start[0]} ${start[1]} C${start[0] + k} ${start[1]} ${end[0] - k} ${end[1]} ${end[0]} ${end[1]}` : `M${start[0]} ${start[1]} C${start[0]} ${start[1] + k} ${end[0]} ${end[1] - k} ${end[0]} ${end[1]}`;
   selLink.innerHTML = `<path class="base" d="${d}"/><path class="flow" d="${d}"/><circle cx="${start[0]}" cy="${start[1]}" r="3"/><circle cx="${end[0]}" cy="${end[1]}" r="3"/>`;
 }
 // 상세 패널(CLI 가 든 카드) 위쪽 가장자리 가운데 (페이지 좌표). top 은 패널 위 가장자리(화면 좌표)
@@ -2167,6 +2203,14 @@ function cardLinkPoints(card) {
   const m = getComputedStyle(card).transform, ty = m && m !== 'none' ? new DOMMatrixReadOnly(m).m42 : 0;
   const cr = card.getBoundingClientRect();
   return [[Math.round(cr.left + cr.width / 2 + scrollX), Math.round(cr.bottom - ty + scrollY + 12)], [t.x, t.y]]; // 선택 표시 막대(::after, 아래 9px) 밑에서
+}
+// 가로 모드: 패널의 선택 카드 오른쪽 가장자리 → 상세 패널 왼쪽 가장자리(같은 높이, 패널 위아래 끝 안쪽으로). 카드가 패널 밖이면 숨김
+function sideLinkPoints(card) {
+  const cr = card.getBoundingClientRect(), fr = $('#floor').getBoundingClientRect(), dr = $('#detail').getBoundingClientRect();
+  const y = cr.top + cr.height / 2;
+  if (y < fr.top || y > fr.bottom || dr.bottom < dr.top + 48) return null;
+  const ey = Math.min(Math.max(y, dr.top + 24), dr.bottom - 24);
+  return [[Math.round(cr.right + scrollX), Math.round(y + scrollY)], [Math.round(dr.left + scrollX), Math.round(ey + scrollY)]];
 }
 // 칩 줄은 페이지를 굴려도 헤더 아래 붙어 있다 — 선택 칩 아래 가장자리에서 출발(칩 줄 위로 그리게 .on-dock).
 // 칩이 줄 밖으로 밀려 안 보이거나, 패널을 올려 칩 줄 밑으로 들어갔으면 숨김
@@ -2184,7 +2228,7 @@ for (const sel of ['#floor', '#detail', '#hint']) { const n = $(sel); if (n) new
 new ResizeObserver(scheduleSelLink).observe(document.body);
 window.addEventListener('resize', scheduleSelLink);
 // 최소화 중엔 칩 줄이 붙박이라 페이지를 굴리면 선이 따라가야 한다(펼친 상태는 둘 다 페이지와 함께 움직여 그대로)
-window.addEventListener('scroll', () => { if ($('#floor').hidden) scheduleSelLink(); }, { passive: true });
+window.addEventListener('scroll', () => { if ($('#floor').hidden || layoutH()) scheduleSelLink(); }, { passive: true });
 $('#dock-list').addEventListener('scroll', scheduleSelLink, { passive: true });
 
 // ---------- 빈 자리 안내 ----------
@@ -3803,7 +3847,7 @@ memoForm.onsubmit = (e) => {
 // 최소화(회로 기판 숨김) 중엔 헤더 아래 칩·매니저가 연출의 출발·도착점 — 숨은 카드는 크기가 0 이라 화면 왼쪽 위로 날아갔다
 const floorMin = () => $('#floor').hidden;
 const workerAvatar = (id) => (floorMin() ? dockEls : nodeEls).get(id)?.querySelector('.avatar');
-const managerEl = () => (floorMin() ? $('.brand-mark') : $('.core-dot'));
+const managerEl = () => (floorMin() || layoutH() ? $('.brand-mark') : $('.core-dot'));
 function linkChipOf(id) {
   const c = floorMin() ? null : nodeEls.get(id)?.querySelector('.node-link');
   return c && !c.hidden && c.offsetParent ? c : null;
@@ -5116,7 +5160,7 @@ try { if (localStorage.getItem(PROFILE_KEY)) setProfileCollapsed(true); } catch 
 $('#profile-toggle').addEventListener('click', () => setProfileCollapsed(!$('#profile').classList.contains('collapsed')));
 $('#profile-toggle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#profile-toggle').click(); } });
 
-try { if (localStorage.getItem(FLOOR_MIN_KEY)) setFloorMin(true, false); } catch {} // 처음 열 때는 연출 없이
+try { if (localStorage.getItem(LAYOUT_H_KEY)) setLayoutH(true); else if (localStorage.getItem(FLOOR_MIN_KEY)) setFloorMin(true, false); } catch {} // 처음 열 때는 연출 없이
 
 // ---------- 터미널 높이 조절 (CLI 아래 가로선을 위아래로 끌기) ----------
 // 높이는 #detail 의 --term-h 로 정하고 브라우저에 기억한다. 크기가 바뀌면 기존 ResizeObserver 가 fit + pty resize 를 한다

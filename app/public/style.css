@@ -3096,3 +3096,30 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 @media (prefers-reduced-motion: reduce) { .winter-lights i { animation: none; } }
 /* 테마에 배경 사진을 지정했으면 사진이 우선 — 가랜드를 그리지 않는다 */
 :root[data-photo] .winter-lights { display: none; }
+
+/* ---------- 가로 모드 (헤더 #btn-layout, app.js setLayoutH) ----------
+   워커 판 = CLI 왼쪽의 붙박이 세로 패널, 매니저 = 헤더 로고(최소화 모드와 같음). CLI 는 세로 모드와 같은 가운데 1480px 이고,
+   패널과 겹치는 좁은 화면에서만 겹치지 않을 만큼 오른쪽으로 비켜선다. 1100px 이하는 패널 자리가 없어 세로로 보인다 */
+#btn-layout[aria-pressed="true"] { color: var(--accent-hi); }
+@media (max-width: 1100px) { #btn-layout { display: none; } }
+@media (min-width: 1101px) {
+  body.layout-h { --side-w: 300px; --cli-l: max(calc(50% - 740px), calc(var(--side-w) + 48px)); }
+  body.layout-h #floor {
+    position: fixed; z-index: 1; top: calc(var(--topbar-h) + 16px); bottom: 16px; left: max(24px, calc(var(--cli-l) - var(--side-w) - 24px));
+    width: var(--side-w); margin: 0 !important; padding: 44px 12px 16px 24px; overflow-y: auto; overscroll-behavior: contain;
+  }
+  body.layout-h :is(#core, #traces, #btn-floor-min) { display: none; }
+  body.layout-h :is(.detail, .att-tab, .hint) { width: auto; max-width: 1480px; margin-left: var(--cli-l) !important; margin-right: 24px !important; }
+  /* 한 열이라 칸 나누기(layoutRepoGroups)가 줄마다 빈 머리줄 칸을 만든다 — 줄 간격을 0 으로 두고 간격은 카드 · 머리줄 바깥 여백으로 */
+  body.layout-h .nodes { gap: 0; }
+  body.layout-h #nodes > .node { margin-bottom: 8px; }
+  body.layout-h #nodes > .node.socket { margin-bottom: 0; }
+  body.layout-h .repo-head { margin: 22px 0 8px; }
+  body.layout-h .repo-head:first-child { margin-top: 0; }
+  /* 투입된 워커 카드는 낮게: 캐릭터 무대를 왼쪽 작은 칸(상태 태그 위 · 캐릭터 아래)으로, 이름 · 수치 · 브랜치는 오른쪽에 */
+  body.layout-h .node:not(.socket) { display: grid; grid-template-columns: 64px minmax(0, 1fr); column-gap: 10px; row-gap: 3px; align-items: center; padding: 7px 10px 7px 7px; }
+  body.layout-h .node:not(.socket) > .stage { grid-column: 1; grid-row: 1 / span 3; height: 52px; padding-bottom: 3px; }
+  body.layout-h .node:not(.socket) > :not(.stage) { grid-column: 2; }
+  body.layout-h .node:not(.socket) .stage > .pill { top: 3px; left: 50%; translate: -50% 0; height: 16px; padding: 1px 6px 0; font-size: 10px; }
+  body.layout-h .node:not(.socket) .meta { gap: 8px; font-size: 11.5px; overflow: hidden; white-space: nowrap; }
+}
