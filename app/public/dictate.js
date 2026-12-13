@@ -57,10 +57,12 @@
     hl = [];
     try { CSS.highlights?.delete('dict-fix'); } catch {}
     mirror.hidden = true; mirror.textContent = '';
+    ta.classList.remove('cv-hl-on');
   }
   function showHl() {
     try { CSS.highlights?.delete('dict-fix'); } catch {}
     mirror.hidden = true;
+    ta.classList.remove('cv-hl-on'); // 입력칸 바탕을 다시 읽을 수 있게(두 번 칠할 때)
     if (!hl.length) return;
     if (window.richInput?.on) {
       if (!window.CSS?.highlights || !window.Highlight) return; // 지원하지 않는 브라우저는 칠하지 않는다
@@ -73,7 +75,10 @@
     let html = '', at = 0;
     for (const [a, b] of hl) { html += esc(v.slice(at, a)) + `<mark>${esc(v.slice(a, b))}</mark>`; at = b; }
     mirror.innerHTML = html + esc(v.slice(at)) + '​';
-    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'textIndent']) mirror.style[k] = cs[k];
+    for (const k of ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'wordSpacing', 'tabSize', 'paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'textIndent', 'borderRadius']) mirror.style[k] = cs[k];
+    // 입력칸에 바탕색이 있는 테마(글래스)는 그 바탕이 뒤의 형광펜을 덮었다 → 칠하는 동안만 바탕을 이 층으로 옮기고 입력칸은 투명하게
+    mirror.style.backgroundColor = cs.backgroundColor; mirror.style.backgroundImage = cs.backgroundImage;
+    ta.classList.add('cv-hl-on');
     placeMirror();
     mirror.hidden = false;
   }
@@ -176,21 +181,39 @@
     rec.onend = () => finish();
     try { rec.start(); } catch { rec = null; return; }
     setMode('listen');
+    warmUp();
+  }
+  // 말하는 동안 서버가 교정용 CLI 를 미리 켜 둔다 — 말을 마친 뒤 기다리는 시간이 약 1초 준다
+  let warmed = false;
+  function warmUp() {
+    if (!fixOn) return;
+    warmed = true;
+    fetch('/api/dictate/warm', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: LANG }) }).catch(() => {});
+  }
+  // 교정 없이 끝났다 — 미리 켠 CLI 를 서버가 바로 끄게(기다리면 1분 뒤 저절로 꺼진다)
+  function coolDown() {
+    if (!warmed) return;
+    warmed = false;
+    fetch('/api/dictate/cool', { method: 'POST' }).catch(() => {});
   }
   function stopRec(abort) {
     if (!rec) return;
     if (abort) cancelled = true;
-    try { abort ? rec.abort() : rec.stop(); } catch {}
+    const r = rec;
+    try { abort ? r.abort() : r.stop(); } catch {}
+    // 멈춘 뒤 브라우저가 마지막 조각을 확정해 끝을 알리기까지 1초 넘게 걸릴 때가 있다 — 0.7초만 기다리고 지금 보이는 글로 마친다
+    if (!abort) setTimeout(() => { if (rec === r) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} finish(); } }, 700);
   }
   // 인식이 끝남(멈춤 · 침묵으로 끝남 · 취소 · 오류)
   function finish() {
     rec = null;
-    if (mode !== 'listen') return;
+    if (mode !== 'listen') { coolDown(); return; } // Esc · 워커 바꿈 · 취소로 이미 멈춤
     if (!cancelled && selected === s0.wid && ta.value !== lastSet) rebase(); // 멈추기 직전에 고쳤으면 그 뒤에 들은 말만
     const spoken = (heard.fin + heard.mid).replace(/\s+/g, ' ').trim();
-    if (cancelled || !spoken || touched()) { setMode('idle'); return; }
+    if (cancelled || !spoken || touched()) { coolDown(); setMode('idle'); return; }
     write(spoken); // 끝까지 확정 안 된 마지막 조각도 그대로 둔다
-    if (!fixOn) { setMode('idle'); return; }
+    if (!fixOn) { coolDown(); setMode('idle'); return; }
+    warmed = false; // 미리 켠 CLI 는 이 교정이 쓰고 끈다
     fix(spoken);
   }
 
@@ -237,6 +260,7 @@
   band.addEventListener('change', (e) => {
     if (e.target.dataset.dc !== 'fix') return;
     fixOn = e.target.checked;
+    if (fixOn && mode === 'listen') warmUp();
     try { localStorage.setItem(FIX_KEY, fixOn ? '1' : '0'); } catch {}
   });
   // 교정한 뒤 글을 고치기 시작하면 '원래 글로'는 의미가 없다 — 띠를 닫는다

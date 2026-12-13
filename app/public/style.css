@@ -3127,8 +3127,8 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-dict .dc-fix input { margin: 0; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .cv-fmt .mf-mic.on, .cv-dict .dc-dot, .cv-dict .dc-spin { animation: none; } }
 /* 교정 형광펜 — 교정으로 바뀐 낱말. 입력칸을 고치면 사라진다(dictate.js) */
-:root { --dict-hl: rgb(255 214 10 / .34); }
-:root[data-theme="light"] { --dict-hl: rgb(255 226 50 / .6); }
+:root { --dict-hl: rgb(217 119 87 / .6); } /* Claude 주황(#D97757) 형광펜 — 글자가 읽히게 반투명 */
+:root[data-theme="light"] { --dict-hl: rgb(217 119 87 / .38); }
 ::highlight(dict-fix) { background-color: var(--dict-hl); }
 /* textarea 는 글자를 칠할 수 없다 — 같은 글을 같은 자리 · 같은 글꼴로 뒤에 깔고(글자 투명) <mark> 만 보이게. textarea 를 한 층 위로 */
 .cv-box > textarea { position: relative; z-index: 1; }
@@ -3136,3 +3136,4 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
   white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; color: transparent; }
 .cv-hl[hidden] { display: none; }
 .cv-hl mark { color: transparent; background: var(--dict-hl); border-radius: 2px; }
+.cv-box > textarea.cv-hl-on { background: transparent !important; } /* 바탕은 .cv-hl 이 대신 칠한다(dictate.js showHl) */

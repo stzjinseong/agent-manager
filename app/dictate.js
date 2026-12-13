@@ -1,7 +1,9 @@
 // 받아쓰기 교정 — 채팅 입력칸 🎤(public/dictate.js)가 브라우저 음성 인식으로 받은 글을 이 PC 의 Claude CLI(claude -p, 구독 계정)로 다듬는다.
 // 워커 세션과는 따로 한 번만 돈다(대화 기록 안 남김). 사용량을 줄이려고 Claude Code 기본 시스템 지시 · 도구 · 설정(CLAUDE.md 등)을
 // 모두 빼고 교정 지시만 보낸다 — 기본 그대로면 입력이 2만 토큰을 넘었고, 받은 글을 할 일로 읽어 교정 글을 돌려주지 않았다(실측).
-// 실측(Haiku, 한 문장): 입력 약 750 · 출력 약 630 토큰, 약 3초, API 환산 $0.0005.
+// 실측(Haiku, 한 문장): 입력 약 750 · 출력 약 630 토큰, API 환산 $0.0005.
+// 빠르게: 말을 시작하면(warmDictation) CLI 를 미리 띄워 둔다 — stream-json 입력으로 띄우면 메시지를 받을 때까지 기다린다.
+//   실측: claude -p(stdin) 한 번 약 1.8초(그중 CLI 켜기 약 1초) → 미리 띄운 것에 보내면 약 0.7~1초. 대기만 하는 동안은 사용량을 쓰지 않는다.
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 
@@ -37,36 +39,92 @@ const SYSTEM = {
   ].join('\n'),
 };
 
+const WARM_IDLE = 60_000; // 미리 띄운 CLI 를 쓰지 않으면 이만큼 뒤에 끈다(교정 없이 끝나면 화면이 바로 끄라고 알린다 — 이건 그걸 놓쳤을 때)
+
+function claudeEnv() {
+  const env = { ...process.env };
+  delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
+  return env;
+}
+
+// 교정 한 번에 쓰는 CLI 하나 — 띄우면 첫 메시지를 기다린다. 한 번 쓰고 끝낸다(앞 교정이 다음 교정에 섞이지 않게).
+function spawnFixer(claudeBin, lang) {
+  const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose',
+    '--model', DICTATE_MODEL, '--max-turns', '1', '--no-session-persistence',
+    '--system-prompt', SYSTEM[lang], '--tools', '', '--setting-sources', '',
+    // MCP · claude.ai 커넥터 · 슬래시 커맨드도 뺀다 — 띄워 둔 채 몇 초 기다리면 커넥터가 붙어 입력이 16만 토큰으로 불었다(실측, 빼면 약 1,700)
+    '--strict-mcp-config', '--settings', JSON.stringify({ disableClaudeAiConnectors: true }), '--disable-slash-commands'];
+  const f = { lang, born: Date.now(), dead: false, used: false, buf: '', err: '', onResult: null, onDead: null };
+  try { f.p = spawn(claudeBin || 'claude', args, { cwd: os.tmpdir(), env: claudeEnv(), windowsHide: true }); } catch (e) { f.dead = true; f.err = String(e); return f; }
+  f.p.stdout.on('data', (d) => {
+    f.buf += d;
+    let i;
+    while ((i = f.buf.indexOf('\n')) >= 0) {
+      const line = f.buf.slice(0, i); f.buf = f.buf.slice(i + 1);
+      if (!line.includes('"result"')) continue;
+      let m = null; try { m = JSON.parse(line); } catch {}
+      if (m?.type === 'result') { f.onResult?.(m); f.onResult = null; }
+    }
+  });
+  f.p.stderr.on('data', (d) => { f.err = (f.err + d).slice(-2000); });
+  const die = () => { if (!f.dead) { f.dead = true; f.onDead?.(); } };
+  f.p.on('error', (e) => { f.err += String(e); die(); });
+  f.p.on('close', die);
+  f.p.stdin.on('error', () => {});
+  return f;
+}
+function endFixer(f) { if (!f || !f.p) return; try { f.p.stdin.end(); } catch {} setTimeout(() => { if (!f.dead) try { f.p.kill(); } catch {} }, 5000).unref?.(); }
+
+const warm = new Map(); // lang → { f, timer } 미리 띄워 둔 CLI
+function takeWarm(lang) {
+  const w = warm.get(lang);
+  warm.delete(lang);
+  if (!w) return null;
+  clearTimeout(w.timer);
+  return w.f.dead ? null : w.f;
+}
+// 받아쓰기를 시작할 때 부른다 — 말하는 동안 CLI 가 켜져 있게
+export function warmDictation({ claudeBin, lang = 'ko' }) {
+  lang = lang === 'en' ? 'en' : 'ko';
+  let w = warm.get(lang);
+  if (w && w.f.dead) { clearTimeout(w.timer); warm.delete(lang); w = null; }
+  if (!w) { w = { f: spawnFixer(claudeBin, lang) }; warm.set(lang, w); }
+  clearTimeout(w.timer);
+  w.timer = setTimeout(() => { if (warm.get(lang) === w) warm.delete(lang); endFixer(w.f); }, WARM_IDLE);
+  w.timer.unref?.();
+  return { ok: !w.f.dead };
+}
+// 교정 없이 끝남(Esc · 교정 끔 · 말소리 없음 · 워커 바꿈) — 미리 띄운 CLI 를 바로 끈다(약 165MB)
+export function stopDictationWarm() { for (const lang of [...warm.keys()]) endFixer(takeWarm(lang)); }
+
+function runFixer(f, prompt) {
+  return new Promise((resolve) => {
+    if (f.dead) return resolve({ error: 'spawn', detail: f.err.slice(0, 300) });
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; clearTimeout(kill); f.onResult = f.onDead = null; endFixer(f); resolve(r); } };
+    const kill = setTimeout(() => { try { f.p.kill(); } catch {} finish({ error: 'timeout' }); }, TIMEOUT);
+    f.onResult = (m) => finish({ m });
+    f.onDead = () => finish({ error: 'exit', detail: f.err.slice(0, 300) });
+    f.used = true;
+    try { f.p.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: prompt } }) + '\n'); } catch (e) { finish({ error: 'spawn', detail: String(e) }); }
+  });
+}
+
 // ctx: { role, folder, branch } — 용어 교정을 돕는 이름들(없어도 된다)
-export function fixDictation({ claudeBin, text, lang = 'ko', ctx = {} }) {
+export async function fixDictation({ claudeBin, text, lang = 'ko', ctx = {} }) {
   const src = String(text || '').trim().slice(0, MAX_TEXT);
-  if (!src) return Promise.resolve({ error: 'empty' });
-  const en = lang === 'en';
+  if (!src) return { error: 'empty' };
+  lang = lang === 'en' ? 'en' : 'ko';
   const context = [ctx.role && `role: ${ctx.role}`, ctx.folder && `folder: ${ctx.folder}`, ctx.branch && `branch: ${ctx.branch}`].filter(Boolean).join(' · ');
   const prompt = `${context ? `<context>${context}</context>\n` : ''}<dictation>\n${src}\n</dictation>`;
-  return new Promise((resolve) => {
-    const env = { ...process.env };
-    delete env.CLAUDECODE; delete env.CLAUDE_CODE_ENTRYPOINT;
-    const args = ['-p', '--output-format', 'json', '--model', DICTATE_MODEL, '--max-turns', '1', '--no-session-persistence',
-      '--system-prompt', SYSTEM[en ? 'en' : 'ko'], '--tools', '', '--setting-sources', ''];
-    let p;
-    try { p = spawn(claudeBin || 'claude', args, { cwd: os.tmpdir(), env, windowsHide: true }); } catch (e) { return resolve({ error: 'spawn', detail: String(e) }); }
-    let out = '', err = '', done = false;
-    const finish = (r) => { if (!done) { done = true; clearTimeout(kill); resolve(r); } };
-    const kill = setTimeout(() => { try { p.kill(); } catch {} finish({ error: 'timeout' }); }, TIMEOUT);
-    p.stdout.on('data', (d) => { out += d; });
-    p.stderr.on('data', (d) => { err += d; });
-    p.on('error', (e) => finish({ error: 'spawn', detail: String(e) }));
-    p.on('close', () => {
-      let res = null;
-      try { res = JSON.parse(out); } catch {}
-      let fixed = String(res?.result ?? '').trim().replace(/^```\w*\s*|\s*```$/g, '').replace(/^<dictation>\s*|\s*<\/dictation>$/g, '').trim();
-      // 모델이 글 대신 말을 붙였거나(지나치게 길어짐) 비었으면 교정하지 않은 것으로 — 원래 글을 지킨다
-      if (!res || res.is_error || !fixed || fixed.length > src.length * 2 + 40) {
-        return finish({ error: 'fix', detail: String(res?.result || err || out).slice(0, 300) });
-      }
-      finish({ text: fixed, model: Object.keys(res.modelUsage || {})[0] || DICTATE_MODEL, cost: res.total_cost_usd ?? null, ms: res.duration_ms ?? null });
-    });
-    p.stdin.end(prompt);
-  });
+  const t0 = Date.now();
+  const pre = takeWarm(lang);
+  let r = await runFixer(pre || spawnFixer(claudeBin, lang), prompt);
+  if (pre && (r.error === 'exit' || r.error === 'spawn')) r = await runFixer(spawnFixer(claudeBin, lang), prompt); // 미리 띄운 게 죽어 있었으면 새로 한 번
+  if (r.error) return r;
+  const res = r.m;
+  const fixed = String(res?.result ?? '').trim().replace(/^```\w*\s*|\s*```$/g, '').replace(/^<dictation>\s*|\s*<\/dictation>$/g, '').trim();
+  // 모델이 글 대신 말을 붙였거나(지나치게 길어짐) 비었으면 교정하지 않은 것으로 — 원래 글을 지킨다
+  if (!res || res.is_error || !fixed || fixed.length > src.length * 2 + 40) return { error: 'fix', detail: String(res?.result || '').slice(0, 300) };
+  return { text: fixed, model: Object.keys(res.modelUsage || {})[0] || DICTATE_MODEL, cost: res.total_cost_usd ?? null, ms: Date.now() - t0, warm: !!pre };
 }
