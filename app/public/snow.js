@@ -18,31 +18,33 @@
   // 눈송이를 하나씩 움직이면(70개 × 떨어지기·흔들기 = 애니메이션 140개) 앱의 다른 애니메이션이 메인 프레임을 돌릴 때마다
   // 그 스타일이 다 다시 계산돼 10초에 3초 넘게 메인 스레드를 썼다. 그래서 눈송이 여러 개를 그린 1600×H 그림을 반복 무늬로 깐
   // 판 3장(먼 · 중간 · 가까운 눈)을 통째로 내리고 흔든다 — 애니메이션 6개. 판마다 크기 · 속도 · 흐림을 달리해 깊이를 낸다.
-  // [판 높이, 눈송이 수, 반지름 범위, 불투명도, 흐림, 내려오는 초, 흔들림 px, 흔들림 초]
+  // 눈송이는 둥근 점 대신 네모(픽셀) — 판마다 크기 · 밝기 · 속도를 달리해 깊이를 낸다. 흐림 없이 칸에 딱 맞춰(crispEdges) 그린다
+  // [판 높이, 눈송이 수, 크기 범위(px), 불투명도, 내려오는 초, 흔들림 px, 흔들림 초]
   const LAYERS = [
-    [900, 42, [1.2, 2], 0.5, 0.6, 70, 10, 9],
-    [1000, 26, [2, 3.2], 0.75, 0, 50, 16, 7],
-    [1100, 12, [3.2, 4.6], 0.9, 1, 38, 24, 6],
+    [900, 46, [2, 3], 0.45, 70, 10, 9],
+    [1000, 26, [3, 4], 0.7, 50, 16, 7],
+    [1100, 12, [5, 7], 0.9, 38, 24, 6],
   ];
-  function flakes(h, n, [r0, r1], blur) {
+  const ri = (a, b) => Math.round(rnd(a, b));
+  function flakes(h, n, [s0, s1]) {
     let c = '';
-    for (let i = 0; i < n; i++) { const r = rnd(r0, r1); c += `<circle cx="${rnd(r, 1600 - r).toFixed(0)}" cy="${rnd(r, h - r).toFixed(0)}" r="${r.toFixed(1)}"/>`; }
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${h}"><defs><radialGradient id="g"><stop offset=".35" stop-color="#fff"/>` +
-      `<stop offset=".7" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>` +
-      `<filter id="f" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="${blur}"/></filter></defs>` +
-      `<g fill="url(#g)"${blur ? ' filter="url(#f)"' : ''}>${c}</g></svg>`;
+    for (let i = 0; i < n; i++) {
+      const sz = ri(s0, s1);
+      c += `<rect x="${ri(sz, 1600 - sz * 2)}" y="${ri(sz, h - sz * 2)}" width="${sz}" height="${sz}" fill-opacity="${rnd(0.7, 1).toFixed(2)}"/>`;
+    }
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${h}" shape-rendering="crispEdges"><g fill="#fff">${c}</g></svg>`;
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
   }
   function build() {
     layer = document.createElement('div');
     layer.className = 'snow';
     layer.setAttribute('aria-hidden', 'true');
-    for (const [h, n, r, o, blur, dur, sway, sdur] of LAYERS) {
+    for (const [h, n, r, o, dur, sway, sdur] of LAYERS) {
       const b = document.createElement('b'), i = document.createElement('i');
       b.style.cssText = `--sway:${sway}px;animation-duration:${sdur}s;animation-delay:${(-rnd(0, sdur)).toFixed(1)}s`;
       // 처음엔 판 전체가 화면 위에 있다가 같은 속도로 한 번 들어온 뒤(snow-enter) 반복 낙하(snow-fall)로 이어진다 — 눈이 맨 위에서부터 내리기 시작
       const enter = (dur * innerHeight / h).toFixed(1);
-      i.style.cssText = `--h:${h}px;opacity:${o};background-image:${flakes(h, n, r, blur)};animation:snow-enter ${enter}s linear both,snow-fall ${dur}s linear ${enter}s infinite`;
+      i.style.cssText = `--h:${h}px;opacity:${o};background-image:${flakes(h, n, r)};animation:snow-enter ${enter}s linear both,snow-fall ${dur}s linear ${enter}s infinite`;
       b.appendChild(i); layer.appendChild(b);
     }
     document.body.appendChild(layer);
