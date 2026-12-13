@@ -1820,8 +1820,33 @@ const KBD_ALT_MS = 250;
 let kbdAlt = false, kbdAltTimer = 0;
 function kbdShow() {
   document.body.classList.add('kbd-mode');
+  kbdLift();
   kbdDim.hidden = kbdTip.hidden = false;
   if (!kbdRaf) kbdFrame();
+}
+// 터미널 크게 보기에선 카드판(최소화면 칩 줄)이 터미널 뒤에 가려 Alt+방향키로 골라도 보이지 않았다 → 커서 모드 동안만 그 자리 그대로
+// 화면 가운데 맨 앞으로 띄운다(폭은 그대로라 카드 배치가 같다). 빈 자리는 같은 높이 칸으로 채워 아래 화면이 움직이지 않게
+let kbdLifted = null;
+function kbdLift() {
+  if (kbdLifted || !document.body.classList.contains('term-full')) return;
+  const a = $('#floor').hidden ? $('#dock') : $('#floor');
+  if (a.hidden) return;
+  const r = a.getBoundingClientRect(), maxH = Math.max(120, innerHeight - 140), h = Math.min(r.height, maxH);
+  const hold = el('<div class="kbd-lift-hold" aria-hidden="true"></div>');
+  hold.style.height = `${r.height}px`;
+  a.before(hold);
+  a.classList.add('kbd-lift');
+  Object.assign(a.style, { left: `${r.left}px`, width: `${r.width}px`, top: `${Math.max(12, Math.round((innerHeight - h) / 2) - 30)}px`, maxHeight: `${maxH}px` });
+  kbdLifted = { a, hold };
+}
+function kbdUnlift() {
+  if (!kbdLifted) return;
+  const { a, hold } = kbdLifted;
+  kbdLifted = null;
+  a.classList.remove('kbd-lift');
+  Object.assign(a.style, { left: '', width: '', top: '', maxHeight: '' });
+  a.scrollTop = 0;
+  hold.remove();
 }
 function kbdAltEnd() {
   clearTimeout(kbdAltTimer); kbdAltTimer = 0;
@@ -1857,7 +1882,11 @@ function kbdPick(c) {
   kbdShow();
   c.tabIndex = -1;
   c.focus({ preventScroll: true }); // 글자가 입력칸으로 새지 않게(포커스를 잃어도 커서 모드는 cardKbdId 로 유지)
-  c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  if (kbdLifted) { // 띄운 카드판 안에서만 스크롤 — 뒤의 페이지는 움직이지 않게
+    const box = kbdLifted.a.getBoundingClientRect(), cr = c.getBoundingClientRect();
+    if (cr.top < box.top + 8) kbdLifted.a.scrollTop -= box.top + 8 - cr.top;
+    else if (cr.bottom > box.bottom - 8) kbdLifted.a.scrollTop += cr.bottom - box.bottom + 8;
+  } else c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   cancelAnimationFrame(kbdRaf); kbdRaf = 0;
   kbdFrame();
 }
@@ -1869,6 +1898,7 @@ function kbdOff(restore = false) {
   cancelAnimationFrame(kbdRaf); kbdRaf = 0;
   document.querySelectorAll('.kbd-focus').forEach((x) => x.classList.remove('kbd-focus'));
   document.body.classList.remove('kbd-mode');
+  kbdUnlift();
   kbdDim.hidden = kbdTip.hidden = true;
   if (restore && back?.isConnected) back.focus?.();
   return back;
@@ -1959,7 +1989,14 @@ window.addEventListener('keydown', (e) => {
   else kbdOff(true); // 그 밖의 키 — 커서를 끄고 원래 자리로 돌아가 그 키가 그대로 들어가게
 }, true);
 // 마우스로 아무 곳이나 누르면 커서 모드를 끈다(클릭은 그대로). 창을 떠나도(Alt+Tab 등)
-document.addEventListener('pointerdown', () => { if (cardKbdId) kbdOff(); }, true);
+document.addEventListener('pointerdown', (e) => {
+  if (!cardKbdId) return;
+  // 크게 보기에서 띄운 카드판 안을 눌렀으면 — 바로 끄면 카드판이 제자리로 내려가 클릭이 엉뚱한 곳(터미널)에 떨어진다 → 클릭이 끝난 뒤에 끈다
+  if (kbdLifted?.a.contains(e.target)) return void addEventListener('click', () => kbdOff(), { once: true });
+  kbdOff();
+}, true);
+// 띄운 카드판에선 끌어 옮기기도 막는다(순서 바꾸기 · 연결 끌기) — 버튼과 함께 style.css .kbd-lift 에서 막는다
+document.addEventListener('dragstart', (e) => { if (kbdLifted?.a.contains(e.target)) { e.preventDefault(); e.stopPropagation(); } }, true);
 addEventListener('blur', () => { kbdAltEnd(); if (cardKbdId) kbdOff(); });
 // Alt 를 떼면 강조를 끈다(Alt+방향키로 고른 커서는 남는다). 강조를 띄웠을 때는 떼는 키를 막아 브라우저 메뉴로 포커스가 가지 않게
 window.addEventListener('keyup', (e) => {
@@ -3224,6 +3261,7 @@ function select(id) {
   selected = id;
   restoreFor = id;
   render();
+  if ($('#term-wrap').classList.contains('full')) $('#term-title').textContent = state.workers.find((x) => x.id === id)?.name || ''; // 크게 보기에서 Alt+방향키로 바꿨을 때
   term.reset();
   // 크기를 먼저 맞춘 뒤 기록을 받는다 — 기록이 예전 크기로 만들어지지 않게
   requestAnimationFrame(() => {

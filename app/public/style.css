@@ -3001,6 +3001,14 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .node.kbd-focus, .dchip.kbd-focus { outline: 2px solid var(--accent); outline-offset: 3px; }
 .node:focus:not(.kbd-focus), .dchip:focus:not(.kbd-focus) { outline: none; }
 .kbd-dim { position: fixed; inset: 0; z-index: 150; pointer-events: none; }
+/* 터미널 크게 보기에서 Alt — 가려진 카드판(칩 줄)을 딤드 위 맨 앞으로(app.js kbdLift). 위치 · 폭은 app.js 가 잰 값 */
+.kbd-lift { position: fixed !important; z-index: 151 !important; margin: 0 !important; overflow: auto; overscroll-behavior: contain; scrollbar-width: none;
+  box-shadow: 0 0 0 1px var(--line-2), 0 18px 48px rgb(0 0 0 / .55) !important; }
+.dock.kbd-lift { border-radius: 12px; background: var(--floor); }
+.kbd-lift-hold { flex: none; }
+/* 띄운 카드판은 고르기 전용 — 최소화 · 펼치기 · 워커 추가 · 카드 메뉴 · 연결 · 투입 · 이름 바꾸기(더블클릭)는 막는다(크게 보기 위에서 눌리면 꼬일 수 있다) */
+.kbd-lift :is(.floor-tools, .rh-add, .node-add, .dadd, .dock-expand, .node-link, .node-more, .socket-acts, .dlaunch) { pointer-events: none !important; opacity: .3 !important; }
+.kbd-lift :is(.nname, .dname) { pointer-events: none; }
 .kbd-dim i { position: fixed; background: rgb(0 0 0 / .62); }
 /* 스크롤해 카드로 갈 때 상단 고정 헤더에 가리지 않게 */
 .node, .dchip { scroll-margin: 72px 0 16px; }
