@@ -2749,7 +2749,7 @@ button.cv-more:hover { color: var(--text); }
 .cv-band .dim { color: var(--dim); }
 .cv-band .b { font-weight: 600; }
 .cv-band-btn { padding: 0 6px; border: 1px solid var(--line-2); border-radius: 5px; color: var(--dim); white-space: nowrap; }
-.cv-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px 12px 6px 18px; } /* 오른쪽 12px · 왼쪽 18px — 12px 일 땐 글이 테두리에 붙어 보였다 */
+.cv-box { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: var(--surface); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px 12px; } /* 글 시작을 오른쪽 버튼 여백과 같게(테두리에서 13px) — 18px 일 땐 왼쪽만 넓어 보였다 */
 .cv-box:focus-within { border-color: rgb(var(--ink) / .2); }
 /* 칸 안의 글상자엔 공통 포커스 링(코랄 3px)을 끈다 — 링이 바깥 상자 안쪽에 한 겹 더 생겨 겹쳐 보였다. 포커스는 바깥 상자 테두리만 진하게 */
 .cv-box textarea:focus { border: 0; box-shadow: none; outline: none; }
@@ -2762,7 +2762,7 @@ button.cv-more:hover { color: var(--text); }
 /* 입력칸이 비었고 포커스가 없을 때만: '메시지 보내기' 자리에 '/ 눌러 입력' 안내(app.js — 입력칸 밖에서 / 를 누르면 여기로).
    글이 비면 첨부 줄(.att-live)도 비어 입력칸이 늘 첫 줄 — 상자 여백(6px) + 입력칸 여백(4px) 자리에 겹쳐 둔다 */
 .cv-box { position: relative; }
-.cv-kbd-hint { display: none; position: absolute; left: 18px; top: 10px; align-items: center; gap: 6px; color: var(--faint); white-space: nowrap; pointer-events: none; }
+.cv-kbd-hint { display: none; position: absolute; left: 12px; top: 10px; align-items: center; gap: 6px; color: var(--faint); white-space: nowrap; pointer-events: none; }
 .cv-box:has(textarea:placeholder-shown) .cv-kbd-hint { display: inline-flex; }
 .cv-box:focus-within .cv-kbd-hint { margin-left: 4px; } /* 커서가 안내 첫 글자(/ 상자)와 같은 자리라 가려졌다 — 포커스 중엔 조금 비켜 커서가 온전히 보이게 */
 @media (hover: hover) { .cv-box textarea:placeholder-shown::placeholder { color: transparent; } } /* 포커스가 있어도 비어 있으면 안내가 그 자리에 대신 — 터치 기기는 안내가 없으니 그대로 */
@@ -3011,7 +3011,7 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 
 /* ---------- 채팅 입력칸 서식 (mdinput.js) ---------- */
 /* 툴바: 입력칸 상자 안 맨 위 한 줄(첨부 타일 · 입력칸보다 위) */
-.cv-fmt { order: -2; flex-basis: 100%; display: flex; align-items: center; gap: 1px; margin: -2px 0 0 -6px; padding-bottom: 4px; border-bottom: 1px solid var(--line); min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.cv-fmt { order: -2; flex-basis: 100%; display: flex; align-items: center; gap: 1px; margin: -2px 0 0 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .cv-fmt::-webkit-scrollbar { display: none; }
 .cv-fmt button { all: unset; flex: none; cursor: pointer; width: 26px; height: 24px; display: inline-grid; place-items: center; border-radius: 6px; color: var(--dim); font-size: 12.5px; line-height: 1; }
 .cv-fmt button:hover { background: var(--surface-3); color: var(--text); }
@@ -3047,7 +3047,7 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-box.cv-rich-on > textarea { display: none !important; }
 .cv-box.cv-rich-on .mf-prev { display: none; }
 .cv-fmt .cv-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; margin: 0 6px 0 0; padding: 0; gap: 10px; flex-wrap: nowrap; white-space: nowrap; } /* 좁으면 안내가 먼저 줄어 잘린다 — 버튼을 밀어내지 않게 */ /* 전송·개행·중단 안내 — 툴바 오른쪽 '마크다운으로 보기' 왼쪽에 (mdinput.js) */
-.cv-fmt .mf-rich { width: auto; padding: 0 8px; display: inline-flex; gap: 5px; font-size: 11.5px; font-weight: 600; }
+.cv-fmt .mf-rich { width: auto; padding: 0 6px; /* 글자가 테두리에서 19px — 왼쪽 🎤 그림(18.5px)과 맞춤 */ display: inline-flex; gap: 5px; font-size: 11.5px; font-weight: 600; }
 .cv-rich { flex: 1; min-width: 0; }
 .cv-rich-ed { outline: none; padding: 4px 0; min-height: 29.6px; max-height: min(70vh, calc(1.6em * 30 + 8px)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); line-height: 1.6; cursor: text; }
 .cv-rich-ed p { margin: 0; }
