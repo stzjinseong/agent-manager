@@ -2674,6 +2674,14 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     return json(res, 200, warmDictation({ claudeBin: CLAUDE_BIN, lang: body.lang === 'en' ? 'en' : 'ko' }));
   }
+  if (req.method === 'POST' && p === '/api/dictate/log') { // 받아쓰기 중 Chrome 이 인식을 새로 시작한 때(숫자만 — public/dictate.js logRestart)
+    const b = await readBody(req), f = path.join(DATA_DIR, 'dictate-restart.log');
+    const row = { at: new Date().toISOString() };
+    for (const k of ['sec', 'prevLen', 'prevFin', 'nextLen', 'nextFin', 'resultIndex']) row[k] = Number.isFinite(b[k]) ? b[k] : null;
+    row.lang = String(b.lang || '').slice(0, 5); row.ua = String(b.ua || '').slice(0, 160);
+    try { if (fs.existsSync(f) && fs.statSync(f).size > 200_000) fs.renameSync(f, f + '.old'); fs.appendFileSync(f, JSON.stringify(row) + '\n'); } catch {}
+    return json(res, 200, { ok: true });
+  }
   if (req.method === 'POST' && p === '/api/dictate/cool') { stopDictationWarm(); return json(res, 200, { ok: true }); }
   if (req.method === 'POST' && p === '/api/dictate/fix') {
     const body = await readBody(req);

@@ -21,6 +21,7 @@
   // 인식 결과 목록(e.results)은 듣기 시작부터 계속 쌓인다. 듣는 중에 입력칸을 고치면 그때까지 들은 말은 버리고 그 뒤에 들은 말만 쓴다:
   // cut.idx 앞 결과는 건너뛰고, cut.idx 결과가 아직 확정 전이었으면 그때까지의 글(cut.pre)을 앞에서 뗀다
   let results = [], cut = { idx: 0, pre: '' }, selfWrite = false;
+  let kept = '', cur = '', recT0 = 0; // kept: Chrome 이 인식을 새로 시작하기 전까지 받은 글(새 목록 앞에 붙인다)
 
   const band = document.createElement('div');
   band.className = 'cv-dict';
@@ -115,6 +116,21 @@
   }
   // 받아쓰는 사이 입력칸이 바뀌었나(직접 타이핑 · 보내기 · 다른 워커로 전환) — 바뀌었으면 손대지 않는다
   const touched = () => ta.value !== lastSet || selected !== s0?.wid;
+  const join = (a, b) => (a && b ? `${a.trimEnd()} ${b.trimStart()}` : a || b);
+  // 앞 목록과 이어지지 않는 새 목록인가. 확정된 결과는 바뀌지 않으므로(크롬 · 표준) 확정이 있었으면 그게 그대로 남았는지로 본다.
+  // 확정 없이 듣는 중이던 글만 있었으면 — 고쳐 듣는 중일 수도 있어서 — 새 글이 절반 아래로 줄고 첫 두 글자도 다를 때만 새 목록으로 본다
+  function listRestarted(prev, next) {
+    if (!prev.length) return false;
+    const fins = prev.filter((r) => r.fin);
+    if (fins.length) return prev.some((r, j) => r.fin && next[j]?.t !== r.t);
+    const a = prev.map((r) => r.t).join('').trim(), b = next.map((r) => r.t).join('').trim();
+    return a.length >= 8 && b.length <= a.length / 2 && a.slice(0, 2) !== b.slice(0, 2);
+  }
+  // 새 목록이 언제 · 어떤 모양으로 오는지 서버 기록(data/dictate-restart.log)에 숫자만 남긴다 — 받아 적은 글은 남기지 않는다
+  function logRestart(prev, next, idx) {
+    const body = { sec: Math.round((Date.now() - recT0) / 1000), prevLen: prev.length, prevFin: prev.filter((r) => r.fin).length, nextLen: next.length, nextFin: next.filter((r) => r.fin).length, resultIndex: idx ?? null, lang: LANG, ua: navigator.userAgent.slice(0, 160) };
+    fetch('/api/dictate/log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).catch(() => {});
+  }
   // 커서 자리를 기준으로 받아 적을 자리(앞 · 뒤 글)를 잡는다
   function anchor() {
     const v = ta.value, a = ta.selectionStart ?? v.length, b = ta.selectionEnd ?? a;
@@ -128,6 +144,7 @@
     const i = results.findIndex((r) => !r.fin);
     cut = i < 0 ? { idx: results.length, pre: '' } : { idx: i, pre: results[i].t };
     heard = { fin: '', mid: '' };
+    kept = cur = ''; // 그때까지 글은 이제 입력칸 앞 글(s0.before)에 들어 있다
   }
 
   // ---- 안내 띠 ----
@@ -153,7 +170,7 @@
     clearHl();
     anchor();
     heard = { fin: '', mid: '' };
-    results = []; cut = { idx: 0, pre: '' };
+    results = []; cut = { idx: 0, pre: '' }; kept = cur = ''; recT0 = Date.now();
     cancelled = false;
     rec = new SR();
     rec.lang = LANG === 'en' ? 'en-US' : 'ko-KR';
@@ -162,15 +179,24 @@
     rec.onresult = (e) => {
       if (selected !== s0.wid) { stopRec(true); return; } // 다른 워커로 바꿈 — 그 워커 입력칸에 적지 않는다
       if (ta.value !== lastSet) rebase(); // input 이벤트 없이 바뀐 경우까지
-      results = [...e.results].map((r) => ({ t: r[0].transcript, fin: r.isFinal }));
+      const next = [...e.results].map((r) => ({ t: r[0].transcript, fin: r.isFinal }));
+      // Chrome 은 듣는 중에도 가끔 인식을 속으로 새로 시작해 앞 결과가 빠진 새 목록을 보낸다. 목록이 계속 쌓인다고 보고 통째로 다시 쓰던 때는
+      // 그 전에 입력이 멈춘 듯 보이다가, 이어서 말하면 받아 적은 글이 다 지워지고 새 말부터 다시 적혔다 → 알아채면 그때까지 글을 kept 에 두고 뒤에 잇는다
+      if (listRestarted(results, next)) {
+        kept = join(kept, cur.trim());
+        logRestart(results, next, e.resultIndex);
+        cut = { idx: 0, pre: '' };
+      }
+      results = next;
       let fin = '', mid = '';
       results.forEach((r, i) => {
         if (i < cut.idx) return;
         const t = i === cut.idx && cut.pre && r.t.startsWith(cut.pre) ? r.t.slice(cut.pre.length) : r.t;
         r.fin ? (fin += t) : (mid += t);
       });
-      heard = { fin, mid };
-      write((fin + mid).replace(/\s+/g, ' ').trim());
+      cur = fin + mid; // 지금 목록에서 받은 글(새 목록이 오면 kept 로 넘긴다)
+      heard = { fin: kept ? `${join(kept, fin)} ` : fin, mid }; // 띄움이 겹치면 아래에서 하나로
+      write((heard.fin + mid).replace(/\s+/g, ' ').trim());
     };
     rec.onerror = (e) => {
       if (e.error === 'aborted') return;
