@@ -897,7 +897,8 @@ function placeMeters() {
   if (!t.width) return;
   // 좁은 화면에서 옆 패널이 터미널 아래로 내려가면 터미널이 전체 폭이라 오른쪽 버튼과 겹친다 → 버튼 왼쪽까지만
   // 기준은 버튼 묶음의 맨 왼쪽 — 영어처럼 버튼 글자가 길면 버튼이 터미널 오른쪽 끝보다 왼쪽까지 온다
-  const btn = ($('#btn-link').hidden ? $('#btn-full') : $('#btn-link')).getBoundingClientRect();
+  // 맨 왼쪽 버튼은 세션 프로파일(📊) — 숨어 있는 버튼은 건너뛴다
+  const btn = ['#btn-prof', '#btn-link', '#btn-full'].map((q) => $(q)).find((b) => b && !b.hidden && b.offsetWidth).getBoundingClientRect();
   const right = Math.min(t.right, btn.left - 14);
   box.style.setProperty('--mt-right', `${Math.max(0, h.right - right)}px`);
   box.style.setProperty('--mt-top', `${n.top - h.top}px`);
@@ -2763,6 +2764,7 @@ const fmtMs = (ms) => {
 const turnInput = (t) => t.input + t.cacheWrite + t.cacheRead;
 
 let profileSig = '';
+let profOpen = false; // 세션 프로파일 보기가 열려 있나 (setProfOpen)
 let profileTurns = [];
 let profileWid = null;
 function renderProfile(w, force) {
@@ -2777,15 +2779,12 @@ function renderProfile(w, force) {
     // 이전 워커의 차트·목록·요약이 남지 않게 프로파일 칸을 전부 비운다
     ['#chart-tools', '#chart-tooltime', '#subagents', '#turns-table'].forEach((s) => ($(s).innerHTML = ''));
     $('#profile-model').textContent = '';
-    $('#profile-mini').textContent = '';
     return;
   }
   $('#profile-model').textContent = `${p.model || ''} · ${_t('컨텍스트 창 {n}', { n: fmtN(p.window) })}`;
-  // 접었을 때 제목 옆에 보이는 한 줄 요약
   const tt0 = p.total;
-  $('#profile-mini').textContent = `${_t('누적 {n}', { n: fmtN(tt0.input + tt0.cacheWrite + tt0.cacheRead + tt0.output) })} · ${fmtUsd(tt0.cost)} · ${_t('컨텍스트 {n}', { n: fmtN(p.context) })}${p.cacheHit != null ? ` · ${_t('캐시 {n}%', { n: Math.round(p.cacheHit * 100) })}` : ''}`;
-  // 접혀 있으면 차트 칸 폭이 0 이라 최소 폭(240px)으로 그려진다 → 그리지 않고, 펼칠 때 다시 그리도록 서명을 비운다
-  if ($('#profile').classList.contains('collapsed')) { profileSig = ''; return; }
+  // 닫혀 있으면 차트 칸 폭이 0 이라 최소 폭(240px)으로 그려진다 → 그리지 않고, 열 때 다시 그리도록 서명을 비운다
+  if (!profOpen) { profileSig = ''; return; }
   const t = p.total;
   const all = t.input + t.cacheWrite + t.cacheRead + t.output;
   const ctx = ctxLevel(p);
@@ -4778,7 +4777,7 @@ document.addEventListener('langchange', () => {
   render();
   tick();
   const w = state.workers.find((x) => x.id === selected);
-  if (w && !$('#profile').classList.contains('collapsed')) renderProfile(w, true);
+  if (w && profOpen) renderProfile(w, true);
 });
 
 // ---------- 업데이트 확인 (헤더, 🌐 오른쪽) ----------
@@ -5103,18 +5102,28 @@ powerPop.addEventListener('click', async (e) => {
 $('#btn-interrupt').onclick = () => selected && api(`/api/workers/${selected}/interrupt`, { from: chatOpen ? 'chat' : 'cli' });
 
 // 터미널 크게 보기: 브라우저 전체화면 API 는 Esc 로 빠져나가는데 Esc 는 Claude 중단 키라 겹친다 → 창 전체를 덮는 오버레이로
-// ---------- 세션 프로파일 접기/펼치기 (브라우저에 기억) ----------
-const PROFILE_KEY = 'am.profileCollapsed';
-function setProfileCollapsed(on) {
-  $('#profile').classList.toggle('collapsed', on);
-  $('#profile-toggle').setAttribute('aria-expanded', String(!on));
-  // 펼치는 순간 실제 폭으로 차트를 다시 그린다
-  if (!on) { const w = state.workers.find((x) => x.id === selected); if (w) requestAnimationFrame(() => renderProfile(w, true)); }
-  try { on ? localStorage.setItem(PROFILE_KEY, '1') : localStorage.removeItem(PROFILE_KEY); } catch {}
+// ---------- 세션 프로파일 보기 (헤더 📊 버튼) ----------
+// 채팅 보기처럼 .term-stage 위를 덮기만 한다 — 터미널을 숨기면(display:none) xterm 이 크기를 다시 맞추고 pty resize 가 가서
+// CLI 가 화면을 통째로 다시 그린다. 덮으면 터미널은 뒤에서 크기 그대로 돈다. 닫혀 있으면 차트를 그리지 않는다(renderProfile)
+// Esc 로는 닫지 않는다 — Esc 는 Claude 중단 키라 겹친다. 📊 버튼을 다시 누르거나 ✕ 로 닫는다
+function setProfOpen(on) {
+  if (on === profOpen) return;
+  profOpen = on;
+  $('#profile').hidden = !on;
+  $('#term-wrap').classList.toggle('profiling', on);
+  for (const b of document.querySelectorAll('.btn-prof')) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+  if (on) {
+    term.blur(); // 안 보이는 터미널로 키가 들어가지 않게
+    $('#profile').scrollTop = 0;
+    const w = state.workers.find((x) => x.id === selected);
+    if (w) renderProfile(w, true); // 연 순간 실제 폭으로 그린다
+  } else {
+    profileSig = ''; // 닫혀 있는 동안 건너뛴 변화가 있으니 다음에 열 때 다시 그린다
+    if (chatOpen) chatForm.text.focus(); else term.focus();
+  }
 }
-try { if (localStorage.getItem(PROFILE_KEY)) setProfileCollapsed(true); } catch {}
-$('#profile-toggle').addEventListener('click', () => setProfileCollapsed(!$('#profile').classList.contains('collapsed')));
-$('#profile-toggle').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#profile-toggle').click(); } });
+for (const b of document.querySelectorAll('.btn-prof')) b.onclick = () => setProfOpen(!profOpen);
+$('#profile-close').onclick = () => setProfOpen(false);
 
 try { if (localStorage.getItem(FLOOR_MIN_KEY)) setFloorMin(true, false); } catch {} // 처음 열 때는 연출 없이
 
@@ -6434,6 +6443,7 @@ function placeCvThumb(animate) {
 new ResizeObserver(() => placeCvThumb(false)).observe(document.querySelector('.cv-bar .cv-seg'));
 document.addEventListener('langchange', () => requestAnimationFrame(() => placeCvThumb(false)));
 function setChatOpen(on, keepPref = false) {
+  if (profOpen) setProfOpen(false); // CLI/채팅을 고르면(직접이든 권한 질문 등으로 자동이든) 프로파일을 닫고 그 화면을 보여 준다
   if (!keepPref) { // 직접 CLI/채팅을 고르면 그 선택대로
     try { localStorage.setItem(CHAT_KEY, on ? '1' : '0'); } catch {}
   }

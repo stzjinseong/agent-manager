@@ -37,11 +37,15 @@
   pbar.hidden = true;
   box.prepend(bar);
   box.before(pbar);
+  // 전송 · 개행 · 중단 안내(.cv-hint)는 입력칸 아래 한 줄을 따로 차지했다 → 툴바 오른쪽 버튼 왼쪽으로 옮긴다.
+  // 툴바를 다시 그려도(언어 · 서식 보기 전환) 같은 요소를 옮겨 붙인다 — 키 안내 글(#cv-keys)은 app.js applyKeyHints 가 고친다
+  const hint = chatForm.querySelector('.cv-hint');
   function paintBar() {
     bar.setAttribute('aria-label', T('서식'));
     bar.innerHTML = TOOLS.map((t) => (t === '|' ? '<span class="mf-sep"></span>'
       : `<button type="button" tabindex="-1" data-mf="${t[0]}" title="${esc(T(t[2]) + (t[3] ? ` (${keyName(t[3])})` : ''))}" aria-label="${esc(T(t[2]))}">${t[1]}</button>`)).join('')
       + `<span class="mf-grow"></span>${richBtn()}`;
+    if (hint) bar.querySelector('.mf-rich').before(hint);
   }
   // 오른쪽 버튼 하나: 서식으로 보는 중이면 '마크다운으로 보기'(기호 그대로 보이는 글), 글로 보는 중이면 '서식으로 보기'.
   // 서식으로 보기가 기본이다(richinput.js). 예전의 '미리 보기'는 서식으로 보기가 표 · 링크까지 그리게 되면서 뺐다

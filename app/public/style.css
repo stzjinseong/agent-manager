@@ -467,7 +467,7 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 
 /* ---------- 상세 ---------- */
 /* 가로로 아무리 늘려도 터미널이 과하게 길어지지 않게 상세 패널 폭 상한 */
-.detail { width: calc(100% - 48px); max-width: 1480px; margin: 18px auto 32px !important; padding: 14px 16px 16px; }
+.detail { width: calc(100% - 48px); max-width: 1480px; margin: 18px auto 32px !important; padding: 7px 16px 16px; } /* 위 여백·제목줄 아래 간격은 예전(14 · 12px)의 절반 */
 /* 첨부 탭: 상세 패널 왼쪽 위에 붙은 탭 — 패널과 같은 바탕·테두리, 아래 테두리는 패널 윗선을 1px 덮어 이어 보이게.
    파일이 많아도 패널 오른쪽 위 둥근 모서리까지는 닿지 않게 줄인다(넘치면 탭 안에서 가로 스크롤) — 끝까지 닿으면 탭의 각진 아래 모서리가
    패널의 둥근 모서리 위에 얹혀 층이 어긋나 보였다 */
@@ -503,10 +503,11 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .att-tab-in > .att-clear { margin-top: 1px; }
 .att-tab-list .att-sm :is(.att-img, .att-file, .att-doc) { border-bottom-left-radius: 0; border-bottom-right-radius: 0; transition: transform .15s ease, border-radius .15s; }
 .att-tab-list .att-sm :is(.att-img, .att-file, .att-doc):is(:hover, :focus-visible) { transform: translateY(-11px); border-radius: 5px; }
-.detail-head { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.detail-head { position: relative; display: flex; align-items: center; gap: 12px; margin-bottom: 6px; }
 /* 역할 이름은 오른쪽 버튼(크게 · 중단 · 제거)과 같은 높이 칸에 아래쪽을 맞춰 둔다 */
 .detail-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; height: var(--dt-h, 34px); }
-.detail-title strong { font-size: 20px; line-height: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 줄 높이 1(20px)이면 글자(24px)의 g·y·p 아래가 넘침 자르기에 잘렸다 → 26px. 헤더 줄(34px) 안이라 헤더 높이는 그대로 */
+.detail-title strong { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ---------- 미터: 컨텍스트 · 5시간 · 주간 (오른쪽 — 보통은 '크게' 버튼 왼쪽, 크게 보기에선 '닫기' 버튼 왼쪽) ---------- */
 .meters { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--text-2); }
 .meters:empty { display: none; }
@@ -659,8 +660,21 @@ body.term-full .side-grip { left: -6px; }
 /* ---------- 세션 프로파일 ----------
    차트 색: dataviz 기준 팔레트 dark 1~3번(검증 통과 — 패널 면 #15171d 대비, CVD all-pairs ΔE ≥ 9.4) */
 :root { --s-read: #3987e5; --s-write: #199e70; --s-new: #d95926; --s-out: #9085e9; --grid: rgb(var(--ink) / .07); }
-.profile { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.profile { display: flex; flex-direction: column; gap: 12px; }
 .profile-head { display: flex; align-items: baseline; gap: 10px; }
+/* 헤더 📊 버튼으로 여는 보기 — 채팅 보기(.chat-view, z 5)처럼 .term-stage 위를 덮는다. 터미널은 뒤에서 크기 그대로(pty resize 없음).
+   바탕은 상세 패널과 같은 면 — 카드 색이 그 바탕에 맞춰져 있다. 내용이 길면 이 안에서 스크롤 */
+#profile { position: absolute; inset: 0; z-index: 5; overflow-y: auto; overscroll-behavior: contain; padding: 4px 6px 10px;
+  background: linear-gradient(var(--surface), var(--surface)), var(--bg); scrollbar-gutter: stable; } /* 불투명 — 테마의 --surface 가 투명(글래스)이어도 뒤 CLI · 채팅이 비치지 않게 --bg 를 깐다 */
+/* 터미널 칸 여백(8px)도 같은 면으로 — 어두운 터미널 테마에서 프로파일 둘레에 검은 테가 남지 않게. 넘친 xterm 줄은 잘라 둔다 */
+.term-wrap.profiling { background: linear-gradient(var(--surface), var(--surface)), var(--bg); }
+.term-wrap.profiling .term-stage { overflow: hidden; }
+#profile .profile-head { position: sticky; top: -4px; z-index: 1; margin: -4px -6px 0; padding: 8px 6px 8px; align-items: center; background: inherit; }
+#profile .profile-head h2 { flex: none; }
+#profile-model { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prof-x { margin-left: auto; flex: none; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--dim); font-size: 13px; cursor: pointer; }
+.prof-x:hover { background: var(--surface-2); color: var(--text); }
+.btn-prof.on { background: color-mix(in srgb, var(--accent) 18%, var(--surface-3)); border-color: color-mix(in srgb, var(--accent) 65%, transparent); color: var(--accent-hi); }
 .profile-head h2 { margin: 0; font-size: 14px; font-weight: 650; }
 .profile-head span { color: var(--dim); font: 12px var(--mono); }
 .profile-note { margin: 0; color: var(--dim); font-size: 11.5px; }
@@ -1221,14 +1235,6 @@ body.resizing-term { cursor: row-resize; user-select: none; }
 .side-resizer:hover i, .side-resizer.dragging i { background: color-mix(in srgb, var(--accent) 60%, transparent); }
 .side-resizer:hover i::after, .side-resizer.dragging i::after { background: var(--accent); border-color: var(--accent); opacity: 1; }
 
-/* ---------- 세션 프로파일 접기 ---------- */
-.profile-head { cursor: pointer; user-select: none; border-radius: 8px; margin: -4px -6px; padding: 4px 6px; }
-.profile-head:hover { background: var(--surface-2); }
-.profile-head .chev { color: var(--dim); font-size: 12px; transition: transform .2s; }
-.profile.collapsed .profile-head .chev { transform: rotate(-90deg); }
-#profile-mini { display: none; margin-left: auto; color: var(--text-2) !important; font: 12px var(--mono); }
-.profile.collapsed #profile-mini { display: inline; }
-.profile.collapsed > :not(.profile-head) { display: none; }
 
 /* ---------- 터미널 테두리 = 선택한 워커의 캐릭터 색 ---------- */
 .term-wrap:not(.full) {
@@ -1460,6 +1466,7 @@ html[data-char="clawd-white"] :is(.node, .dchip, .term-wrap) { --avatar: var(--c
    숫자 아래 얇은 색 막대, 따뜻한 격자. 맨 아래 안내는 복숭아색 띠에 코랄 글자 */
 /* CLI·세션 프로파일이 든 상세 패널 바탕은 참고 이미지 카드 바탕(#f6f5ee, 점 찍은 곳에서 추출)으로 — 크림보다 덜 노란 웜 화이트 */
 :root[data-theme="light"] .detail, :root[data-theme="light"] .att-tab-in { background: #f6f5ee; }
+:root[data-theme="light"] :is(#profile, .term-wrap.profiling) { background: #f6f5ee; }
 :root[data-theme="light"] .profile { --card: #fefefc; --peach: #f8e6da; --coral: #c8623f; }
 :root[data-theme="light"] :is(.kpi, .chart-card) {
   background: var(--card); border-color: rgb(var(--ink) / .12); border-radius: 10px;
@@ -1865,7 +1872,6 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 
 /* 접기 화살표: 글자 크기만 한 정사각형 가운데에 두어 제자리에서 돈다 — 줄 높이만 한 칸의 왼쪽 아래에 있으면
    회전 중심(칸 가운데)에서 벗어나 접을 때 ▸ 가 아래로 처져 보였다 */
-.profile-head .chev { display: inline-grid; place-items: center; width: 12px; height: 12px; line-height: 1; vertical-align: middle; position: relative; top: -1px; }
 
 /* ---------- 꾸미기 메뉴: 구역 제목 · 테마 견본 ---------- */
 .pop-h { padding: 6px 10px 3px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: .02em; }
@@ -2024,7 +2030,7 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
   /* 헤더 상태 칩은 자리가 모자라 글자가 세로로 접혔다 — 결정 대기(눌러야 할 것)만 남긴다 */
   .stat:not(.hot) { display: none; }
   .stat.hot { padding: 4px 9px; gap: 5px; white-space: nowrap; }
-  .detail { padding: 12px 10px 14px; }
+  .detail { padding: 6px 10px 14px; }
   .detail-head { flex-wrap: wrap; gap: 8px 10px; }
   .detail-title { flex: 1 1 calc(100% - 60px); }
   .detail-head .btn { flex: 1 1 0; min-width: 0; padding-left: 6px; padding-right: 6px; }
@@ -3040,6 +3046,7 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 /* 켜면 textarea 는 숨기고(값의 원본으로는 그대로 쓴다) 같은 자리에 편집기를 둔다 */
 .cv-box.cv-rich-on > textarea { display: none !important; }
 .cv-box.cv-rich-on .mf-prev { display: none; }
+.cv-fmt .cv-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; margin: 0 6px 0 0; padding: 0; gap: 10px; flex-wrap: nowrap; white-space: nowrap; } /* 좁으면 안내가 먼저 줄어 잘린다 — 버튼을 밀어내지 않게 */ /* 전송·개행·중단 안내 — 툴바 오른쪽 '마크다운으로 보기' 왼쪽에 (mdinput.js) */
 .cv-fmt .mf-rich { width: auto; padding: 0 8px; display: inline-flex; gap: 5px; font-size: 11.5px; font-weight: 600; }
 .cv-rich { flex: 1; min-width: 0; }
 .cv-rich-ed { outline: none; padding: 4px 0; min-height: 29.6px; max-height: min(70vh, calc(1.6em * 30 + 8px)); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); line-height: 1.6; cursor: text; }

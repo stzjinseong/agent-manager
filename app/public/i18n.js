@@ -644,6 +644,8 @@ const EN = {
   '추가 : Alt(⌘)+Enter\n개행 : Enter\n*CLI에서도 동일하게 작동': 'Add: Alt(⌘)+Enter\nNew line: Enter\n*Works the same in the CLI',
   '위아래로 끌어 터미널 높이 조절 · 더블클릭: 기본 높이': 'Drag up/down to resize the terminal · double-click: default height',
   '세션 프로파일': 'Session profile',
+  '세션 프로파일 — 토큰·비용·도구 사용 (다시 누르면 원래 화면으로)': 'Session profile — tokens, cost, tool use (click again to go back)',
+  '닫기 — 원래 화면으로': 'Close — back to the previous view',
   '턴별 입력 토큰': 'Input tokens per turn',
   '최근 20턴': 'last 20 turns',
   '턴별 출력 토큰': 'Output tokens per turn',
