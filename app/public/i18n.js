@@ -645,7 +645,7 @@ const EN = {
   '위아래로 끌어 터미널 높이 조절 · 더블클릭: 기본 높이': 'Drag up/down to resize the terminal · double-click: default height',
   '세션 프로파일': 'Session profile',
   '음성 입력 — 말하면 입력칸에 적어요 · 다시 누르면 멈춤': 'Voice input — speak to type into the box · click again to stop',
-  '말을 마치면 Claude(Haiku)가 맞춤법 · 띄어쓰기 · 군더더기 말 · 개발 용어를 다듬어요. 워커 세션과 따로 돌고, 구독 사용량을 아주 조금 써요': 'When you finish, Claude (Haiku) tidies spelling, spacing, filler words and dev terms. Runs apart from the worker session and uses a tiny bit of your plan usage',
+  '말을 마치면 Claude(Sonnet)가 맞춤법 · 띄어쓰기 · 군더더기 말 · 개발 용어를 다듬어요. 워커 세션과 따로 돌고, 구독 사용량을 아주 조금 써요': 'When you finish, Claude (Sonnet) tidies spelling, spacing, filler words and dev terms. Runs apart from the worker session and uses a tiny bit of your plan usage',
   'Claude 교정': 'Claude cleanup',
   '듣는 중… 다 말했으면 {mic} 또는 Enter': 'Listening… press {mic} or Enter when done',
   '음성 입력': 'Voice input',

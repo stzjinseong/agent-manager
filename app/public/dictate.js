@@ -1,6 +1,6 @@
 // ---------- 채팅 입력칸 받아쓰기 (🎤) ----------
 // 툴바 🎤 (또는 Alt+V · 맥 ⌥V)를 누르고 말하면 브라우저 음성 인식(Web Speech API)이 받아 적은 글이 입력칸 커서 자리에 실시간으로 들어간다.
-// 다시 누르면 멈추고, 'Claude 교정'이 켜져 있으면 받아 적은 부분만 서버(/api/dictate/fix → app/dictate.js, claude -p Haiku)로 다듬어 바꾼다.
+// 다시 누르면 멈추고, 'Claude 교정'이 켜져 있으면 받아 적은 부분만 서버(/api/dictate/fix → app/dictate.js, claude -p Sonnet)로 다듬어 바꾼다.
 // 바로 보내지 않는다 — 입력칸에 넣어 두기만 하고, '원래 글로'로 교정 전 글로 되돌릴 수 있다.
 // - Chrome · Edge · 맥 Safari 에서 된다(Chrome 은 음성을 Google 로 보내 인식, Safari 는 Apple). Firefox 는 API 가 없어 버튼을 숨긴다
 // - 마이크는 보안 출처(127.0.0.1 · localhost · https)에서만 열린다 — 다른 기기에서 http 로 접속하면 브라우저가 막는다
@@ -133,7 +133,7 @@
   // ---- 안내 띠 ----
   function paintBand() {
     if (mode === 'idle') { band.hidden = true; band.innerHTML = ''; return; }
-    const chk = `<label class="dc-fix" title="${esc(_t('말을 마치면 Claude(Haiku)가 맞춤법 · 띄어쓰기 · 군더더기 말 · 개발 용어를 다듬어요. 워커 세션과 따로 돌고, 구독 사용량을 아주 조금 써요'))}"><input type="checkbox" data-dc="fix"${fixOn ? ' checked' : ''}><span>${esc(_t('Claude 교정'))}</span></label>`;
+    const chk = `<label class="dc-fix" title="${esc(_t('말을 마치면 Claude(Sonnet)가 맞춤법 · 띄어쓰기 · 군더더기 말 · 개발 용어를 다듬어요. 워커 세션과 따로 돌고, 구독 사용량을 아주 조금 써요'))}"><input type="checkbox" data-dc="fix"${fixOn ? ' checked' : ''}><span>${esc(_t('Claude 교정'))}</span></label>`;
     let html = '';
     if (mode === 'listen') html = `<span class="dc-dot"></span><span class="dc-t">${esc(_t('듣는 중… 다 말했으면 {mic} 또는 Enter')).replace('{mic}', `<i class="dc-mic" aria-label="${esc(_t('음성 입력'))}">${MIC}</i>`)} <small>${esc(_t('Esc 교정 없이 멈춤'))}</small></span>${chk}<button type="button" class="cv-act" data-dc="stop">${esc(_t('멈춤'))}</button>`;
     else if (mode === 'fixing') html = `<span class="dc-spin"></span><span class="dc-t">${esc(_t('Claude 가 다듬는 중…'))}</span><button type="button" class="cv-act" data-dc="skip">${esc(_t('교정 건너뛰기'))}</button>`;

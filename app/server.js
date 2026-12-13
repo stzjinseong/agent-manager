@@ -2669,7 +2669,7 @@ const server = http.createServer(async (req, res) => {
     const r = await userProfile.llmRun({ days: Number(body.days) || 0, lang: body.lang === 'en' ? 'en' : 'ko', claudeBin: CLAUDE_BIN });
     return json(res, r.error ? 500 : 200, r);
   }
-  // 받아쓰기 교정(채팅 입력칸 🎤) — 워커 세션과 따로 claude -p 한 번(Haiku). 워커 이름 · 폴더 · 브랜치를 용어 교정 단서로 붙인다
+  // 받아쓰기 교정(채팅 입력칸 🎤) — 워커 세션과 따로 claude -p 한 번(Sonnet). 워커 이름 · 폴더 · 브랜치를 용어 교정 단서로 붙인다
   if (req.method === 'POST' && p === '/api/dictate/warm') {
     const body = await readBody(req);
     return json(res, 200, warmDictation({ claudeBin: CLAUDE_BIN, lang: body.lang === 'en' ? 'en' : 'ko' }));
