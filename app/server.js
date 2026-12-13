@@ -16,6 +16,7 @@ import { createProfile, readProfile, profileSummary, profileLite, runningSubagen
 import { createProgress, isCommit } from './progress.js';
 import { createPins } from './pins.js';
 import { createUserProfile } from './userprofile.js';
+import { fixDictation } from './dictate.js';
 import { createRoleStats } from './rolestats.js';
 import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
@@ -480,7 +481,7 @@ function checkInterrupted(w) {
 
 // 서버 코드가 켜진 뒤 바뀌었는지 — 화면은 새로고침마다 새 코드를 받지만 서버는 재시작해야 바뀐다.
 // 어긋나면 새 화면이 모르는 API 를 부르다 404 가 나므로, 화면에 "서버 재시작 필요"를 띄우게 알려 준다
-const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js'].map((f) => path.join(APP_DIR, f));
+const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js', 'dictate.js'].map((f) => path.join(APP_DIR, f));
 const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const BOOT_MTIMES = SERVER_FILES.map(mtimeOf);
 let staleCache = { at: 0, value: false };
@@ -2264,6 +2265,7 @@ const STATIC = {
   '/snow.js': ['public/snow.js', 'text/javascript; charset=utf-8'],
   '/mdinput.js': ['public/mdinput.js', 'text/javascript; charset=utf-8'],
   '/richinput.js': ['public/richinput.js', 'text/javascript; charset=utf-8'],
+  '/dictate.js': ['public/dictate.js', 'text/javascript; charset=utf-8'],
   '/style.css': ['public/style.css', 'text/css; charset=utf-8'],
   '/vendor/xterm.js': ['node_modules/@xterm/xterm/lib/xterm.js', 'text/javascript'],
   '/vendor/xterm.css': ['node_modules/@xterm/xterm/css/xterm.css', 'text/css'],
@@ -2666,6 +2668,14 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     const r = await userProfile.llmRun({ days: Number(body.days) || 0, lang: body.lang === 'en' ? 'en' : 'ko', claudeBin: CLAUDE_BIN });
     return json(res, r.error ? 500 : 200, r);
+  }
+  // 받아쓰기 교정(채팅 입력칸 🎤) — 워커 세션과 따로 claude -p 한 번(Haiku). 워커 이름 · 폴더 · 브랜치를 용어 교정 단서로 붙인다
+  if (req.method === 'POST' && p === '/api/dictate/fix') {
+    const body = await readBody(req);
+    const w = workers.get(String(body.id || ''));
+    const ctx = w ? { role: w.name, folder: w.cwd ? path.basename(w.cwd) : '', branch: branchOf.get(w.cwd)?.name || '' } : {};
+    const r = await fixDictation({ claudeBin: CLAUDE_BIN, text: body.text, lang: body.lang === 'en' ? 'en' : 'ko', ctx });
+    return json(res, r.error ? (r.error === 'empty' ? 400 : 500) : 200, r);
   }
   if (req.method === 'POST' && p === '/api/themes') {
     const { id } = await readBody(req);

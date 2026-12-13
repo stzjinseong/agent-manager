@@ -477,6 +477,15 @@
   ta.setSelectionRange = function (s, e) { if (!isOn()) return natSel.apply(this, arguments); editor.commands.setTextSelection({ from: mdToPos(cur.map, s), to: mdToPos(cur.map, e ?? s) }); };
   ta.focus = function (o) { if (!isOn()) return natFocus.call(this, o); editor.view.focus(); if (!o?.preventScroll) editor.commands.scrollIntoView(); }; // 바로 포커스(commands.focus 는 한 프레임 늦어 이어서 부른 코드가 포커스를 못 봤다)
   ta._richEl = null;
+  // 마크다운 위치 [a, b) → 편집기 화면의 DOM Range — 받아쓰기 교정 형광펜(dictate.js, CSS Custom Highlight)이 쓴다
+  ta._richDomRange = (a, b) => {
+    if (!isOn()) return null;
+    try {
+      const v = editor.view, f = v.domAtPos(mdToPos(cur.map, a)), t = v.domAtPos(mdToPos(cur.map, b)), r = document.createRange();
+      r.setStart(f.node, f.offset); r.setEnd(t.node, t.offset);
+      return r;
+    } catch { return null; }
+  };
   // ↑ 지난 지시 · ↓ Backlog: 커서가 화면상 맨 윗줄 · 맨 아랫줄인지(app.js caretOnFirstLine)
   ta._caretLine = (which) => {
     if (!isOn()) return null;

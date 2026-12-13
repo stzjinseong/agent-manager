@@ -42,7 +42,7 @@
   const hint = chatForm.querySelector('.cv-hint');
   function paintBar() {
     bar.setAttribute('aria-label', T('서식'));
-    bar.innerHTML = TOOLS.map((t) => (t === '|' ? '<span class="mf-sep"></span>'
+    bar.innerHTML = (window.dictation?.btn?.() || '') + TOOLS.map((t) => (t === '|' ? '<span class="mf-sep"></span>'
       : `<button type="button" tabindex="-1" data-mf="${t[0]}" title="${esc(T(t[2]) + (t[3] ? ` (${keyName(t[3])})` : ''))}" aria-label="${esc(T(t[2]))}">${t[1]}</button>`)).join('')
       + `<span class="mf-grow"></span>${richBtn()}`;
     if (hint) bar.querySelector('.mf-rich').before(hint);

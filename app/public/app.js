@@ -6489,6 +6489,7 @@ onEnterKey(chatForm.text, () => chatForm.requestSubmit());
 // 보내기 두 갈래(입력칸 오른쪽 버튼): 바로 전송(작업 중이어도 지금 CLI 에) · Backlog(나중에 할 작업 — 자동 실행 안 됨, ▶ 로 바로 전송).
 // 입력칸 Enter 는 바로 전송. 입력칸에서 Tab 이면 두 버튼을 차례로(마지막 다음은 첫 버튼), Shift+Tab 은 반대 방향, 입력칸으로는 /
 async function chatSend(mode) {
+  window.dictation?.cancel(); // 받아쓰는 중에 보내면 듣기를 끊고 지금 글 그대로 보낸다(dictate.js)
   const ta = chatForm.text, text = ta.value.trim();
   const w = state.workers.find((x) => x.id === selected);
   if (!text || !w || ta.readOnly) return;
