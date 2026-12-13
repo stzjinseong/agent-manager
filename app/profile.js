@@ -61,6 +61,15 @@ function chipArg(name, inp) {
   const s = inp.command || inp.pattern || inp.url || inp.description || inp.query || inp.prompt || inp.skill || '';
   return String(s).split('\n')[0].slice(0, 60) || null;
 }
+// 칩 툴팁에 보일 전체 값 — 칩엔 파일 이름 · 명령 첫 줄 60자만 보여서 경로 · 명령이 잘렸다. 전체 경로 · 명령(8줄 · 500자까지). 칩 글과 같으면 넣지 않는다
+function chipFull(name, inp, arg) {
+  const s = String(inp.file_path || inp.notebook_path || inp.path || inp.command || inp.pattern || inp.url || inp.description || inp.query || inp.prompt || inp.skill || '');
+  const lines = s.split('\n');
+  let full = lines.slice(0, 8).join('\n');
+  if (full.length > 500) full = `${full.slice(0, 500)}…`;
+  else if (lines.length > 8) full += '\n…';
+  return full && full !== arg ? full : undefined;
+}
 
 const empty = () => Object.fromEntries(KEYS.map((k) => [k, 0]));
 
@@ -299,7 +308,7 @@ function apply(p, e, line) {
   }
   for (const b of m.content || []) {
     if (b.type !== 'tool_use' || p.toolTurn.has(b.id)) continue;
-    const ci = chatPush(p, { k: 't', ts, id: b.id, name: b.name?.startsWith('mcp__') ? `MCP · ${b.name.split('__')[1]}` : b.name, arg: chipArg(b.name, b.input || {}) });
+    const ci = chatPush(p, { k: 't', ts, id: b.id, name: b.name?.startsWith('mcp__') ? `MCP · ${b.name.split('__')[1]}` : b.name, arg: chipArg(b.name, b.input || {}), full: chipFull(b.name, b.input || {}, chipArg(b.name, b.input || {})) });
     if (ci) p.chatTools.set(b.id, ci);
     p.toolTurn.set(b.id, target);
     target.tools++; p.sess.tools++;
