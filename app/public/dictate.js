@@ -298,7 +298,8 @@
   }, true);
 
   // 보내기 · 워커 전환 때 부른다 — 듣기를 끊고 교정 결과는 버린다(입력칸 글은 그대로)
-  function cancel() { if (rec) stopRec(true); if (mode !== 'idle') { fixSeq++; ta.readOnly = false; undo = null; setMode('idle'); } }
+  // 받아쓰는 중에 보냄(바로 전송 · Backlog) 등 — 듣기를 끊고, 미리 켠 교정 CLI 도 브라우저의 끝 알림을 기다리지 않고 바로 끈다
+  function cancel() { if (rec) stopRec(true); coolDown(); if (mode !== 'idle') { fixSeq++; ta.readOnly = false; undo = null; setMode('idle'); } }
   document.addEventListener('langchange', () => { paintBand(); window.mdInput?.paint?.(); });
 
   window.dictation = { btn, cancel, get mode() { return mode; } };
