@@ -618,6 +618,8 @@ function keepAtts(w, text) {
 }
 
 function setStatus(w, status, note) {
+  const busy = (s) => s === 'working' || s === 'decision';
+  if (busy(w.status) && !busy(status) && w.turnStartedAt) w.lastTurnMs = Date.now() - w.turnStartedAt;
   w.status = status;
   w.updatedAt = Date.now();
   if (note) pushLog(w, 'status', `${status}: ${note}`);

@@ -1054,8 +1054,10 @@ async function api(path, body) {
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const serverNow = () => Date.now() - clockSkew;
 function dur(t) {
-  if (!t) return '';
-  const s = Math.max(0, Math.round((serverNow() - t) / 1000));
+  return t ? durMs(serverNow() - t) : '';
+}
+function durMs(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
   if (s < 60) return _t('{s}초', { s });
   if (s < 3600) return _t('{m}분 {s}초', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') });
   return _t('{h}시간 {m}분', { h: Math.floor(s / 3600), m: Math.floor((s % 3600) / 60) });
@@ -1362,8 +1364,10 @@ function updateNode(node, w) {
   $('.pill', node).textContent = statusLabel(viewStatus(w));
   renderLinkCardBtn($('.node-link', node), w);
   const running = w.status === 'working' || w.status === 'decision';
+  const lastMs = w.lastTurnMs ?? (w.doneAt >= w.turnStartedAt ? w.doneAt - w.turnStartedAt : null);
   $('.meta', node).innerHTML =
-    `<span title="${_t(running ? '이번 턴 경과' : '마지막 갱신')}">⏱ <em data-since="${running ? w.turnStartedAt : w.updatedAt}"></em></span>` +
+    (running ? `<span title="${_t('지금 처리 중 - 경과 시간')}">⏱ <em data-since="${w.turnStartedAt}"></em></span>`
+      : `<span title="${_t('마지막 처리에 걸린 시간')}">⏱ <em>${lastMs != null ? durMs(lastMs) : '—'}</em></span>`) +
     `<span title="${_t('도구 사용 횟수')}">⚙ ${w.toolCount}</span>` +
     (w.profile?.turnCount ? costChip(w.profile) : '');
   // 이번(또는 마지막) 턴에 나온 최근 캡처를 무대 왼쪽 아래에 작게. 주소가 같으면 다시 그리지 않는다(깜빡임 방지)
