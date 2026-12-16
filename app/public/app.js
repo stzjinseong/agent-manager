@@ -1027,6 +1027,7 @@ function connect() {
     }
     else if (msg.type === 'clearScrollback' && msg.id === selected) term.write('\x1b[3J'); // /clear — 이전 대화 기록만 지움
     else if (msg.type === 'restored') chatRestored(msg);
+    else if (msg.type === 'cli-cleared') { if (msg.id === selected) toast(_t('CLI 입력창에 있던 글을 지우고 보냈습니다 — 지운 글은 타임라인에 있습니다'), 3500); }
   };
   ws.onopen = ((orig) => () => { if (serverDown) { location.reload(); return; } orig?.(); })(ws.onopen);
   ws.onclose = () => setTimeout(connect, 1000);
@@ -6548,7 +6549,7 @@ async function chatSend(mode) {
     if (r?.rejected) {
       toast(r.rejected === 'starting' ? _t('전송 실패 — 워커가 아직 시작 중입니다. 준비되면 다시 보내세요') : r.rejected === 'blocked'
         ? _t('전송 실패 — CLI 가 입력 대기 화면이 아닙니다(선택창, ! 셸 모드 등). 입력창으로 돌아온 뒤 다시 보내세요')
-        : _t('전송 실패 — CLI 입력창에 쓰던 글이 있습니다. 그 글을 보내거나 지운 뒤 다시 보내세요') + (r.seen ? ` · ${_t('감지한 글')}: "${r.seen}"` : ''), r.seen ? 8000 : 4500);
+        : _t('전송 실패 — CLI 입력창에 있는 글을 지우지 못했습니다. CLI 에서 지운 뒤 다시 보내세요') + (r.seen ? ` · ${_t('감지한 글')}: "${r.seen}"` : ''), r.seen ? 8000 : 4500);
       shake(ta);
       return;
     }

@@ -80,6 +80,7 @@ Click a card to open that worker below. It opens in **Chat** first; the **CLI | 
 - Scrolling up pins your hidden request at the top; when you are not at the bottom, a **↓** button appears above the input.
 - Images in answers (`![alt](path)`) and documents/captures Claude made show as cards in place (even documents outside the working folder). **가− 100% 가+** sets the text size.
 - When Claude Code shows a screen only the CLI can answer (the `/model` menu, the trust prompt for a new folder, …), the real terminal slides up under the chat with a **CLI is waiting for input** bar.
+- Sending from the chat clears any text left in the **CLI** input and sends only your chat message. The cleared text is kept in the timeline (up to 300 characters).
 - When the hidden side has unsent text, its toggle glows softly — in the chat view, when text sits in the **CLI** input (rarely a sent message gets stuck there); in the CLI view, when the **Chat** input has a draft.
 
 Switch to CLI for the plain Claude Code terminal.

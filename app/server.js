@@ -668,18 +668,27 @@ async function assignTask(w, text) {
 // 안쪽 대기열에 들어가 화면에서 뺄 수 없었다 — 들고 있는 동안은 채팅 보기에서 빼기 · Backlog 로 옮기기가 된다(unqueue · tomemo now).
 // 턴을 새로 세지 않으므로 상태·전송 확인은 건드리지 않는다.
 // 결정 대기(선택창)엔 글이 선택 키로 먹히고 시작 중엔 넣을 곳이 없어 받지 않는다. 종료 등 그 밖의 상태는 보통 지시로
-async function sendNow(w, text) {
+// fromChat: 사람이 채팅에서 보낸 글 — CLI 입력창에 남은 글을 지우고 보낸다. 아니면 그 글을 두고 거절한다
+async function sendNow(w, text, { fromChat = false } = {}) {
   text = String(text || '').trim();
   if (!text) return {};
   if (w.status === 'starting') return { rejected: 'starting' };
   if (w.status === 'decision') return { rejected: 'blocked' };
   if (!isIdle(w) && w.status !== 'working') return assignTask(w, text);
   await closeBtw(w); // 곁질문 답 창이 떠 있으면 키가 그 창에 먹힌다(붙여 넣은 글은 사라지고 창만 닫힘 — 실측) → 먼저 닫는다
-  const cli = await cliDraft(w);
+  let cli = await cliDraft(w);
+  const isBtw = BTW_RE.test(text);
+  if (fromChat && (cli.state === 'draft' || cli.covered)) {
+    if (w.status === 'working' && !isBtw) cli = { state: 'empty' }; // 실제로 넣을 때(flushNow) 지운다
+    else if (isIdle(w) && !isBtw && resubmitLeft(w, cli)) cli = { state: 'empty' };
+    else cli = await clearCliDraft(w, cli);
+  }
   if (cli.state !== 'empty') { logDraft(w, cli, 'reject'); return { rejected: cli.state, seen: seenDraft(cli) }; }
+  if (w.status === 'decision') return { rejected: 'blocked' };
+  if (!isIdle(w) && w.status !== 'working') return assignTask(w, text);
   // /btw(곁질문)는 클로드가 일하는 도중에 쓰는 명령 — 턴 사이(nowQ)로 미루면 뜻이 없다. 작업 중이어도 곧장 넣고, 턴을 세지 않는다
   // (UserPromptSubmit 이 오지 않고 대화 기록에도 안 남는다 — 답은 CLI 화면 위 창. watchBtw 가 화면에서 읽어 채팅에 따로 띄운다)
-  if (BTW_RE.test(text)) {
+  if (isBtw) {
     pasteInput(w, text);
     pushLog(w, 'status', `곁질문(/btw): ${text.replace(BTW_RE, '').trim()}`);
     watchBtw(w, text);
@@ -688,6 +697,7 @@ async function sendNow(w, text) {
   }
   if (w.status === 'working') {
     (w.nowQ ||= []).push(text);
+    if (fromChat) markChatText(w, text);
     pushLog(w, 'status', `작업 사이에 전달 대기: ${text}`);
     emitState();
     return {};
@@ -695,6 +705,63 @@ async function sendNow(w, text) {
   cancelDispatch(w);
   sendPrompt(w, text);
   return {};
+}
+// ---------- CLI 입력창에 남은 글 지우기 ----------
+// 나중에 넣을 글(nowQ · queue) 중 채팅에서 보낸 것. 워커 id → 글
+const chatTexts = new Map();
+function markChatText(w, text) {
+  if (!chatTexts.has(w.id)) chatTexts.set(w.id, new Set());
+  chatTexts.get(w.id).add(text);
+}
+const isChatText = (w, text) => Boolean(chatTexts.get(w.id)?.has(text));
+function unmarkChatText(w, text) {
+  const set = chatTexts.get(w.id);
+  if (set?.delete(text) && !set.size) chatTexts.delete(w.id);
+}
+// 앱이 넣었지만 Enter 가 먹지 않아 입력창에 남은 지시. 워커 id → { text: 보낸 글, seen: 입력창에서 읽은 글 }
+const leftSent = new Map();
+function resubmitLeft(w, cli) {
+  const left = leftSent.get(w.id);
+  leftSent.delete(w.id); // 다시 보내기는 한 번만 — 그래도 남으면 다음 전송이 지운다
+  if (left?.seen === cli.text) { submitLeft(w, left.text); return true; }
+  const now = nowLeft.get(w.id)?.find((t) => draftHas(t, cli.text));
+  if (!now) return false;
+  nowLeft.delete(w.id);
+  submitLeft(w, now);
+  return true;
+}
+// 앱이 방금 넣어 아직 Claude Code 가 받아 가는 중인 글이면 지우지 않는다
+const pastePending = (w, cli) => nowBusy.has(w.id)
+  || Boolean(w.sentPrompt && draftHas(w.sentPrompt.text, cli.text))
+  || Boolean(nowLeft.get(w.id)?.some((t) => draftHas(t, cli.text)));
+// Ctrl+C 는 작업 중이면 글을 지우는 대신 작업을 중단시킨다. Ctrl+U · Ctrl+K 는 글만 한 줄씩 지운다
+// 한 번에 많이 보내면(80자 실측) Claude Code 가 붙여넣기로 보고 무시한다
+const CLEAR_KEYS = '\x15\x0b'.repeat(8), CLEAR_GAP_MS = 80, CLEAR_MAX_MS = 4000, CLEAR_STALL = 5;
+const clearing = new Map(); // 워커 id → 진행 중인 지우기(동시에 온 전송이 같이 기다린다)
+function clearCliDraft(w, cli) {
+  if (clearing.has(w.id)) return clearing.get(w.id);
+  if (pastePending(w, cli)) return Promise.resolve(cli);
+  const run = (async () => {
+    const seen = (c) => c.covered?.text ?? c.text;
+    const first = cli, until = Date.now() + CLEAR_MAX_MS;
+    let same = 0;
+    while (cli.state !== 'empty' && same < CLEAR_STALL && Date.now() < until) {
+      if (!isIdle(w) && w.status !== 'working') return { state: 'blocked', text: '' };
+      if (cli.state === 'draft' || cli.covered) w.term.write(CLEAR_KEYS); // 다시 그리는 중이면 기다리기만
+      await new Promise((r) => setTimeout(r, CLEAR_GAP_MS));
+      const next = await cliDraft(w);
+      same = seen(next) === seen(cli) ? same + 1 : 0;
+      cli = next;
+    }
+    if (cli.state === 'empty') {
+      logDraft(w, first, 'clear');
+      pushLog(w, 'status', `CLI 입력창에 있던 글을 지우고 보냄: ${(first.covered || first).raw}`);
+      broadcast({ type: 'cli-cleared', id: w.id });
+    }
+    return cli;
+  })().finally(() => clearing.delete(w.id));
+  clearing.set(w.id, run);
+  return run;
 }
 // ---------- /btw 곁질문 답 읽기 ----------
 // 답은 대화 기록(jsonl)에 남지 않고 CLI 화면 위 창으로만 뜬다(실측 v2.1.317 — 창 아래 '↑/↓ to scroll · c to copy · f to fork · Esc to close').
@@ -824,9 +891,11 @@ async function flushNow(w) {
   nowBusy.add(w.id);
   let list = null;
   try {
-    const cli = await cliDraft(w);
-    if (cli.state !== 'empty' || w.status !== 'working') return;
+    let cli = await cliDraft(w);
+    if ((cli.state === 'draft' || cli.covered) && w.nowQ.some((t) => isChatText(w, t))) cli = await clearCliDraft(w, cli);
+    if (cli.state !== 'empty' || w.status !== 'working' || !w.nowQ.length) return;
     list = w.nowQ.splice(0);
+    for (const t of list) unmarkChatText(w, t);
     nowLeft.set(w.id, list);
     emitState();
     for (const text of list) {
@@ -889,7 +958,7 @@ function submitLeft(w, text) {
   w.term.write('\r');
   w.status = 'working';
   w.turnStartedAt = Date.now();
-  w.sentPrompt = { text, at: w.turnStartedAt, enterRetried: true };
+  w.sentPrompt = { text, at: w.turnStartedAt, enterRetried: true, resubmitted: true };
   pushLog(w, 'notice', '작업 사이에 전달한 글이 턴이 끝난 뒤에도 CLI 입력창에 남아 Enter 로 보냈습니다');
   emitState();
   clearTimeout(confirmTimers.get(w.id));
@@ -960,9 +1029,14 @@ function cancelDispatch(w) {
 // force: ▶ 1번 보내기 — 자동 투입을 끈 역할도 한 건 보낸다
 async function dispatchQueued(w, force = false) {
   if (!w.queue.length || !isIdle(w) || (!force && manualQueue(w))) return;
-  const cli = await cliDraft(w);
+  let cli = await cliDraft(w);
+  if ((cli.state === 'draft' || cli.covered) && isIdle(w) && isChatText(w, w.queue[0])) {
+    if (resubmitLeft(w, cli)) return; // 그 턴이 끝나면(Stop) 큐가 이어진다
+    cli = await clearCliDraft(w, cli);
+  }
   if (cli.state !== 'empty') { logDraft(w, cli, 'hold'); holdForDraft(w, cli.state, seenNote(cli)); emitState(); return cli.state; } // 'draft' | 'blocked' — 기다리는 이유
   if (!w.queue.length || !isIdle(w)) return;
+  unmarkChatText(w, w.queue[0]);
   sendPrompt(w, w.queue.shift());
 }
 // 입력창이 빌 때까지 1.5초마다 다시 본다. 사람이 그 글을 보내 턴이 시작되면 그만 — 그 턴이 끝날 때(Stop) 큐가 이어진다.
@@ -983,7 +1057,7 @@ function holdForDraft(w, state, note = '') {
     busy = false;
     if (cli.state !== 'empty' || !draftTimers.has(w.id)) return;
     stop();
-    if (w.queue.length && isIdle(w)) sendPrompt(w, w.queue.shift());
+    if (w.queue.length && isIdle(w)) { unmarkChatText(w, w.queue[0]); sendPrompt(w, w.queue.shift()); }
   }, 1500));
 }
 // 호스트 원본 화면에서 Claude 입력창(❯ 줄, 위아래 가로선 사이)을 찾아 상태를 본다.
@@ -1008,6 +1082,35 @@ function hostSnapshot(id, ms = 1500) {
 const BOX_RULE = /^\s*─{20,}|─\s*$/;
 const BELOW_BOX_MAX = 8;
 const STATUS_SCAN = 15; // 입력창 위로 진행 줄을 찾는 줄 수
+// 입력창(가로선 top ~ bottom)의 글. text: 빈칸 없이 · raw: 빈칸과 줄바꿈을 살린 글(기록용)
+function readBox(rows, top, bottom, at) {
+  let text = '', typed = '', raw = '';
+  for (let i = top + 1; i < bottom; i++) {
+    const line = rows[i];
+    raw += `${line.translateToString(true).slice(i === top + 1 ? at + 1 : 0).trim()}\n`;
+    for (let x = i === top + 1 ? at + 1 : 0; x < line.length; x++) {
+      const c = line.getCell(x);
+      if (!c?.getChars().trim() || c.isDim()) continue;
+      typed += c.getChars();
+      if (c.isFgDefault()) text += c.getChars();
+    }
+  }
+  // 아는 슬래시 명령은 이름만 색이 달라 기본 글자색으로는 안 잡힌다
+  return { text: typed.startsWith('/') ? typed : text, raw: raw.trim() };
+}
+// 글은 있는데 평소 입력창 모양이 아닌 화면이면 그 글: / · @ 목록이 입력창 아래에 펼쳐졌거나, 글이 길어 입력창 윗선이 화면 밖으로 나감
+function coveredDraft(rows, rule, below, last) {
+  const str = (i) => rows[i].translateToString(true);
+  if (below) {
+    const at = str(below[0] + 1).search(/[❯›>]/);
+    if (at < 0 || str(below[0] + 1).slice(0, at).trim()) return null;
+    const { text, raw } = readBox(rows, below[0], below[1], at);
+    return /[/@]/.test(text) ? { text, raw } : null;
+  }
+  if (rule.length !== 1 || last - rule[0] > BELOW_BOX_MAX) return null;
+  const lines = rows.slice(0, rule[0]).map((l) => l.translateToString(true));
+  return lines.some((l) => l) && lines.every((l) => !l || l.startsWith('  ')) ? { text: lines.join('').replace(/\s+/g, ''), raw: lines.map((l) => l.trim()).join('\n').trim() } : null;
+}
 async function cliDraft(w) {
   const snap = await hostSnapshot(w.id);
   if (!snap?.data || !snap.cols) return { state: 'empty', text: '' };
@@ -1020,24 +1123,17 @@ async function cliDraft(w) {
     while (last >= 0 && !rows[last].translateToString(true).trim()) last--;
     // 세션에 이름이 있으면 위쪽 선 끝에 이름이 붙는다("────── 메인 ─") — 선으로 시작하기만 하면 가로선으로 본다
     const rule = rows.map((l, i) => (BOX_RULE.test(l.translateToString(true)) ? i : -1)).filter((i) => i >= 0);
+    let below = null; // 아래에 다른 줄이 많은 가로선 쌍
     for (let k = rule.length - 1; k > 0; k--) {
       const top = rule[k - 1], bottom = rule[k];
       if (bottom - top < 2) continue;
-      if (last - bottom > BELOW_BOX_MAX) break;
+      if (last - bottom > BELOW_BOX_MAX) { below = [top, bottom]; break; }
       const first = rows[top + 1].translateToString(true);
       // 프롬프트는 ❯ — 유니코드 미지원으로 판단된 환경의 Claude 는 > (위 spawnWorker 의 TERM 이전에 띄운 워커). › 는 app.js PROMPT_RE 와 맞춤
       const at = first.search(/[❯›>]/);
       // 입력창 자리인데 프롬프트가 아니면(! 셸 모드 등) 지시를 넣으면 안 되는 상태
       if (at < 0 || first.slice(0, at).trim()) return { state: 'blocked', text: first.trim(), shown: true };
-      let text = '';
-      for (let i = top + 1; i < bottom; i++) {
-        const line = rows[i];
-        for (let x = i === top + 1 ? at + 1 : 0; x < line.length; x++) {
-          const c = line.getCell(x);
-          if (c && c.getChars().trim() && c.isFgDefault() && !c.isDim()) text += c.getChars();
-        }
-      }
-      text = text.trim();
+      const { text, raw } = readBox(rows, top, bottom, at);
       // 턴이 돌고 있다는 표시: 입력창 아래 상태줄의 'esc to interrupt'(옛 버전), 또는 입력창 위 진행 줄("✢ Garnishing… (1m 16s · ↓ 6k tokens)").
       // 끝나면 둘 다 사라지고 "✻ Baked for 6s · done …" 이 남는다(실측 v2.1.288·v2.1.296). 진행 줄과 입력창 사이에 할 일 목록 등이
       // 끼면 바로 위 두 줄 안에 없어서, 턴 도중에 '작업 표시 없음'으로 잘못 보고 입력 대기로 바꿔 다음 지시를 끼워 넣었다 →
@@ -1046,9 +1142,9 @@ async function cliDraft(w) {
       let busy = false;
       for (let i = bottom + 1; i <= last; i++) if (/esc to interrupt/i.test(line(i))) busy = true;
       for (let i = top - 1; i >= Math.max(0, top - STATUS_SCAN); i--) if (/^\s*[^\s⎿⏺…│|]\s+[^\s…].*…/.test(line(i))) busy = true;
-      return { state: text ? 'draft' : 'empty', text, busy };
+      return { state: text ? 'draft' : 'empty', text, raw, busy };
     }
-    return { state: 'blocked', text: '', shown: last >= 0 }; // shown: 화면에 뭔가 있음(시작 중 선택창 판단용)
+    return { state: 'blocked', text: '', shown: last >= 0, covered: coveredDraft(rows, rule, below, last) }; // shown: 화면에 뭔가 있음(시작 중 선택창 판단용)
   } catch { return { state: 'empty', text: '' }; } finally { t.dispose(); }
 }
 
@@ -1146,13 +1242,19 @@ async function confirmPrompt(w, at) {
   }
   if (inBox) {
     // 다시 눌러도 그대로 — 그 글이 곧 '쓰던 글'이니 사람이 보내거나 지우면 된다
+    if (!sent.resubmitted) leftSent.set(w.id, { text: sent.text, seen: cli.text });
+    nowToQueue(w, false);
     setStatus(w, 'idle', '업무 지시가 CLI 입력창에 남아 있음 — Enter 로 보내거나 지우세요');
+    afterTurn(w);
     return;
   }
   if (cli.state === 'draft') {
     // 보낸 글로 못 알아봤지만 입력창에 글이 있다 — 보내기 직전 비어 있던 입력창이니 방금 붙여 넣은 글이다.
     // 대기열에 되돌리면 입력창의 글과 사본이 따로 나가 같은 글이 두 번 들어간다(실측 11-22 W9)
+    if (!sent.resubmitted) leftSent.set(w.id, { text: sent.text, seen: cli.text });
+    nowToQueue(w, false);
     setStatus(w, 'idle', '업무 지시가 CLI 입력창에 남은 것 같음 — Enter 로 보내거나 지우세요' + seenNote(cli));
+    afterTurn(w);
     return;
   }
   w.queue.unshift(sent.text);
@@ -1243,6 +1345,7 @@ function onHook(w, ev, res) {
       w.turnStartedAt = Date.now();
       w.notice = null;
       w.sentPrompt = null; // 투입 확인
+      leftSent.delete(w.id);
       retryText.delete(w.id);
       cancelDispatch(w); // 투입 대기 중에 사람이 CLI 로 먼저 보냈다
       progress.open(w);
@@ -2237,6 +2340,8 @@ function forgetWorker(w) {
   for (const id of w.links || []) { const x = workers.get(id); if (x) links.unlink(w, x); }
   hostSend({ op: 'forget', id: w.id });
   workers.delete(w.id);
+  chatTexts.delete(w.id);
+  leftSent.delete(w.id);
   // 워커 id 를 키로 쓰는 보조 맵들 — 지우지 않으면 워커를 갈아 쓸수록 조금씩 계속 늘었다
   for (const m of [escAt, stuckMisses, retryText]) m.delete(w.id);
   for (const k of statusLineOf.keys()) if (k.startsWith(`${w.id}:`)) statusLineOf.delete(k);
@@ -2856,7 +2961,7 @@ const server = http.createServer(async (req, res) => {
     const w = workers.get(m[1]);
     if (!w) return json(res, 404, { error: 'no worker' });
     const body = await readBody(req);
-    if (m[2] === 'task') return json(res, 200, { ok: true, ...(await (body.mode === 'now' ? sendNow(w, body.text) : assignTask(w, body.text))) });
+    if (m[2] === 'task') return json(res, 200, { ok: true, ...(await (body.mode === 'now' ? sendNow(w, body.text, { fromChat: true }) : assignTask(w, body.text))) });
     if (m[2] === 'interrupt' && w.status !== 'exited') {
       // 2초 안에 다시 온 Esc 는 버린다 — 빈 입력창에서 Esc 두 번이면 Claude Code 가 되감기(Rewind) 메뉴를 연다.
       // 실측: 중단 기록이 남지 않아 '작업 중'에 머문 사이 화면 Esc 30번이 14초 동안 그대로 들어가 Rewind 메뉴가 떠 입력이 막혔다
@@ -2881,6 +2986,7 @@ const server = http.createServer(async (req, res) => {
       const i = text == null ? idx : arr[idx] === text ? idx : arr.indexOf(text);
       if (!(i >= 0 && i < arr.length)) return json(res, 409, { error: '이미 CLI 로 보낸 지시입니다' });
       const [q] = arr.splice(i, 1);
+      unmarkChatText(w, q);
       if (m[2] === 'tomemo') {
         (config.memos[w.name] ||= []).push({ id: `m${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, text: q, createdAt: Date.now() });
         pushLog(w, 'status', `대기열 → 나중에 할 작업: ${q}`);
