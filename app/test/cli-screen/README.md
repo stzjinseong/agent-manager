@@ -17,3 +17,12 @@ CLI 선택창 · 메뉴를 채팅 카드로 조작하는 기능(`app/public/clis
 3. 쓰는 동안 공통 카드로 넘어간 화면은 앱 데이터 폴더의 `cli-screens.json` 에 쌓인다(버전 · 명령 · 제목 · 키 이름만, 화면 글은 없음).
 
 실제 CLI TC 는 로그인된 계정으로 Haiku 를 몇 번 부르고, 임시 폴더 하나(`am-cli-screen-test`)를 신뢰한 폴더로 남긴다.
+
+## 채팅 / 목록에 빠진 명령 (`/cm-update-command`)
+
+| 실행 | 보는 것 |
+|---|---|
+| `node app/test/cli-screen/commands-check.mjs` | CLI `/help` 명령 탭과 `/` 목록(`app/slashcmds.js`)을 비교해 빠진 명령을 JSON 으로 |
+| `node app/test/cli-screen/real-test.mjs --cmds=a,b` | 그 명령들만 채팅으로 띄워 카드가 뜨고 닫히는지 |
+
+넣지 않기로 한 명령은 `commands-ignore.json` 에 `{ "이름": "이유" }` 로 적어 다음 점검에서 빼 둔다.

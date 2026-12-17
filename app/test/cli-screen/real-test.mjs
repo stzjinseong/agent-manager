@@ -8,7 +8,10 @@ import { fileURLToPath } from 'node:url';
 import { startApp, attach, until, sleep, suite, transcriptPath } from '../cli-draft/harness.mjs';
 import { open } from '../chat-input/cdp.mjs';
 
-const args = process.argv.slice(2), update = args.includes('--update'), only = args.find((a) => !a.startsWith('--'));
+const args = process.argv.slice(2), update = args.includes('--update');
+// --cmds a,b,c: 그 명령들만 띄워 본다(새 명령 점검 — /cm-update-command). 기준값은 바꾸지 않는다
+const pick = args.find((a) => a.startsWith('--cmds='))?.slice(7).split(',').map((x) => x.trim().replace(/^\//, '')).filter(Boolean);
+const only = pick ? 'S ' : args.find((a) => !a.startsWith('--'));
 const t = suite('실제 CLI 카드', only);
 const dir = path.join(fs.realpathSync(os.tmpdir()), 'am-cli-screen-test'), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'am-cli-real-'));
 fs.mkdirSync(dir, { recursive: true });
@@ -39,7 +42,7 @@ await t.run('R01 처음 여는 폴더 확인을 카드에서', async (ok) => {
 await idle(); await sleep(1000);
 await chat('Reply with only ok'); await until(async () => (await W()).status === 'done', 40_000); await sleep(800);
 
-const CMDS = 'model effort fast config permissions mcp hooks plugin memory resume rewind export status usage context help tasks theme skills stats feedback sandbox add-dir mobile chrome agents output-style'.split(' ');
+const CMDS = pick || 'model effort fast config permissions mcp hooks plugin memory resume rewind export status usage context help tasks theme skills stats feedback sandbox add-dir mobile chrome agents output-style'.split(' ');
 const base = fs.existsSync(BASE) ? JSON.parse(fs.readFileSync(BASE, 'utf8')) : {}, seen = {};
 for (const name of CMDS) await t.run(`S ${name}`, async (ok) => {
   await idle();
