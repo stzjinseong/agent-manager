@@ -73,13 +73,13 @@ Click a card to open that worker below. It opens in **Chat** first; the **CLI | 
 ![Chat view](docs/screenshots/en/chat.png)
 
 - **Send now** sends right away. If Claude is busy, it goes in at the next gap between tools; until then it waits under the **Waiting · not read by Claude yet** line, where you can remove it or move it to Backlog.
-- Permission requests appear at the end of the chat as an **Allow · Deny · Choose in CLI** card; questions (AskUserQuestion) and plan approvals appear as cards above the input. The worker card turns **needs decision** and the browser tab icon gets a dot.
+- Permission requests, questions (AskUserQuestion) and plan approvals appear as cards above the input. Permission cards offer every choice the CLI does (including don't ask again). The worker card turns **needs decision** and the browser tab icon gets a dot.
 - While working, **what Claude is doing now** (its latest thinking) is shown. Background commands that keep running, like servers, are listed as **long-running processes**.
 - Input shortcuts: `/` autocompletes slash commands (from that worker's Claude Code) · **↑** messages sent in this session · **↓** take from Backlog · **Esc** interrupts (your message comes back to the input).
 - Select text in a Claude answer to get **1 Ask · 2 Insert · 3 Copy** (number keys work too).
 - Scrolling up pins your hidden request at the top; when you are not at the bottom, a **↓** button appears above the input.
 - Images in answers (`![alt](path)`) and documents/captures Claude made show as cards in place (even documents outside the working folder). **가− 100% 가+** sets the text size.
-- When Claude Code shows a screen only the CLI can answer (the `/model` menu, the trust prompt for a new folder, …), the real terminal slides up under the chat with a **CLI is waiting for input** bar.
+- When Claude Code opens a picker or menu (`/model`, `/config`, the trust prompt for a new folder, …), a **CLI is waiting for input** card shows it. Click to choose from lists; other screens are shown as is, with key buttons and a text field. Only full-screen programs such as an external editor need **Open in CLI**.
 - Sending from the chat clears any text left in the **CLI** input and sends only your chat message. The cleared text is kept in the timeline (up to 300 characters).
 - When the hidden side has unsent text, its toggle glows softly — in the chat view, when text sits in the **CLI** input (rarely a sent message gets stuck there); in the CLI view, when the **Chat** input has a draft.
 

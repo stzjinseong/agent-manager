@@ -74,7 +74,7 @@ export async function attach(app, id) {
     for (let i = top + 1; i < bottom; i++) for (let x = i === top + 1 ? at + 1 : 0; x < 110; x++) { const c = b.getLine(b.baseY + i).getCell(x); if (c?.getChars().trim() && !c.isDim()) s += c.getChars(); }
     return s;
   };
-  return { term, write, paste: (s) => write(`\x1b[200~${s}\x1b[201~`), rows, box, events, log: () => log, close: () => ws.close() };
+  return { term, write, paste: (s) => write(`\x1b[200~${s}\x1b[201~`), rows, box, events, log: () => log, resize: (cols, n) => { term.resize(cols, n); ws.send(JSON.stringify({ type: 'resize', id, cols, rows: n })); }, close: () => ws.close() };
 }
 
 export async function until(fn, ms = 30_000, gap = 150) {

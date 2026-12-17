@@ -1,0 +1,110 @@
+{
+ "model": {
+  "kind": "list",
+  "title": "Select model"
+ },
+ "effort": {
+  "kind": "screen",
+  "title": "Effort"
+ },
+ "fast": {
+  "kind": "screen",
+  "title": "↯ Fast mode"
+ },
+ "config": {
+  "kind": "list",
+  "title": "Settings Status Config Usage Stats"
+ },
+ "permissions": {
+  "kind": "list",
+  "title": "Permissions Recently blocked Allow Ask Deny Auto mode Workspace"
+ },
+ "mcp": {
+  "kind": "list",
+  "title": "MCP servers"
+ },
+ "hooks": {
+  "kind": "list",
+  "title": "Hooks"
+ },
+ "plugin": {
+  "kind": "list",
+  "title": "Plugins Discover Installed Built-in Marketplaces Errors Stats"
+ },
+ "memory": {
+  "kind": "screen",
+  "title": "Memory"
+ },
+ "resume": {
+  "kind": "list",
+  "title": "Resume session"
+ },
+ "rewind": {
+  "kind": "list",
+  "title": "Rewind"
+ },
+ "export": {
+  "kind": "list",
+  "title": "Export conversation"
+ },
+ "status": {
+  "kind": "screen",
+  "title": "Settings Status Config Usage Stats"
+ },
+ "usage": {
+  "kind": "screen",
+  "title": ""
+ },
+ "context": {
+  "kind": "none",
+  "title": ""
+ },
+ "help": {
+  "kind": "screen",
+  "title": "Help General Commands Custom commands"
+ },
+ "tasks": {
+  "kind": "list",
+  "title": "Background"
+ },
+ "theme": {
+  "kind": "list",
+  "title": "Theme"
+ },
+ "skills": {
+  "kind": "list",
+  "title": "Skills"
+ },
+ "stats": {
+  "kind": "screen",
+  "title": "Settings Status Config Usage Stats"
+ },
+ "feedback": {
+  "kind": "screen",
+  "title": "Submit feedback / bug report"
+ },
+ "sandbox": {
+  "kind": "list",
+  "title": "Sandbox Mode Overrides Config"
+ },
+ "add-dir": {
+  "kind": "screen",
+  "title": "Add directory to workspace"
+ },
+ "mobile": {
+  "kind": "screen",
+  "title": "Get the Claude app on your phone"
+ },
+ "chrome": {
+  "kind": "list",
+  "title": "Claude in Chrome"
+ },
+ "agents": {
+  "kind": "none",
+  "title": ""
+ },
+ "output-style": {
+  "kind": "none",
+  "title": ""
+ }
+}

@@ -2964,18 +2964,63 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-end { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; color: var(--faint); font-size: 11px; }
 .cv-end::before, .cv-end::after { content: ""; flex: 1; border-top: 1px solid var(--line-2); }
 @media (hover: none) { .cv-box .cv-kbd-hint { display: none !important; } } /* 터치 기기엔 / 키가 없다 */
-/* 채팅 보기 CLI 엿보기(app.js cliPeek) — CLI 가 메뉴 · 선택창을 띄우면 채팅 칸을 위쪽 절반으로 줄여 아래에 깔린 실제 터미널을 드러낸다.
-   막대는 채팅 칸 맨 아래(터미널 바로 위)에 붙고, 접어 두면 채팅은 원래 크기로 돌아가고 막대만 남는다 */
-.term-wrap.chatting.cli-peek .chat-view { bottom: 50%; border-bottom: 1px solid var(--decision); }
-.cv-peek { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; font-size: 12px; background: color-mix(in srgb, var(--decision) 14%, var(--chat-bg, var(--term-bg))); border-top: 1px solid color-mix(in srgb, var(--decision) 45%, transparent); }
-.cv-peek b { color: var(--decision); font-weight: 700; }
-.cv-peek-help { color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.cv-peek-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--decision); flex: none; animation: peek-blink 1.2s ease-in-out infinite; }
-@keyframes peek-blink { 50% { opacity: .3; } }
-.cv-peek button { all: unset; margin-left: auto; cursor: pointer; padding: 2px 10px; border-radius: 6px; font-size: 11.5px; background: var(--surface-3); color: var(--text-2); }
-.cv-peek button:hover { color: var(--text); }
-@media (prefers-reduced-motion: reduce) { .cv-peek-dot { animation: none; } }
-.term-wrap.cli-peek .term-stage { overflow: hidden; } /* 터미널을 아래로 내려 마지막 줄을 맞출 때 넘친 부분은 자른다 */
+/* CLI 카드(app.js drawCliCard) — CLI 의 선택창 · 메뉴를 입력칸 위에 */
+.cv-cli-card { border-color: color-mix(in srgb, var(--decision) 45%, var(--line-2)); }
+.cv-cli-card .cv-q { display: flex; align-items: center; }
+.cv-cli-card pre { margin-block: 8px; font: 11.5px/1.45 var(--mono-ko); color: var(--text-2); overflow-x: auto; white-space: pre; }
+.cv-cli-card pre b, .cv-cli-card pre .b { color: var(--text); font-weight: 700; }
+.cv-cli-card pre .d { color: var(--dim); }
+.cv-cli-card pre .i { background: var(--text-2); color: var(--surface); border-radius: 3px; }
+.cv-cli-card pre hr { border: 0; border-top: 1px dashed var(--line-2); margin: 5px 0; }
+.cv-cli-card .cv-opt { overflow-wrap: anywhere; }
+.cli-open, .cli-keys button, .cli-text button { all: unset; cursor: pointer; border-radius: 7px; padding: 3px 9px; font-size: 11.5px; background: var(--surface-3); color: var(--text-2); white-space: nowrap; }
+.cli-open { margin-left: auto; font-weight: 400; }
+.cli-open:hover, .cli-keys button:hover, .cli-text button:hover { color: var(--text); }
+.cli-open:focus-visible, .cli-keys button:focus-visible, .cli-text button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.cli-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cli-keys kbd { font: 600 11px var(--mono-ko); color: var(--text); }
+.cli-text { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.cli-text[hidden] { display: none; }
+.cli-text .cv-other { margin: 0; flex: 1; min-width: 0; }
+.cv-cli-card:focus { outline: none; }
+.cv-cli-card:focus-within { border-color: var(--decision); box-shadow: 0 0 0 3px color-mix(in srgb, var(--decision) 22%, transparent); }
+.cv-cli.busy .cv-cli-card { cursor: progress; }
+.cv-cli.busy .cv-q::before { animation: cli-wait .8s ease-in-out infinite alternate; }
+@keyframes cli-wait { to { opacity: .25; } }
+.cli-kb { margin-left: auto; align-self: center; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.cli-kb .y, .cv-cli-card:focus .cli-kb .n { display: none; }
+.cv-cli-card:focus .cli-kb .y { display: inline; color: var(--decision); }
+.cv-cli:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; max-height: 72%; }
+.cv-cli-card { display: flex; flex-direction: column; min-height: 0; }
+.cv-cli-card > * { flex: none; }
+.cv-cli-card > .cli-main { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
+.cv-cli-card > :not(.cv-q) { margin-right: 56px; } /* 오른쪽 아래에 떠 있는 BTW · Backlog 버튼 자리 */
+.cli-cmd { margin-left: 8px; font: 11.5px var(--mono-ko); color: var(--dim); }
+.cli-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-bottom: 6px; }
+.cli-bar[hidden] { display: none; }
+.cli-tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.cli-tabs:empty { display: none; }
+.cli-tabs button { all: unset; cursor: pointer; padding: 4px 11px 5px; font-size: 12.5px; color: var(--dim); border-bottom: 2px solid transparent; }
+.cli-tabs button:hover { color: var(--text); }
+.cli-tabs button[aria-selected="true"] { color: var(--text); font-weight: 600; border-color: var(--decision); }
+.cli-tabs button:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
+.cv-cli-card .cli-find { margin: 0; flex: 1 1 200px; max-width: 320px; box-sizing: border-box; padding-block: 5px; }
+.cv-cli-card .cli-find[hidden] { display: none; }
+.cv-cli-card pre:empty { display: none; }
+.cli-opts.rows { display: grid; grid-template-columns: fit-content(50%) minmax(0, 1fr); gap: 1px 0; max-width: 900px; }
+.cli-opts.rows.values { max-width: 640px; grid-template-columns: minmax(0, 1fr) auto; }
+.cli-opts.rows .cv-opt { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; padding: 3px 10px; background: none; border-color: transparent; border-radius: 7px; }
+.cli-opts.rows .cv-opt b { font-weight: 500; }
+.cli-opts.rows .cv-opt span { padding-left: 20px; }
+.cli-opts.rows .cv-opt:hover { background: var(--surface-2); }
+.cli-opts.rows .cv-opt.on { background: color-mix(in srgb, var(--decision) 10%, transparent); border-color: color-mix(in srgb, var(--decision) 45%, transparent); }
+.cli-opts.values .cv-opt span { justify-self: end; color: var(--text-2); }
+.cli-opts.values .cv-opt .cli-sw { display: inline-flex; align-items: center; gap: 7px; color: var(--dim); }
+.cli-sw::after { content: ""; width: 26px; height: 14px; border-radius: 7px; background: radial-gradient(circle at 7px 50%, #fff 4.5px, transparent 5px) var(--dim); }
+.cli-sw.yes::after { background: radial-gradient(circle at 19px 50%, #fff 4.5px, transparent 5px) var(--done); }
+.cli-more { all: unset; cursor: pointer; grid-column: 1 / -1; padding: 4px 10px; font-size: 11.5px; color: var(--dim); border-radius: 7px; }
+.cli-more:hover { color: var(--text); background: var(--surface-2); }
+.cli-more:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: -2px; }
 /* 채팅 뷰는 .term-stage 만 덮는다 — 높이를 줄이면 xterm 이 줄 수를 다시 맞추기 전(60ms 디바운스 · 행 높이 반올림)까지 아래로 넘쳐
    .term-wrap 아래 여백 8px 에 터미널 줄이 비쳤다. 채팅 중엔 넘친 부분을 자른다 */
 .term-wrap.chatting .term-stage { overflow: hidden; }

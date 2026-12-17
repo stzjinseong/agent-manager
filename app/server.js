@@ -23,6 +23,7 @@ import * as directives from './directives.js';
 import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
+import { createScreens } from './screens.js';
 import { gitBranch } from './branch.js';
 import { ensureToken, hostOk, callerOk, TOKEN_HEADER, TOKEN_PATH } from './auth.js';
 import { chromePath, openInChrome } from './chrome.js';
@@ -481,7 +482,7 @@ function checkInterrupted(w) {
 
 // 서버 코드가 켜진 뒤 바뀌었는지 — 화면은 새로고침마다 새 코드를 받지만 서버는 재시작해야 바뀐다.
 // 어긋나면 새 화면이 모르는 API 를 부르다 404 가 나므로, 화면에 "서버 재시작 필요"를 띄우게 알려 준다
-const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js', 'dictate.js'].map((f) => path.join(APP_DIR, f));
+const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js', 'dictate.js', 'screens.js', 'public/cliscreen.js'].map((f) => path.join(APP_DIR, f));
 const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const BOOT_MTIMES = SERVER_FILES.map(mtimeOf);
 let staleCache = { at: 0, value: false };
@@ -769,6 +770,27 @@ function clearCliDraft(w, cli) {
 // 화면에 보이는 만큼만 읽는다 — 창 안에서 스크롤해야 보이는 긴 답은 잘린다
 const BTW_RE = /^\/btw(?:\s|$)/i;
 const BTW_FOOT = /Esc to (?:close|dismiss)/i;
+// v2.1.351 부터는 입력창 위 상자(╭─ … ─╮)로 뜨고 입력창도 그대로 보인다. 아래 안내가 보이면 친 글이 본 대화가 아니라 상자로 들어간다
+const BTW_BOX_FOOT = /^\s*│.*\besc to (?:go back|stop)\b.*ctrl\+x/i;
+const plain = (l) => l.replace(/[\x01\x02]/g, '');
+const btwFocused = (rows) => {
+  let last = rows.length - 1;
+  while (last >= 0 && !rows[last].trim()) last--;
+  return rows.slice(Math.max(0, last - 12), last + 1).map(plain).some((l) => BTW_BOX_FOOT.test(l) || (BTW_FOOT.test(l) && /copy|fork|scroll/i.test(l)));
+};
+function btwBox(rows) {
+  const t = rows.map(plain), end = t.findLastIndex((l) => /^\s*╰─{20,}/.test(l)), top = t.findLastIndex((l, i) => i < end && /^\s*╭─{20,}.*✕/.test(l));
+  if (end < 0 || top < 0) return null;
+  const rule = t.findLastIndex((l, i) => i > top && i < end && /^\s*│\s*─{20,}/.test(l));
+  if (rule < 0 || !/ctrl\+x/i.test(t.slice(rule, end).join(' '))) return null;
+  let from = t.findIndex((l, i) => i > top && i < rule && /^\s*│\s*❯/.test(l));
+  while (from >= 0 && from < rule && !/^\s*│\s*│\s*$/.test(t[from])) from++; // 질문은 첫 빈 줄까지
+  const body = rows.slice(from < 0 ? top + 1 : from + 1, rule).map((l) => l.replace(/^\s*│ ?/, '').replace(/\s*│\s*$/, ''));
+  if (body.some((l) => /^\s*\S\s+\S+…\s*$/.test(plain(l))) && body.filter((l) => l.trim()).length === 1) return []; // '· Answering…'
+  const at = body.findIndex((l) => l.trim());
+  if (at >= 0) body[at] = body[at].replace('⏺', ' ');
+  return body;
+}
 const BTW_WATCH_MS = 90_000;
 async function screenRows(w) {
   const snap = await hostSnapshot(w.id);
@@ -799,6 +821,8 @@ function styledLine(line) {
 }
 // 창 글: 맨 아래 'Esc to close' 줄 위로, 질문 줄('/btw …')까지. 질문 줄을 못 찾으면 위로 가로선(─)까지
 function btwPanel(rows, q) {
+  const box = btwBox(rows);
+  if (box) return btwText(box);
   const foot = rows.findLastIndex((l) => BTW_FOOT.test(l));
   if (foot < 0) return null;
   const key = q.replace(BTW_RE, '').trim().slice(0, 16);
@@ -809,7 +833,10 @@ function btwPanel(rows, q) {
   }
   // 질문이 길면 질문 줄이 여러 줄로 꺾인다 — 질문 뒤 첫 빈 줄(4줄 안)까지는 질문으로 보고 건너뛴다
   if (top >= 0) for (let i = top + 1; i < Math.min(foot, top + 5); i++) if (!rows[i].trim()) { top = i; break; }
-  const body = rows.slice(top + 1, foot).map((l) => l.replace(/\s+$/, ''));
+  return btwText(rows.slice(top + 1, foot));
+}
+function btwText(lines) {
+  const body = lines.map((l) => l.replace(/\s+$/, ''));
   while (body.length && !body[0].trim()) body.shift();
   while (body.length && !body.at(-1).trim()) body.pop();
   const pad = Math.min(99, ...body.filter((l) => l.trim()).map((l) => l.match(/^ */)[0].length)); // 창 안쪽 들여쓰기 걷기
@@ -849,15 +876,16 @@ function unwrapLines(lines) {
 // 'CLI 가 입력 대기 화면이 아님'으로 거절됐다. 화면 맨 아래쪽에 'Esc to close' 줄이 있으면 닫는다
 async function closeBtw(w) {
   if (w.status === 'exited') return false;
-  const rows = await screenRows(w);
+  let rows = await screenRows(w), closed = false;
   if (w.btw?.open) { w.btw.open = false; emitState(); }
-  if (!rows) return false;
-  let last = rows.length - 1;
-  while (last >= 0 && !rows[last].trim()) last--;
-  if (!rows.slice(Math.max(0, last - 12), last + 1).some((l) => BTW_FOOT.test(l) && /copy|fork|scroll/i.test(l))) return false;
-  w.term.write('\x1b');
-  await new Promise((r) => setTimeout(r, 300));
-  return true;
+  // 답하는 중이면 첫 Esc 는 답만 멈추고 창은 남는다 — 닫힌 것을 볼 때까지
+  for (let i = 0; i < 3 && rows && btwFocused(rows); i++) {
+    w.term.write('\x1b');
+    await new Promise((r) => setTimeout(r, 300));
+    closed = true;
+    rows = await screenRows(w);
+  }
+  return closed;
 }
 function watchBtw(w, q) {
   const at = Date.now();
@@ -1077,6 +1105,9 @@ function hostSnapshot(id, ms = 1500) {
     hostSend({ op: 'snapshot', id, req, scrollback: 0 });
   });
 }
+const screens = createScreens({ snapshot: hostSnapshot, file: path.join(DATA_DIR, 'cli-screens.json'), version: () => updates.public()?.claude?.current,
+  // 슬래시 명령이 띄운 창이 닫혔으면 투입 확인 시간을 다 기다리지 않고 끝낸다 — 그동안 보낸 글이 대기에 묶인다
+  onClosed: (w, sent) => { if (sent.text?.trim().startsWith('/')) confirmPrompt(w, sent.at); } });
 // 입력창 아래에는 상태 줄 몇 줄(권한 모드, statusLine)만 온다. 그보다 위에 있는 가로선 쌍은 지난 화면의 흔적으로 본다
 // 입력창 가로선: 선으로 시작하거나, 세션 이름이 길어 위쪽 선이 "긴 이름… ─" 처럼 끝에만 남은 줄(app.js BOX_RULE 와 같은 규칙)
 const BOX_RULE = /^\s*─{20,}|─\s*$/;
@@ -1107,7 +1138,7 @@ function coveredDraft(rows, rule, below, last) {
     const { text, raw } = readBox(rows, below[0], below[1], at);
     return /[/@]/.test(text) ? { text, raw } : null;
   }
-  if (rule.length !== 1 || last - rule[0] > BELOW_BOX_MAX) return null;
+  if (rule.length !== 1 || last - rule[0] > BELOW_BOX_MAX || !/^\s*─{20,}\s*$/.test(str(rule[0]))) return null;
   const lines = rows.slice(0, rule[0]).map((l) => l.translateToString(true));
   return lines.some((l) => l) && lines.every((l) => !l || l.startsWith('  ')) ? { text: lines.join('').replace(/\s+/g, ''), raw: lines.map((l) => l.trim()).join('\n').trim() } : null;
 }
@@ -1121,6 +1152,7 @@ async function cliDraft(w) {
     for (let i = b.baseY; i < b.length; i++) rows.push(b.getLine(i));
     let last = rows.length - 1;
     while (last >= 0 && !rows[last].translateToString(true).trim()) last--;
+    if (btwFocused(rows.map((l) => l.translateToString(true)))) return { state: 'blocked', text: '', shown: true }; // 친 글이 곁질문 창으로 들어간다
     // 세션에 이름이 있으면 위쪽 선 끝에 이름이 붙는다("────── 메인 ─") — 선으로 시작하기만 하면 가로선으로 본다
     const rule = rows.map((l, i) => (BOX_RULE.test(l.translateToString(true)) ? i : -1)).filter((i) => i >= 0);
     let below = null; // 아래에 다른 줄이 많은 가로선 쌍
@@ -1211,9 +1243,10 @@ function sendPrompt(w, text) {
 // 들어가지 않았으면(훅이 안 옴) '작업 중'에 영영 갇히고 뒤 대기열도 멈춘다 → 상태를 되돌리고 대기열 맨 앞에 되돌려 이어서 투입한다.
 // 훅만 놓치고 실제로 들어갔다면 두 번 갈 수 있지만, 트랜스크립트가 움직였으면 들어간 것으로 보므로(아래) 드물다
 async function confirmPrompt(w, at) {
-  confirmTimers.delete(w.id);
   const sent = w.sentPrompt;
   if (!workers.has(w.id) || !sent || sent.at !== at) return;
+  clearTimeout(confirmTimers.get(w.id));
+  confirmTimers.delete(w.id);
   if (w.status !== 'working') { w.sentPrompt = null; return; } // 다른 훅(권한 요청·Stop 등)이 왔다 = 들어갔다
   if (w.tx) { try { readProfile(w.tx); } catch {} }
   if (w.tx && w.tx.lastTs >= at) { w.sentPrompt = null; return; } // 트랜스크립트가 움직였다 = 들어갔다
@@ -1224,6 +1257,8 @@ async function confirmPrompt(w, at) {
   // 찍고 끝난다. 실패로 보고 다시 보내 선택창이 두 번 뜨고 대기열에 남았다(실측 17:45 W80 '/model') → 들어간 것으로 본다
   if (/^\/[\w:-]/.test(sent.text.trim()) && !(cli.state === 'draft' && cli.text.trim().startsWith(sent.text.trim().slice(0, 12)))) {
     setStatus(w, 'idle', cli.state === 'blocked' ? `명령 실행 — CLI 선택창을 확인하세요 (${sent.text.trim().split(/\s/)[0]})` : `명령 실행 (${sent.text.trim().split(/\s/)[0]})`);
+    nowToQueue(w, true);
+    afterTurn(w);
     return;
   }
   // 입력창에 보낸 지시가 그대로 있는가 — 그림 경로는 입력창에서 [Image #N] 으로 바뀌므로 둘 다 빼고 비교한다(restoreNorm).
@@ -2361,6 +2396,7 @@ function saveWorkersSoon() { if (!saveTimer) saveTimer = setTimeout(saveWorkersN
 const STATIC = {
   '/': ['public/index.html', 'text/html; charset=utf-8'],
   '/app.js': ['public/app.js', 'text/javascript; charset=utf-8'],
+  '/cliscreen.js': ['public/cliscreen.js', 'text/javascript; charset=utf-8'],
   '/i18n.js': ['public/i18n.js', 'text/javascript; charset=utf-8'],
   '/info-en.js': ['public/info-en.js', 'text/javascript; charset=utf-8'],
   '/characters.js': ['public/characters.js', 'text/javascript; charset=utf-8'],
@@ -2524,6 +2560,13 @@ const server = http.createServer(async (req, res) => {
     if (Object.keys(ans).length !== qs.size) return json(res, 400, { error: '모든 질문에 답해 주세요' });
     releaseAsk(qm[1], ans);
     return json(res, 200, { ok: true });
+  }
+  // 채팅 카드에서 CLI 선택창 조작(screens.js). 화면이 바뀌어 누르지 않았으면 { error } 를 200 으로 — 카드가 안내한다
+  const scm = req.method === 'POST' && p.match(/^\/api\/workers\/(W\d+)\/screen$/);
+  if (scm) {
+    const w = workers.get(scm[1]), body = await readBody(req);
+    if (!w || w.status === 'exited') return json(res, 404, { error: 'no worker' });
+    return json(res, 200, { screen: await screens.act(w, body) });
   }
   // 채팅 입력칸 / 자동 완성 — 그 워커의 작업 폴더 기준 명령 목록(slashcmds.js)
   const sm = req.method === 'GET' && p.match(/^\/api\/workers\/(W\d+)\/commands$/);
@@ -3037,6 +3080,8 @@ wss.on('connection', (ws) => {
     const w = workers.get(msg.id);
     if (!w) return;
     if (msg.type === 'input' && w.status !== 'exited') w.term.write(msg.data);
+    // 채팅의 CLI 카드 — 브라우저 터미널은 크기가 CLI 와 다를 수 있어 원본 화면을 읽어 준다
+    if (msg.type === 'screen') screens.view(w).catch(() => null).then((scr) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'screen', id: w.id, scr })); });
     if (msg.type === 'resize' && msg.cols > 10 && msg.rows > 5) w.term.resize(msg.cols, msg.rows);
     // 상세 패널을 연 워커 — 이 탭에는 그 워커의 타임라인 · 프로필 전부를 실어 보낸다. 바로 한 번 보내 빈 패널이 오래 남지 않게
     if (msg.type === 'attach' && ws.sel !== w.id) { ws.sel = w.id; ws.send(JSON.stringify({ type: 'state', state: stateFor(publicState(), w.id) })); }

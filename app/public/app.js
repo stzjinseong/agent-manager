@@ -329,7 +329,7 @@ const heldInput = [];
 // 채팅 보기 중이면 터미널이 안 보이므로 기록은 CLI 로 돌아올 때 받는다(pending)
 const TERM_SNAP_LINES = 1500;
 let termSnap = { id: null, partial: false, loadingFull: false, fromBottom: 0, pending: false };
-// 채팅 보기면 지금 화면 높이만큼만 받는다(수십 줄) — CLI 가 메뉴 · 선택창을 띄웠는지 알아야 해서(cliPeek). 긴 기록은 CLI 로 돌아올 때(pending)
+// 채팅 보기면 지금 화면 높이만큼만 받는다(수십 줄) — CLI 가 메뉴 · 선택창을 띄웠는지 알아야 해서(cliPeekCheck). 긴 기록은 CLI 로 돌아올 때(pending)
 function attachMsg(id) {
   termSnap = { id, partial: false, loadingFull: false, fromBottom: 0, pending: chatOpen };
   return { type: 'attach', id, snap: true, lines: chatOpen ? term.rows + 20 : TERM_SNAP_LINES };
@@ -346,34 +346,8 @@ function loadTermSnapIfPending() {
   termSnap.pending = false;
   send({ type: 'snapshot', id: selected, lines: TERM_SNAP_LINES });
 }
-// ---------- 채팅 보기에서 CLI 엿보기 ----------
-// Claude Code 는 채팅에 없는 화면(되감기 · /model 같은 메뉴, 권한 선택창, 폴더 신뢰 확인 …)을 띄우면 평소 입력창(가로선 사이 ❯ 줄)을
-// 감춘다. 채팅 보기에선 그게 안 보여 멈춘 줄도 몰랐다(실측: Esc 두 번에 Rewind 메뉴가 떠 다음 지시가 '보내는 중'에 갇힘).
-// 화면 맨 아래에 입력창이 없으면 채팅 아래쪽을 걷어 실제 터미널을 보여 주고 키를 그쪽으로 — 입력창이 돌아오면 다시 닫는다
 // 입력창 가로선: 선으로 시작하거나, 세션 이름이 길어 위쪽 선이 "긴 이름… ─" 처럼 끝에만 남은 줄(실측 W365 — 못 찾아 CLI가 드러나고 전송이 막혔다)
 const BOX_RULE = /^\s*─{20,}|─\s*$/;
-function cliScreenBlocked() {
-  const b = term.buffer.active;
-  if (b.type === 'alternate') return false; // 전체 화면 모드 워커는 화면 모양이 달라 보지 않는다
-  const rows = [];
-  for (let i = b.baseY; i < b.baseY + term.rows; i++) rows.push(b.getLine(i)?.translateToString(true) || '');
-  let last = rows.length - 1;
-  while (last >= 0 && !rows[last].trim()) last--;
-  if (last < 0) return false; // 아직 화면을 못 받음
-  peekLast = last;
-  // /btw 답 창('Esc to close')이 떠 있는 화면은 채팅의 BTW 창이 대신 보여 준다 — 아래 터미널을 드러내지 않는다
-  // (서버가 답 창 읽기를 그만둔 뒤 · 다른 워커에 다녀온 뒤에도 CLI 에 창이 남아 있으면 '입력 기다림'으로 잘못 보였다)
-  if (rows.slice(Math.max(0, last - 12), last + 1).some((t) => /Esc to (?:close|dismiss)/i.test(t) && /copy|fork|scroll/i.test(t))) return false;
-  const rule = rows.map((t, i) => (BOX_RULE.test(t) ? i : -1)).filter((i) => i >= 0);
-  for (let k = rule.length - 1; k > 0; k--) {
-    if (last - rule[k] > 8) break; // 입력창 아래엔 상태줄 · 안내 몇 줄뿐
-    // 워커 터미널이 화면보다 넓으면(크기를 맞추기 전) 가로선 끝이 다음 줄로 꺾여 '───' 만 있는 줄이 끼인다 — 건너뛰고 ❯ 줄을 찾는다
-    let j = rule[k - 1] + 1;
-    while (j < rule[k] && /^\s*─+\s*$/.test(rows[j])) j++;
-    if (j < rule[k] && /^\s*[❯›>]/.test(rows[j])) return false;
-  }
-  return true;
-}
 // CLI 입력창(가로선 사이 ❯ 줄)에 글이 있는가 — 서버 cliDraft 와 같은 규칙: 흐린 안내 문구(Try "…")는 빼고 기본 글자색 칸만 센다
 function cliHasDraft() {
   const b = term.buffer.active;
@@ -413,56 +387,228 @@ function segHint() {
   } catch {}
 }
 setInterval(segHint, 1000); // 입력칸을 코드로 비우는 경우(전송 등)도 따라가게 — 화면 줄 몇십 개만 보는 가벼운 확인
-let peekOn = false, peekHidden = false, peekTimer = null, peekSince = 0, peekLast = 0;
-// 화면이 아직 짧으면(막 띄운 워커 등) 메뉴가 터미널 위쪽에 그려져 채팅 칸에 가린다 → 마지막 글 줄이 드러난 칸 맨 아래에 오게 터미널을 내린다
-function peekShift() {
-  const el = $('#term');
-  if (!peekOn) { el.style.transform = ''; return; }
-  const cell = ($('#term .xterm-screen')?.clientHeight || 0) / term.rows;
-  el.style.transform = cell ? `translateY(${Math.max(0, term.rows - 1 - peekLast) * cell}px)` : '';
+// ---------- 채팅 보기의 CLI 카드 ----------
+// CLI 가 선택창 · 메뉴를 띄우면 채팅 입력칸 위 카드로 보여 준다. 서버가 CLI 원본 화면을 읽어 주고(브라우저 터미널은 크기가 달라
+// 잘려 보일 수 있다), 누르는 일도 서버가 화면을 다시 확인한 뒤 한다(screens.js · cliscreen.js)
+const CLI_REDRAW_MS = 200, CLI_SHOW_MS = 500, CLI_ALT_SHOW_MS = 1500; // 다시 그리는 중의 잠깐 빈 화면은 넘긴다
+const CLI_SLOW_MS = 400, CLI_READ_MS = 120, CLI_WATCH_MS = 500, CLI_REPLY_MS = 3000;
+let cliCard = null, cliTimer = null, cliAsked = 0, cliAgain = false, cliSince = 0, cliBusy = false, cliArmed = false;
+const cliSeen = new Set(), CLI_NAV = new Set(['up', 'down', 'left', 'right', 'esc', 'backspace']);
+function cliWorker() {
+  const w = state.workers.find((x) => x.id === selected);
+  return chatOpen && w && w.status !== 'exited' && (w.status !== 'starting' || w.bootOpen) && !w.askQ && !w.btw?.open && !$('#detail').hidden ? w : null;
 }
 function cliPeekCheck() {
-  clearTimeout(peekTimer);
-  peekTimer = setTimeout(() => {
+  if (cliTimer) return;
+  cliTimer = setTimeout(() => {
+    cliTimer = null;
     segHint();
-    const w = state.workers.find((x) => x.id === selected);
-    // 결정 대기 중 권한 요청(허락 · 거절 카드)과 클로드의 질문(#cv-ask 카드)은 채팅 카드가 맡는다 — 같이 열면 엿보기가 채팅을 덮어 카드가 가려졌다.
-    // 그 밖의 선택창(카드가 'CLI 에서 답하기' 하나뿐)은 CLI 로 통째로 넘기지 않고 예전처럼 아래에 터미널을 드러내 그 자리에서 고르게 한다
-    const cardOwns = w?.status === 'decision' && (w.askQ || /^권한 요청/.test(w.ask || ''));
-    // 시작 중(SessionStart 전)이라도 서버가 선택창을 본 경우(w.bootOpen — 처음 여는 폴더의 신뢰 확인 등)는 연다. 빼 두면 채팅엔 '아직 대화가 없어요'만 남아 멈춘 듯 보였다
-    const live = w && w.status !== 'exited' && (w.status !== 'starting' || w.bootOpen);
-    const want = Boolean(chatOpen && live && termSnap.id === selected && !cardOwns && !$('#detail').hidden && !w.btw?.open && cliScreenBlocked()); // 곁질문 답 창은 채팅의 곁질문 창(#cv-btw)이 대신 보여 준다
-    if (!want) { peekSince = 0; peekHidden = false; $('#cv-peek').hidden = true; return setCliPeek(false); }
-    if (!peekSince) peekSince = Date.now();
-    if (Date.now() - peekSince < 500) return cliPeekCheck(); // 다시 그리는 중의 잠깐 빈 화면은 넘긴다
-    $('#cv-peek').hidden = false; // 접어 둬도 막대는 남겨 '기다리는 중'을 알린다
-    setCliPeek(!peekHidden);
-    peekShift();
-  }, 120);
+    if (!cliWorker()) return closeCliCard();
+    if (Date.now() - cliAsked < CLI_REPLY_MS) { cliAgain = true; return; }
+    cliAsked = Date.now();
+    send({ type: 'screen', id: selected });
+  }, cliCard || cliSince || cliBusy ? CLI_READ_MS : CLI_WATCH_MS);
 }
-// 채팅 칸을 위로 줄여 아래에 깔린 실제 터미널(맨 아래 줄들 — 메뉴가 뜨는 자리)을 드러낸다. 터미널 크기는 그대로(pty 크기를 바꾸지 않게)
-function setCliPeek(on) {
-  if (on === peekOn) return;
-  peekOn = on;
-  $('#term-wrap').classList.toggle('cli-peek', on);
-  $('#cv-peek').classList.toggle('open', on);
-  $('[data-peek]', $('#cv-peek')).textContent = _t(on ? '접기' : '펼치기');
-  peekShift();
-  // 터미널 메뉴를 키로 고르게 포커스를 옮기되, 사용자가 다른 입력칸에 쓰는 중이면 뺏지 않는다. BTW 입력칸을 예외에 안 넣었더니
-  // 이어 묻기 사이(서버가 답 창 open 을 잠깐 내림) 엿보기가 켜져 포커스가 터미널로 → 꺼질 때 채팅 입력칸으로 옮겨가,
-  // BTW 에 쓴다고 생각한 글이 메인 채팅으로 전송됐다
-  if (on) {
-    term.scrollToBottom();
-    const a = document.activeElement;
-    const typing = a?.matches?.('textarea, input, [contenteditable="true"]') && !a.closest('#term') && (!isChatInput(a) || chatForm.text.value);
-    if (!typing) term.focus();
+function onCliScreen(msg) {
+  cliAsked = 0;
+  if (cliAgain) { cliAgain = false; cliPeekCheck(); }
+  const w = cliWorker(), s = msg.scr;
+  if (!w || w.id !== msg.id) return;
+  if (!s) return closeCliCard();
+  cliSince ||= Date.now();
+  if (!cliCard && Date.now() - cliSince < (s.kind === 'alt' ? CLI_ALT_SHOW_MS : CLI_SHOW_MS)) return cliPeekCheck();
+  drawCliCard(w, s);
+}
+function closeCliCard() {
+  cliSince = 0; cliCard = null; cliArmed = false;
+  const box = $('#cv-cli');
+  if (box.hidden) return;
+  const had = box.contains(document.activeElement);
+  box.hidden = true; box.innerHTML = '';
+  if (had && chatOpen) chatForm.text.focus();
+}
+// 화면 줄([[글, 속성], …]) → HTML. 줄이 꺾인 주소는 이어 붙여 링크로 만든다
+function cliRowsHtml(rows, cols) {
+  const texts = rows.map((r) => r.map((x) => x[0]).join('')), pad = Math.min(...texts.filter((t) => t.trim()).map((t) => t.search(/\S/)), 99);
+  let href = '';
+  return rows.map((r, n) => {
+    const t = texts[n];
+    if (!t.trim()) { href = ''; return ''; }
+    if (/^\s*[─╌]{20,}\s*$/.test(t)) return '<hr>';
+    const m = t.match(/https?:\/\/\S+/), cont = href && /^\s*\S+\s*$/.test(t);
+    if (m) { href = m[0]; for (let k = n; k + 1 < texts.length && texts[k].length >= cols - 2 && /^\s*\S+\s*$/.test(texts[k + 1]); k++) href += texts[k + 1].trim(); }
+    else if (!cont) href = '';
+    if (m || cont) {
+      const at = m ? m.index : t.search(/\S/), len = (m ? m[0] : t.trim()).length;
+      return `${esc(t.slice(Math.min(pad, at), at))}<a href="${esc(href)}" target="_blank" rel="noopener">${esc(t.slice(at, at + len))}</a>${esc(t.slice(at + len))}`;
+    }
+    let skip = pad;
+    return r.map(([x, k]) => { const y = x.slice(skip); skip = Math.max(0, skip - x.length); return !y ? '' : k ? `<span class="${k}">${esc(y)}</span>` : esc(y); }).join('');
+  }).join('\n').replace(/\n*<hr>\n*/g, '<hr>').replace(/\n{3,}/g, '\n\n').replace(/^(\s*\n)+|\s+$/g, '');
+}
+const CLI_KEYCAP = { up: '↑', down: '↓', left: '←', right: '→', enter: 'Enter', esc: 'Esc', tab: 'Tab', space: 'Space', 'shift+tab': 'Shift+Tab' };
+const CLI_LABEL = { cancel: '취소', close: '닫기', 'go back': '뒤로', clear: '지우기', save: '저장', select: '선택', toggle: '켜기/끄기', change: '바꾸기', adjust: '조절', sort: '정렬', 'use this session only': '이번 세션만' };
+function cliKeys(s) {
+  const raw = (k) => s.hints.find((h) => h.key === k)?.label || '', tr = (l) => (CLI_LABEL[l.toLowerCase()] ? _t(CLI_LABEL[l.toLowerCase()]) : l), label = (k) => tr(raw(k)), out = [];
+  const add = (k, l = '', times = 1, text = '') => out.push({ k, l, times, text });
+  const list = s.kind === 'list' && !cliCard.typing, tabs = s.tabs && /switch/i.test(raw('←/→')); // 글자 입력을 펼치면 목록에서도 모든 키를 보인다
+  if (!list) { add('up', label('↑')); add('down'); }
+  if (!list || (label('←/→') && !tabs)) { add('left'); add('right', label('←/→')); }
+  if (!list) add('enter', label('enter'));
+  // 화면 안내에 있는 나머지 키. 원치 않는 권한 창 신고는 밖으로 보내는 기능이라 버튼으로 만들지 않는다
+  for (const h of s.hints) if (!/[↑↓←→]/.test(h.key) && !['enter', 'esc', 'escape', 'return'].includes(h.key) && CliScreen.seqOf(h.key) && !/report/i.test(h.label) && !(s.search && h.key === '/')) add(h.key, tr(h.label));
+  add('esc', label('esc') || _t('닫기'));
+  return out;
+}
+function drawCliCard(w, s) {
+  const box = $('#cv-cli');
+  if (!cliCard || cliCard.wid !== w.id || box.hidden) {
+    cliArmed = false;
+    box.innerHTML = `<div class="cv-ask-card cv-cli-card" tabindex="-1"><div class="cv-q"><span class="cli-t"></span><code class="cli-cmd"></code><button type="button" class="cli-open" data-cli="open">${_t('CLI 에서 보기')}</button></div>
+      <div class="cli-bar"><div class="cli-tabs" role="tablist"></div><input class="cv-other cli-find" type="text" autocomplete="off" spellcheck="false" hidden></div>
+      <div class="cli-main"><pre class="cli-body"></pre><div class="cli-opts"></div><pre class="cli-tail"></pre></div>
+      <div class="cli-text" hidden><input class="cv-other" autocomplete="off" spellcheck="false" placeholder="${esc(_t('CLI 에 넣을 글자 (Enter 로 넣기)'))}"><button type="button" data-cli="text">${_t('넣기')}</button><button type="button" data-ck="backspace" title="${esc(_t('한 글자 지우기'))}">⌫</button></div>
+      <div class="cli-keys"></div></div>`;
+    box.hidden = false;
+    cliCard = { wid: w.id, typing: false };
+    // 채팅에서 보내도 선택창이 떠 있는 동안은 거절되므로 키보드를 카드로 옮긴다. 글을 쓰던 중이면 그대로 둔다
+    const a = document.activeElement, inChat = a === chatForm.text || chatForm.text._richEl?.contains(a);
+    if ((inChat && !chatForm.text.value.trim()) || a === document.body || !a) {
+      cliCard.auto = true;
+      $('.cv-cli-card', box).focus({ preventScroll: true });
+    }
   }
-  else if (chatOpen && document.activeElement?.closest?.('#term')) chatForm.text.focus();
+  if (cliCard.s && cliCard.s.title !== s.title) { cliCard.typing = false; cliArmed = false; }
+  cliCard.s = s;
+  const put = (sel, html) => { const e = $(sel, box); if (e._html !== html) { const f = e.contains(document.activeElement) ? document.activeElement.dataset : null; e._html = html; e.innerHTML = html; if (f) (f.oi != null ? $(`[data-oi="${f.oi}"]`, e) : f.ck ? e.querySelector(`[data-ck="${CSS.escape(f.ck)}"]`) : null)?.focus(); } e.hidden = !html; };
+  const alt = s.kind === 'alt';
+  // 탭 · 검색칸 · 제목 줄은 따로 그리고 본문에서는 뺀다
+  const first = s.body[0] || [], named = !s.perm && s.whole && !s.tabs && s.title.length <= 60 && first.length > 0 && first.every(([x, k]) => !x.trim() || k.includes('b'));
+  const body = s.body.filter((_, i) => !(i === 0 && (s.tabs || named)) && !(s.search && i === s.search.row - s.first));
+  put('.cli-t', esc(alt ? _t('CLI 가 전체 화면 프로그램(편집기 등)을 열었어요 — CLI 에서 마쳐 주세요') : s.perm ? _t('도구 실행을 허락할까요?') : s.tabs?.name || (named ? s.title : _t('CLI 가 입력을 기다려요'))));
+  put('.cli-cmd', s.perm ? '' : esc(s.cmd));
+  put('.cli-tabs', (s.tabs?.items || []).map((x, i) => `<button type="button" role="tab" aria-selected="${i === s.tabs.at}" data-tab="${i}">${esc(x)}</button>`).join(''));
+  const find = $('.cli-find', box);
+  find.hidden = !s.search; $('.cli-bar', box).hidden = !s.tabs && !s.search;
+  if (s.search) { if (s.search.ph || !find.placeholder) find.placeholder = s.search.ph || _t('검색'); if (document.activeElement !== find && !cliCard.finding) find.value = s.search.q; }
+  put('.cli-body', cliRowsHtml(body, s.cols));
+  const values = !s.perm && s.options.length > 3 && s.options.every((o) => o.desc.length <= 30) && s.options.filter((o) => o.desc).length > s.options.length / 2;
+  const optBox = $('.cli-opts', box), n = s.options.length - 1, rows = !s.perm;
+  optBox.classList.toggle('cv-aq-opts', s.perm); optBox.classList.toggle('rows', rows); optBox.classList.toggle('values', values);
+  const more = (k, count, times) => (count ? `<button type="button" class="cli-more" data-ck="${k}" data-n="${times}">${_t(k === 'up' ? '↑ {n}개 더' : '↓ {n}개 더', { n: count })}</button>` : '');
+  const value = (d) => (values && /^(?:on|off|true|false)$/.test(d) ? `<span class="cli-sw${/^(?:on|true)$/.test(d) ? ' yes' : ''}">${esc(d)}</span>` : `<span>${esc(d)}</span>`);
+  put('.cli-opts', more('up', s.more.up, s.cur + Math.min(s.more.up, n))
+    + s.options.map((o, i) => `<button type="button" class="cv-opt${o.on ? ' on' : ''}" data-oi="${i}"><b>${esc(o.label)}</b>${o.desc ? value(o.desc) : ''}</button>`).join('')
+    + more('down', s.more.down, n - s.cur + Math.min(s.more.down, n)));
+  put('.cli-tail', cliRowsHtml(s.tail, s.cols));
+  $('.cli-text', box).hidden = alt || !((s.input && !s.search) || cliCard.typing);
+  put('.cli-keys', alt ? '' : cliKeys(s).map((x) => `<button type="button" data-ck="${esc(x.k)}"${x.times > 1 ? ` data-n="${x.times}"` : ''}>${x.text ? esc(x.text) : `<kbd>${esc(CLI_KEYCAP[x.k] || x.k)}</kbd>${x.l ? ` ${esc(x.l)}` : ''}`}</button>`).join('')
+    + (s.input && !s.search ? '' : `<button type="button" data-cli="type">⌨ ${_t('글자 입력')}</button>`)
+    + `<span class="cli-kb"><span class="y">${_t('키보드로 조작 중')}</span><span class="n">${_t('카드를 누르면 키보드로 조작해요')}</span></span>`);
+  const on = $('.cv-opt.on', optBox), main = $('.cli-main', box), at = `${s.title}|${s.cur}`;
+  if (on && cliCard.at !== at) { // scrollIntoView 는 바깥 화면까지 움직인다
+    const a = on.getBoundingClientRect(), b = main.getBoundingClientRect();
+    main.scrollTop += a.bottom > b.bottom ? a.bottom - b.bottom : a.top < b.top ? a.top - b.top : 0;
+  }
+  cliCard.at = at;
+  box.classList.toggle('busy', cliBusy);
+  const seen = `${s.kind}|${s.cmd}|${s.title}`;
+  if (s.kind !== 'list' && !cliSeen.has(seen)) { cliSeen.add(seen); fetch(`/api/workers/${w.id}/screen`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"op":"seen"}' }).catch(() => {}); }
 }
-$('#cv-peek').addEventListener('click', (e) => {
-  if (!e.target.closest('[data-peek]')) return;
-  peekHidden = peekOn;
-  setCliPeek(!peekOn);
+async function cliAct(body) {
+  const c = cliCard;
+  if (!c) return false;
+  // 처리 중에 또 누르면 옮기기 · 닫기는 차례를 기다리고, 무언가를 정하는 키는 버린다(화면이 바뀌는 중이라)
+  if (cliBusy && body.op !== 'tab' && !(body.op === 'key' && CLI_NAV.has(body.key))) return false;
+  while (cliBusy) await new Promise((r) => setTimeout(r, 30));
+  if (cliCard !== c) return false;
+  cliBusy = true;
+  const slow = setTimeout(() => $('#cv-cli').classList.add('busy'), CLI_SLOW_MS); // 짧은 처리까지 표시하면 누를 때마다 깜빡인다
+  const r = await api(`/api/workers/${c.wid}/screen`, { title: c.s.title, sig: c.s.sig, cur: c.s.cur, ...body });
+  await new Promise((r2) => setTimeout(r2, CLI_REDRAW_MS)); // 바뀐 화면으로 카드를 다시 그린 뒤에 풀어, 옛 카드를 누르지 않게
+  cliBusy = false; clearTimeout(slow); $('#cv-cli').classList.remove('busy');
+  const e = r?.screen?.error;
+  if (e) toast(e === 'missed' ? _t('고르지 못했어요 — 방향키로 옮기거나 CLI 에서 골라 주세요') : _t('CLI 화면이 바뀌어 누르지 않았어요 — 카드를 확인하고 다시 눌러 주세요'), 3500);
+  cliPeekCheck();
+  return !e && !r?.error;
+}
+async function cliPick(i) {
+  const o = cliCard?.s.options[i];
+  if (!o) return;
+  // 직접 쓰는 칸은 고르지 않고 그 줄로만 옮긴 뒤 글자를 받는다
+  const write = /^(?:type (?:something|here)|other\b)/i.test(o.label);
+  if (await cliAct({ op: 'pick', i, move: write }) && write) cliTyping();
+}
+// 검색칸에 쓰는 대로 CLI 검색칸에도 넣는다. 처리 중에 더 쓰면 마지막 글로 한 번 더
+let cliFindTimer = null;
+function cliFind(now = false) {
+  clearTimeout(cliFindTimer);
+  const c = cliCard;
+  if (!c) return;
+  c.finding = true;
+  cliFindTimer = setTimeout(async () => {
+    const inp = $('.cli-find', $('#cv-cli'));
+    if (cliCard !== c || !inp) return;
+    if (cliBusy) return cliFind();
+    const text = inp.value;
+    if (text.trimEnd() !== c.s.search?.q) await cliAct({ op: 'search', text });
+    if (cliCard === c && inp.value !== text) return cliFind();
+    c.finding = false;
+  }, now ? 0 : 250);
+}
+function cliTyping() {
+  if (!cliCard) return;
+  cliCard.typing = true;
+  const t = $('.cli-text', $('#cv-cli'));
+  t.hidden = false; drawCliCard(cliWorker() || { id: cliCard.wid }, cliCard.s); $('input', t).focus();
+}
+async function cliText() {
+  const inp = $('.cli-text input', $('#cv-cli')), text = inp.value;
+  if (!text) return cliAct({ op: 'key', key: 'enter' });
+  if (await cliAct({ op: 'text', text })) inp.value = '';
+}
+// 누른 버튼은 카드를 다시 그릴 때 바뀌어 키보드 포커스가 사라진다 — 포커스는 카드 자체에 둔다
+$('#cv-cli').addEventListener('mousedown', (e) => { if (!e.target.closest('input, a') && e.button === 0) e.preventDefault(); });
+$('#cv-cli').addEventListener('click', (e) => {
+  if (!e.target.closest('input, a')) $('.cv-cli-card', $('#cv-cli'))?.focus({ preventScroll: true });
+  if (cliCard) cliCard.auto = false;
+  const b = e.target.closest('button');
+  if (!b || !cliCard) return;
+  if (b.dataset.oi != null) return cliPick(Number(b.dataset.oi));
+  if (b.dataset.tab != null) return Number(b.dataset.tab) !== cliCard.s.tabs?.at && cliAct({ op: 'tab', i: Number(b.dataset.tab) });
+  if (b.dataset.ck) return cliAct({ op: 'key', key: b.dataset.ck, times: Number(b.dataset.n) || 1 });
+  if (b.dataset.cli === 'open') return setChatOpen(false);
+  if (b.dataset.cli === 'type') return cliTyping();
+  if (b.dataset.cli === 'text') return cliText();
+});
+$('#cv-cli').addEventListener('input', (e) => { if (e.target.matches('.cli-find') && !e.isComposing) cliFind(); });
+$('#cv-cli').addEventListener('compositionend', (e) => { if (e.target.matches('.cli-find')) cliFind(); });
+$('#cv-cli').addEventListener('keydown', (e) => {
+  if (e.target.matches('.cv-cli-card') && cliCard && cliCard.s.kind !== 'alt' && !e.isComposing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    const s = cliCard.s, k = e.key === ' ' ? 'space' : CLI_KEYS[e.key] || (e.key.length === 1 ? e.key.toLowerCase() : '');
+    const hinted = s.hints.some((h) => h.key === k);
+    if (s.search && e.key.length === 1 && e.key !== ' ' && (!hinted || k === '/')) { // 안내에 없는 글자는 검색칸으로
+      e.preventDefault(); const f = $('.cli-find', $('#cv-cli')); f.focus(); f.value += e.key; cliFind(); return;
+    }
+    if (!k || e.shiftKey || (k === 'tab' && !s.hints.some((h) => h.key === 'tab'))) return;
+    if (e.key.length === 1 && e.key !== ' ' && !s.hints.some((h) => h.key === k)) return;
+    if (k === 'space' && !s.hints.some((h) => h.key === 'space')) return;
+    e.preventDefault(); e.stopPropagation();
+    // 저절로 옮겨 온 포커스에서 바로 누른 Enter · Space 는 정하지 않는다(폴더 신뢰 확인의 첫 줄이 '종료'처럼)
+    if (cliCard.auto && (k === 'enter' || k === 'space')) return toast(_t('카드에서 골라 주세요'), 1500);
+    if (['up', 'down', 'left', 'right'].includes(k)) cliCard.auto = false;
+    cliAct({ op: 'key', key: k });
+    return;
+  }
+  if (e.target.matches('.cli-find') && !e.isComposing) {
+    if (e.key === 'ArrowDown') { e.preventDefault(); $('.cv-cli-card', $('#cv-cli')).focus(); return cliAct({ op: 'key', key: 'down' }); }
+    if (e.key === 'Enter') { e.preventDefault(); cliFind(true); }
+    else if (e.key === 'Escape' && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ''; cliFind(true); }
+    return;
+  }
+  if (!e.target.matches('.cli-text input') || e.isComposing) return;
+  if (e.key === 'Enter') { e.preventDefault(); cliText(); }
+  else if (e.key === 'Backspace' && !e.target.value) { e.preventDefault(); cliAct({ op: 'key', key: 'backspace' }); }
 });
 term.onWriteParsed(cliPeekCheck);
 function sendInput(data) {
@@ -1003,7 +1149,7 @@ addEventListener('focus', () => syncPtySize(true));
 function send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); }
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); // https 로 열었으면 wss 여야 브라우저가 막지 않는다
-  ws.onopen = () => { if (selected) { syncPtySize(true); send(attachMsg(selected)); } chatViewSent = ''; sendChatView(); };
+  ws.onopen = () => { if (selected) { syncPtySize(true); send(attachMsg(selected)); } chatViewSent = ''; sendChatView(); cliAsked = 0; cliPeekCheck(); };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') {
@@ -1016,6 +1162,7 @@ function connect() {
       render();
     }
     else if (msg.type === 'fx') mgrOnFx(msg);
+    else if (msg.type === 'screen') onCliScreen(msg);
     else if (msg.type === 'pty' && msg.id === selected) term.write(recolorTerm(msg.data));
     else if (msg.type === 'ptysize' && msg.id === selected && TOUCH) { ptyCols = msg.cols; fitTerm(); } // PC 에서 터미널 폭이 바뀌면 따라간다
     else if (msg.type === 'scrollback' && msg.id === selected) {
@@ -2265,7 +2412,7 @@ function renderDetail() {
   scheduleSelLink();
   $('#term-wrap').classList.toggle('unseen', Boolean(w && isUnseenDone(w))); // 확인 안 한 완료 빛 — 카드 대신 여기(unseenOnCard)
   $('#term-boot').hidden = !termLocked();
-  // 신뢰 확인 화면은 이미 그려진 뒤에 서버가 bootOpen 을 켠다 — 새 터미널 출력이 없어 엿보기 판정이 다시 돌지 않으므로 상태가 바뀔 때 직접 다시 본다
+  // 신뢰 확인 화면은 이미 그려진 뒤에 서버가 bootOpen 을 켠다 — 새 터미널 출력이 없어 CLI 카드 판정이 다시 돌지 않으므로 상태가 바뀔 때 직접 다시 본다
   const bootKey = w ? `${w.id}|${w.status}|${w.bootOpen ? 1 : 0}` : '';
   if (bootKey !== renderDetail.bootKey) { renderDetail.bootKey = bootKey; cliPeekCheck(); }
   // 종료된 워커는 PTY 호스트에 화면이 없어 빈 터미널에 커서만 보였다 — 종료 안내로 덮고, 중단 버튼은 감춘다
@@ -3219,9 +3366,7 @@ function switchFxEnd() {
 }
 function switchFxStart(from, to) {
   switchFxEnd();
-  // 앞 워커에서 열어 둔 '아래 터미널 드러냄'(CLI 가 입력을 기다려요)은 바로 닫는다 — 남아 있으면 새 워커 터미널이 잠깐 보였다가
-  // 다시 판정(cliPeekCheck, 0.12초 뒤)하며 닫혔다. 새 워커 화면을 받은 뒤 필요하면 다시 열린다
-  if (peekOn || !$('#cv-peek').hidden) { clearTimeout(peekTimer); peekSince = 0; peekHidden = false; $('#cv-peek').hidden = true; setCliPeek(false); }
+  closeCliCard(); // 앞 워커의 CLI 카드. 새 워커 화면을 받은 뒤 필요하면 다시 뜬다
   if (!from || from === to || $('#detail').hidden) return;
   const target = chatOpen ? $('#cv-list') : $('#term .xterm-screen');
   if (!target || !target.offsetHeight) return;
@@ -5902,9 +6047,7 @@ function chatTail(w, items, waiting) {
   if (st === 'decision') {
     const perm = /^권한 요청/.test(w.ask || '');
     const q = perm ? _t('도구 실행을 허락할까요?') : _t('클로드가 답을 기다려요');
-    const btns = perm
-      ? `<button type="button" class="cv-yes" data-key="enter">${_t('허락')}</button><button type="button" data-key="esc">${_t('거절')}</button><button type="button" data-cv="cli">${_t('CLI 에서 고르기')}</button>`
-      : `<button type="button" class="cv-yes" data-cv="cli">${_t('CLI 에서 답하기')}</button>`;
+    const btns = `<button type="button" class="cv-yes" data-cv="cli">${perm ? _t('CLI 에서 고르기') : _t('CLI 에서 답하기')}</button>`; // 고르기는 입력칸 위 CLI 카드에서
     return `<div class="cv-ev cv-p"><span class="cv-dot"></span><div class="cv-perm"><div class="cv-q">${q}</div>${w.ask ? `<code>${esc(w.ask.replace(/^권한 요청\s*/, '').replace(/\s*— 터미널에서 선택하세요$/, ''))}</code>` : ''}<div class="cv-btns">${btns}</div></div></div>`;
   }
   if (st === 'working') {
@@ -6430,6 +6573,7 @@ function syncChat(w) {
   chatBar(w);
   sendChatView();
   renderAsk(w);
+  cliPeekCheck();
   cvStarSync(w);
   if (!chatOpen) return;
   if (chatData.wid !== w.id || chatData.key !== w.chatRev) { clearTimeout(chatTimer); chatTimer = setTimeout(loadChat, chatData.wid === w.id ? 120 : 0); }
@@ -6500,7 +6644,7 @@ function setChatOpen(on, keepPref = false) {
   $('#detail').classList.toggle('chat-mode', on);
   placeMemoList();
   applySideWant();
-  peekHidden = false; cliPeekCheck();
+  cliPeekCheck();
   if (on) {
     term.blur();
     loadMdLibs().then(() => { chatHtml.clear(); $('#cv-list')._html = ''; renderChat(); }).catch(() => {}); // 못 불러오면 글 그대로
@@ -6669,17 +6813,17 @@ $('#cv-list').addEventListener('click', async (e) => {
 });
 $('#cv-acts').addEventListener('click', (e) => { const b = e.target.closest('[data-send]'); if (b) chatSend(b.dataset.send); });
 // 입력칸 Tab → 첫 버튼(사이에 낀 첨부 타일 링크를 건너뛰게 직접 옮긴다)
-// CLI 선택창(재개할 세션 고르기 · 권한 질문 등)을 아래에 드러내 둔 동안(peekOn) 채팅 입력칸이 비었으면 고르는 키를 CLI 로 넘긴다.
-// 선택창이 뜰 때 터미널로 포커스를 옮기지만(setCliPeek), 이미 떠 있는 채 채팅으로 들어오거나 입력칸을 누르면 포커스가 입력칸에 남아
-// 방향키가 보낸 글 기록(↑)으로 가고 CLI 는 그대로였다(실측 11-03 /resume). 넘긴 뒤엔 터미널에 포커스를 줘 이어지는 키도 바로 간다.
-// 입력칸에 글이 있으면 쓰는 중이니 넘기지 않는다. 다른 keydown 보다 먼저 받아야 해 capture 로 단다
-const PEEK_KEYS = { ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Enter: '\r', Escape: '\x1b', Tab: '\t' };
+// CLI 카드가 떠 있고 채팅 입력칸이 비었으면 방향키 · Esc 를 CLI 로 보낸다. Enter 는 방향키로 옮긴 뒤에만 —
+// 폴더 신뢰 확인처럼 처음 줄이 '종료'인 창에서 무심코 누른 Enter 가 워커를 끄지 않게
+const CLI_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowRight: 'right', ArrowLeft: 'left', Enter: 'enter', Escape: 'esc', Tab: 'tab' };
 chatForm.text.addEventListener('keydown', (e) => {
-  const seq = PEEK_KEYS[e.key];
-  if (!peekOn || !seq || chatForm.text.value || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing || termLocked()) return;
+  const key = CLI_KEYS[e.key];
+  if (!cliCard || cliCard.s.kind === 'alt' || !key || chatForm.text.value || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
+  if (key === 'tab' && !cliCard.s.hints.some((h) => h.key === 'tab')) return;
   e.preventDefault(); e.stopImmediatePropagation();
-  sendInput(seq);
-  term.focus();
+  if (key === 'enter' && !cliArmed) return toast(_t('카드에서 골라 주세요'), 1500);
+  const moves = key === 'up' || key === 'down';
+  cliAct({ op: 'key', key }).then((ok) => { if (ok && moves && cliCard) cliArmed = true; });
 }, true);
 chatForm.text.addEventListener('keydown', (e) => {
   if (e.key !== 'Tab' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return;
@@ -6831,7 +6975,7 @@ function renderBtw() {
   const sig = `${w?.id}|${open}|` + items.map((x) => `${x.at}|${x.open}|${x.text}`).join('|');
   if (sig === btwSig) return;
   btwSig = sig;
-  cliPeekCheck(); // 답 창이 열리고 닫힐 때 아래 터미널 드러내기도 다시 판단
+  cliPeekCheck(); // 답 창이 열리고 닫힐 때 CLI 카드도 다시 판단
   fab.classList.toggle('on', open);
   fab.setAttribute('aria-expanded', String(open));
   const wasHidden = box.hidden;
@@ -7418,8 +7562,6 @@ $('#chat-view').addEventListener('click', (e) => {
   if (!b) return;
   if (b.dataset.cv === 'cli') return setChatOpen(false);
   if (b.dataset.unfold) { chatUnfold.add(Number(b.dataset.unfold)); $('#cv-list')._html = ''; return renderChat(); }
-  // 권한 선택창: Enter = 맨 위(허락), Esc = 거절 — 터미널 선택창에 키를 대신 보낸다
-  if (b.dataset.key) sendInput(b.dataset.key === 'enter' ? '\r' : '\x1b');
 });
 document.addEventListener('langchange', () => { chatHtml.clear(); $('#cv-list')._html = ''; renderChat(); });
 if (chatOpen) { chatOpen = false; setChatOpen(true); } // 지난번에 채팅 보기로 두었으면 그대로
