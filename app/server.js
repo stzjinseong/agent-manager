@@ -768,6 +768,17 @@ function clearCliDraft(w, cli) {
 // hold 모드거나 /voice 가 꺼져 있으면 첫 스페이스에 녹음이 안 켜진다 — 그때만 /voice tap 을 보내고 다시 누른다
 const VOICE_REC_RE = /(?:^|\s{2})(?:⏺ REC · tap to send|listening…)$/; // 오른쪽 끝 상태 표시 — 입력창 위 줄 또는 권한 모드 줄 끝
 const voiceBusy = new Set();
+// 녹음이 앱의 멈춤 없이 끝난 때의 CLI 화면을 server.log 에 남긴다 — 전송 없이 입력창에 글만 남는 경우의 원인 확인용
+const voiceLast = new Map(), voiceStopAt = new Map(), voiceSeenAt = new Map();
+function voiceTrace(w, rec, rows) {
+  const was = voiceLast.get(w.id);
+  voiceLast.set(w.id, rec);
+  if (rec) voiceSeenAt.set(w.id, Date.now());
+  if (!was || rec || Date.now() - (voiceStopAt.get(w.id) || 0) < 3000) return;
+  if (Date.now() - (voiceSeenAt.get(w.id) || 0) > 3000) return; // 녹음 중 화면을 본 지 오래됨 — 끝난 때를 모른다
+  const tail = rows.filter((l) => l.trim() && !/^\s*─+\s*$/.test(l)).slice(-8).map((l) => l.trim()).join(' | ');
+  console.log(`[voice] ${w.id} ${w.name || ''} 녹음이 저절로 끝남: ${tail.slice(-600)}`);
+}
 // rec: 녹음 중인가 · text: 지금까지 받아 적은 글(입력창 글, 끝의 소리 크기 막대는 뺀다)
 async function voiceScreen(w) {
   const snap = await hostSnapshot(w.id);
@@ -778,6 +789,7 @@ async function voiceScreen(w) {
     const b = t.buffer.active, rows = [];
     for (let i = b.baseY; i < b.length; i++) rows.push(b.getLine(i).translateToString(true));
     const rec = rows.some((l) => VOICE_REC_RE.test(l.trimEnd()));
+    voiceTrace(w, rec, rows);
     if (!rec) return { rec, text: '' };
     const rule = rows.map((l, i) => (BOX_RULE.test(l) ? i : -1)).filter((i) => i >= 0);
     for (let k = rule.length - 1; k > 0; k--) {
@@ -797,14 +809,33 @@ async function waitVoice(w, want, ms) {
   }
   return false;
 }
+// CLI 가 가끔 받아 적은 글을 입력창에 넣기만 하고 전송하지 않는다 — 끝낸 뒤 같은 글이 입력창에 머물러 있으면 Enter 를 대신 누른다.
+// 녹음은 입력창이 빈 상태에서만 시작하고 그동안 채팅 입력칸은 잠기므로, 끝낸 직후 입력창의 글은 받아 적은 글이다
+const VOICE_SEND_WAIT_MS = 10_000, VOICE_STABLE_MS = 2500;
+async function voiceEnsureSent(w) {
+  const t0 = Date.now();
+  let last = null, since = 0;
+  for (const until = Date.now() + VOICE_SEND_WAIT_MS; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 300));
+    if (!workers.has(w.id) || w.status === 'exited' || w.status === 'decision' || w.sentPrompt || (w.turnStartedAt || 0) >= t0) return;
+    if (await voiceRecording(w)) return;
+    const cli = await cliDraft(w);
+    if (cli.state !== 'draft') { last = null; continue; }
+    if (cli.text !== last) { last = cli.text; since = Date.now(); continue; }
+    if (Date.now() - since < VOICE_STABLE_MS) continue;
+    console.log(`[voice] ${w.id} ${w.name || ''} 받아 적은 글이 전송되지 않아 Enter 로 보냄: ${JSON.stringify(cli.text)}`);
+    w.term.write('\r');
+    return;
+  }
+}
 async function voiceToggle(w) {
   if (voiceBusy.has(w.id)) return { error: 'busy' };
   voiceBusy.add(w.id);
   try {
-    if (await voiceRecording(w)) { w.term.write(' '); return { rec: false }; }
+    if (await voiceRecording(w)) { voiceStopAt.set(w.id, Date.now()); w.term.write(' '); voiceEnsureSent(w); return { rec: false }; }
     if (w.status === 'decision') return { error: 'blocked' };
     let cli = await cliDraft(w);
-    if (cli.state === 'draft' || cli.covered) cli = await clearCliDraft(w, cli);
+    if (cli.state === 'draft' || cli.covered) { console.log(`[voice] ${w.id} 시작 전 CLI 입력창 글 지움: ${JSON.stringify(cli.text)}`); cli = await clearCliDraft(w, cli); }
     if (cli.state !== 'empty') return { error: 'blocked' };
     w.term.write(' ');
     if (await waitVoice(w, true, 1200)) return { rec: true };
@@ -2879,7 +2910,7 @@ const server = http.createServer(async (req, res) => {
     if (body.action === 'state') return json(res, 200, await voiceScreen(w));
     if (body.action === 'cancel') { // CLI 는 Esc 로 녹음을 끊으면 받아 적던 글도 버린다 — 끊기 전에 읽어 돌려준다
       const v = await voiceScreen(w);
-      if (v.rec) w.term.write('\x1b');
+      if (v.rec) { voiceStopAt.set(w.id, Date.now()); w.term.write('\x1b'); }
       return json(res, 200, { rec: false, text: v.text });
     }
     const r = await voiceToggle(w);

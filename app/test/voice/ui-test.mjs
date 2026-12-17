@@ -19,7 +19,7 @@ const on = () => ev(`!!document.querySelector('.mf-mic.on') && !document.querySe
 const off = () => ev(`!document.querySelector('.mf-mic.on') && document.querySelector('.cv-dict').hidden`);
 
 T.eq('🎤 버튼 있음', await ev(`!!document.querySelector('.mf-mic')`), true);
-T.eq('안내에 단축키', await ev(`document.querySelector('.mf-mic').title.endsWith(ALT_KEY + '+V)')`), true);
+T.eq('안내에 단축키', await ev(`document.querySelector('.mf-mic').title.includes(ALT_KEY + '+V')`), true);
 await ev(`document.querySelector('.mf-mic').click(); 1`);
 T.eq('누르면 듣는 중', !!(await until(on, 8000)), true);
 await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-listen.png`);
@@ -53,6 +53,38 @@ T.eq('끝나면 잠금 풀림', await ev(`!chatForm.text.readOnly && !document.q
 T.eq('쳐 둔 글 그대로', await ev('chatForm.text.value'), '인용 글');
 await sleep(2500);
 T.eq('쳐 둔 글이 CLI 로 가지 않음', ['idle', 'done'].includes((await app.worker(id)).status), true);
+// Space: 짧게 = 켜고 끄기, 길게 = 누르는 동안만, 켜지기 전에 떼도 끝남, 글이 있으면 빈칸
+const down = () => cdp('Input.dispatchKeyEvent', { type: 'keyDown', code: 'Space', key: ' ', text: ' ', unmodifiedText: ' ', windowsVirtualKeyCode: 32 });
+const up = () => cdp('Input.dispatchKeyEvent', { type: 'keyUp', code: 'Space', key: ' ', windowsVirtualKeyCode: 32 });
+const cliIdle = () => until(async () => !(await app.post('/api/voice', { id, action: 'state' })).rec, 6000);
+const clearBox = () => ev(`chatForm.text.value = ''; chatForm.text.dispatchEvent(new Event('input', { bubbles: true })); chatForm.text.focus(); 1`);
+await clearBox(); await sleep(1500);
+await down(); await sleep(80); await up();
+T.eq('Space 짧게: 듣는 중', !!(await until(on, 8000)), true);
+await sleep(800);
+await down(); await sleep(80); await up();
+T.eq('Space 짧게 한 번 더: 끝남', !!(await until(off, 6000)), true);
+T.eq('입력칸에 빈칸 안 들어감', await ev('chatForm.text.value'), '');
+T.eq('CLI 녹음 끝', !!(await cliIdle()), true);
+await sleep(1500);
+await down();
+T.eq('Space 길게: 누르는 동안 듣는 중', !!(await until(on, 8000)), true);
+await sleep(1200);
+await up();
+T.eq('Space 떼면 끝남', !!(await until(off, 6000)), true);
+T.eq('CLI 녹음 끝(길게)', !!(await cliIdle()), true);
+await sleep(1500);
+await down(); await sleep(450); await up();
+T.eq('켜지기 전에 떼도 결국 끝남', !!(await until(async () => (await off()) && !(await app.post('/api/voice', { id, action: 'state' })).rec, 10000)), true);
+await sleep(1500);
+await ev(`chatForm.text.value = 'abc'; chatForm.text.dispatchEvent(new Event('input', { bubbles: true })); chatForm.text.focus(); const n = chatForm.text.value.length; chatForm.text.setSelectionRange(n, n); 1`);
+await down(); await up(); await sleep(600);
+T.eq('글이 있으면 Space 는 빈칸', [await ev('chatForm.text.value'), await off()], ['abc ', true]);
+await clearBox();
+await ev(`document.querySelector('[data-send="memo"]').focus(); 1`);
+await down(); await up(); await sleep(600);
+T.eq('버튼에 포커스면 가로채지 않음', await off(), true);
+await clearBox(); await sleep(1500);
 // 받아 적는 글 보이기 · Esc 로 입력칸에 남기기 — /api/voice 응답을 흉내 낸다
 await ev(`(() => { const real = window.fetch; window.__voiceText = '오늘 회의는 세 시에 시작합니다'; window.fetch = (u, o) => {
   if (u !== '/api/voice') return real(u, o);

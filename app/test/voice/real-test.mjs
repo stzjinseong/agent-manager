@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
-import { startApp, attach, until, sleep, suite, ROOT } from '../cli-draft/harness.mjs';
+import { startApp, attach, until, sleep, suite, sentTexts, ROOT } from '../cli-draft/harness.mjs';
 
 const SETTINGS = path.join(os.homedir(), '.claude', 'settings.json');
 const setMode = (mode) => { const s = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')); s.voice = { ...(s.voice || {}), enabled: true, mode }; fs.writeFileSync(SETTINGS, JSON.stringify(s, null, 2)); };
 
 const t = suite('음성 입력', process.argv[2]);
 const original = fs.readFileSync(SETTINGS);
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { fs.writeFileSync(SETTINGS, original); process.exit(1); });
 setMode('hold');
 const app = await startApp({ port: 7796, ptyPort: 7795 });
 const { id } = await app.post('/api/workers', { name: 'voice-test', cwd: ROOT, args: '--model haiku', permissionMode: 'default' });
@@ -53,16 +54,29 @@ await t.run('V05 말하는 동안 받아 적은 글이 보이고, cancel 이 그
   await sleep(1000);
   ok('rec=true', (await voice('toggle')).rec === true);
   const say = spawn('say', ['-v', 'Yuna', '오늘 회의는 세 시에 시작합니다. 자료를 미리 준비해 주세요.']);
+  const said = new Promise((r) => { say.on('exit', r); say.on('error', r); setTimeout(r, 15_000); });
   const mid = await until(async () => { const r = await voice('state'); return r.rec && r.text ? r.text : null; }, 10_000, 400);
   ok('state 에 받아 적은 글', !!mid, mid);
   ok('소리 크기 막대가 글에 섞이지 않음', !/[▁-█]/.test(mid || ''), mid);
-  await new Promise((r) => say.on('exit', r));
+  await said;
   await sleep(1500);
   const r = await voice('cancel');
   ok('cancel 이 글을 돌려줌', !!r.text && r.text.length >= (mid || '').length, r);
   ok('CLI 녹음 끝', await until(async () => !(await voice('state')).rec, 4000));
   ok('전송되지 않음(입력 대기)', ['idle', 'done'].includes((await app.worker(id)).status));
   console.log('   받아 적은 글:', r.text);
+});
+await t.run('V06 끝낸 뒤 입력창에 글만 남으면 앱이 대신 전송', async (ok) => {
+  await sleep(1500);
+  ok('rec=true', (await voice('toggle')).rec === true);
+  await sleep(800);
+  ok('끝냄', (await voice('toggle')).rec === false);
+  await until(async () => !(await voice('state')).rec, 4000);
+  await sleep(500);
+  cli.paste('Reply with only the word voiceok'); // CLI 가 받아 적은 글을 넣기만 하고 전송하지 않은 상태를 흉내
+  const sid = async () => (await app.worker(id)).sessionId;
+  ok('대신 전송됨', await until(async () => sentTexts(await sid()).some((x) => x.includes('voiceok')), 15_000), sentTexts(await sid()).slice(-2));
+  ok('server.log 기록', app.output().includes('Enter 로 보냄'));
 });
 await app.close();
 fs.writeFileSync(SETTINGS, original);

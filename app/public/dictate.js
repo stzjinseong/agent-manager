@@ -4,6 +4,7 @@
 // - 듣는 동안 받아 적는 글을 입력칸 위 띠에 보여 준다(CLI 입력창을 읽어 옴)
 // - 듣는 동안 채팅 입력칸은 잠근다 — 쳐 둔 글은 그대로 남고 음성과 섞여 전송되지 않는다
 // - 듣는 동안 Enter 는 🎤 다시 누르기와 같다(끝내고 전송). Esc 는 녹음을 끊고 그때까지 받아 적은 글을 채팅 입력칸에 넣는다 — 작업 중단(Esc)으로 가지 않게 먼저 받는다
+// - Space: 빈 채팅 입력칸(또는 포커스 없음)에서 짧게 누르면 켜고 다시 누르면 전송, 길게 누르면 누르는 동안만 녹음하고 떼면 전송
 // - 맥: ⌥V 는 입력칸에 '√' 를 넣는 키라 e.code 로 받아 막는다
 (() => {
   const ta = chatForm.text, box = ta.closest('.cv-box');
@@ -15,7 +16,12 @@
   box.before(band);
 
   const MIC = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></svg>';
-  const tip = () => `${_t('음성 입력 — 말하고 다시 누르면 바로 보내요')} (${ALT_KEY}+V)`;
+  const tip = () => [
+    _t('음성 입력'),
+    `${ALT_KEY}+V, Space(${_t('빈 입력칸')}): ${_t('시작, 한 번 더 누르면 전송')}`,
+    `${_t('Space 길게')}: ${_t('누르는 동안만 녹음')}`,
+    `Esc: ${_t('보내지 않고 입력칸에 남기기')}`,
+  ].join('\n');
   const listening = () => rec !== null && rec === selected;
   // mdinput.js 툴바가 그릴 때 부른다(언어 · 서식 보기 전환으로 다시 그려도 자리를 지킨다)
   function btn() {
@@ -73,6 +79,7 @@
     busy = false;
     if (r.error && r.error !== 'busy') toast(_t(ERR[r.error] || '음성 입력을 시작하지 못했어요'), 4000);
     setRec(r.rec ? id : null);
+    if (holdStop) { holdStop = false; if (r.rec) toggle(); } // 녹음이 켜지기 전에 Space 를 뗐다
   }
   // keep: 받아 적은 글을 채팅 입력칸 커서 자리에 넣는다(Esc). 채팅 글을 보낼 때는 버린다
   async function cancel(keep = false) {
@@ -94,7 +101,30 @@
   box.addEventListener('mousedown', (e) => { if (e.target.closest('.mf-mic')) e.preventDefault(); }); // 입력칸 커서를 잃지 않게
   box.addEventListener('click', (e) => { if (e.target.closest('.mf-mic')) { e.preventDefault(); toggle(); } });
 
+  const HOLD_MS = 400;
+  let press = null, holdStop = false; // press: 지금 누르고 있는 Space { at, stop }
+  const spaceTarget = () => { const a = document.activeElement; return !a || a === document.body || (isChatInput(a) && (listening() || !ta.value)); };
+  window.addEventListener('keyup', (e) => {
+    if (e.code !== 'Space' || !press) return;
+    const p = press;
+    press = null;
+    e.preventDefault();
+    if (p.stop || Date.now() - p.at < HOLD_MS) return;
+    if (busy) holdStop = true;
+    else if (listening()) toggle();
+  }, true);
+  window.addEventListener('blur', () => { press = null; });
+
   window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.isComposing
+      && chatOpen && selected && !$('#detail').hidden && spaceTarget()) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (e.repeat || press) return;
+      press = { at: Date.now(), stop: listening() };
+      holdStop = false;
+      toggle();
+      return;
+    }
     if (listening() && e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && (isChatInput(document.activeElement) || document.activeElement === document.body)) {
       e.preventDefault(); e.stopImmediatePropagation();
       toggle();
