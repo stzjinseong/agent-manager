@@ -16,7 +16,6 @@ import { createProfile, readProfile, profileSummary, profileLite, runningSubagen
 import { createProgress, isCommit } from './progress.js';
 import { createPins } from './pins.js';
 import { createUserProfile } from './userprofile.js';
-import { fixDictation, warmDictation, stopDictationWarm } from './dictate.js';
 import { createRoleStats } from './rolestats.js';
 import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
@@ -482,7 +481,7 @@ function checkInterrupted(w) {
 
 // 서버 코드가 켜진 뒤 바뀌었는지 — 화면은 새로고침마다 새 코드를 받지만 서버는 재시작해야 바뀐다.
 // 어긋나면 새 화면이 모르는 API 를 부르다 404 가 나므로, 화면에 "서버 재시작 필요"를 띄우게 알려 준다
-const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js', 'dictate.js', 'screens.js', 'public/cliscreen.js'].map((f) => path.join(APP_DIR, f));
+const SERVER_FILES = ['server.js', 'profile.js', 'pricing.js', 'progress.js', 'userprofile.js', 'rolestats.js', 'schedule.js', 'screens.js', 'public/cliscreen.js'].map((f) => path.join(APP_DIR, f));
 const mtimeOf = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const BOOT_MTIMES = SERVER_FILES.map(mtimeOf);
 let staleCache = { at: 0, value: false };
@@ -763,6 +762,60 @@ function clearCliDraft(w, cli) {
   })().finally(() => clearing.delete(w.id));
   clearing.set(w.id, run);
   return run;
+}
+// ---------- 채팅 🎤 → Claude Code /voice (tap) ----------
+// 입력창이 빈 CLI 에 스페이스를 보내면 녹음을 시작하고, 한 번 더 보내면 끝내고 바로 전송한다(실측 v2.1.351).
+// hold 모드거나 /voice 가 꺼져 있으면 첫 스페이스에 녹음이 안 켜진다 — 그때만 /voice tap 을 보내고 다시 누른다
+const VOICE_REC_RE = /(?:^|\s{2})(?:⏺ REC · tap to send|listening…)$/; // 오른쪽 끝 상태 표시 — 입력창 위 줄 또는 권한 모드 줄 끝
+const voiceBusy = new Set();
+// rec: 녹음 중인가 · text: 지금까지 받아 적은 글(입력창 글, 끝의 소리 크기 막대는 뺀다)
+async function voiceScreen(w) {
+  const snap = await hostSnapshot(w.id);
+  if (!snap?.data || !snap.cols) return { rec: false, text: '' };
+  const t = new HeadlessTerminal({ cols: snap.cols, rows: snap.rows, scrollback: 0, allowProposedApi: true });
+  try {
+    await new Promise((r) => t.write(snap.data, r));
+    const b = t.buffer.active, rows = [];
+    for (let i = b.baseY; i < b.length; i++) rows.push(b.getLine(i).translateToString(true));
+    const rec = rows.some((l) => VOICE_REC_RE.test(l.trimEnd()));
+    if (!rec) return { rec, text: '' };
+    const rule = rows.map((l, i) => (BOX_RULE.test(l) ? i : -1)).filter((i) => i >= 0);
+    for (let k = rule.length - 1; k > 0; k--) {
+      const top = rule[k - 1], bottom = rule[k], at = (rows[top + 1] || '').indexOf('❯');
+      if (bottom - top < 2 || at < 0) continue;
+      const lines = rows.slice(top + 1, bottom).map((l, i) => (i ? l : l.slice(at + 1)).trim()).filter(Boolean);
+      return { rec, text: lines.join(' ').replace(/\s*[▁-█]+\s*$/, '').trim() };
+    }
+    return { rec, text: '' };
+  } catch { return { rec: false, text: '' }; } finally { t.dispose(); }
+}
+const voiceRecording = async (w) => (await voiceScreen(w)).rec;
+async function waitVoice(w, want, ms) {
+  for (const until = Date.now() + ms; Date.now() < until;) {
+    await new Promise((r) => setTimeout(r, 200));
+    if ((await voiceRecording(w)) === want) return true;
+  }
+  return false;
+}
+async function voiceToggle(w) {
+  if (voiceBusy.has(w.id)) return { error: 'busy' };
+  voiceBusy.add(w.id);
+  try {
+    if (await voiceRecording(w)) { w.term.write(' '); return { rec: false }; }
+    if (w.status === 'decision') return { error: 'blocked' };
+    let cli = await cliDraft(w);
+    if (cli.state === 'draft' || cli.covered) cli = await clearCliDraft(w, cli);
+    if (cli.state !== 'empty') return { error: 'blocked' };
+    w.term.write(' ');
+    if (await waitVoice(w, true, 1200)) return { rec: true };
+    if ((await cliDraft(w)).state === 'draft') w.term.write(CLEAR_KEYS); // /voice 가 꺼져 있어 빈칸으로 들어감
+    w.term.write('/voice tap');
+    await new Promise((r) => setTimeout(r, 300));
+    w.term.write('\r');
+    await new Promise((r) => setTimeout(r, 1200));
+    w.term.write(' ');
+    return (await waitVoice(w, true, 2000)) ? { rec: true } : { error: 'norec' };
+  } finally { voiceBusy.delete(w.id); }
 }
 // ---------- /btw 곁질문 답 읽기 ----------
 // 답은 대화 기록(jsonl)에 남지 않고 CLI 화면 위 창으로만 뜬다(실측 v2.1.317 — 창 아래 '↑/↓ to scroll · c to copy · f to fork · Esc to close').
@@ -2819,26 +2872,18 @@ const server = http.createServer(async (req, res) => {
     const r = await userProfile.llmRun({ days: Number(body.days) || 0, lang: body.lang === 'en' ? 'en' : 'ko', claudeBin: CLAUDE_BIN });
     return json(res, r.error ? 500 : 200, r);
   }
-  // 받아쓰기 교정(채팅 입력칸 🎤) — 워커 세션과 따로 claude -p 한 번(Sonnet). 워커 이름 · 폴더 · 브랜치를 용어 교정 단서로 붙인다
-  if (req.method === 'POST' && p === '/api/dictate/warm') {
-    const body = await readBody(req);
-    return json(res, 200, warmDictation({ claudeBin: CLAUDE_BIN, lang: body.lang === 'en' ? 'en' : 'ko' }));
-  }
-  if (req.method === 'POST' && p === '/api/dictate/log') { // 받아쓰기 중 Chrome 이 인식을 새로 시작한 때(숫자만 — public/dictate.js logRestart)
-    const b = await readBody(req), f = path.join(DATA_DIR, 'dictate-restart.log');
-    const row = { at: new Date().toISOString() };
-    for (const k of ['sec', 'prevLen', 'prevFin', 'nextLen', 'nextFin', 'resultIndex']) row[k] = Number.isFinite(b[k]) ? b[k] : null;
-    row.lang = String(b.lang || '').slice(0, 5); row.ua = String(b.ua || '').slice(0, 160);
-    try { if (fs.existsSync(f) && fs.statSync(f).size > 200_000) fs.renameSync(f, f + '.old'); fs.appendFileSync(f, JSON.stringify(row) + '\n'); } catch {}
-    return json(res, 200, { ok: true });
-  }
-  if (req.method === 'POST' && p === '/api/dictate/cool') { stopDictationWarm(); return json(res, 200, { ok: true }); }
-  if (req.method === 'POST' && p === '/api/dictate/fix') {
+  if (req.method === 'POST' && p === '/api/voice') {
     const body = await readBody(req);
     const w = workers.get(String(body.id || ''));
-    const ctx = w ? { role: w.name, folder: w.cwd ? path.basename(w.cwd) : '', branch: branchOf.get(w.cwd)?.name || '' } : {};
-    const r = await fixDictation({ claudeBin: CLAUDE_BIN, text: body.text, lang: body.lang === 'en' ? 'en' : 'ko', ctx });
-    return json(res, r.error ? (r.error === 'empty' ? 400 : 500) : 200, r);
+    if (!w || w.status === 'exited') return json(res, 404, { error: 'gone' });
+    if (body.action === 'state') return json(res, 200, await voiceScreen(w));
+    if (body.action === 'cancel') { // CLI 는 Esc 로 녹음을 끊으면 받아 적던 글도 버린다 — 끊기 전에 읽어 돌려준다
+      const v = await voiceScreen(w);
+      if (v.rec) w.term.write('\x1b');
+      return json(res, 200, { rec: false, text: v.text });
+    }
+    const r = await voiceToggle(w);
+    return json(res, r.error ? 409 : 200, r);
   }
   if (req.method === 'POST' && p === '/api/themes') {
     const { id } = await readBody(req);

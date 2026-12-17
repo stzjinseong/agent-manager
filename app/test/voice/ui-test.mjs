@@ -1,0 +1,73 @@
+// 채팅 🎤 화면 확인(실제 CLI) — node app/test/voice/ui-test.mjs [mac]
+import { startApp, until, sleep, ROOT } from '../cli-draft/harness.mjs';
+import { open, tally, OUT } from '../chat-input/cdp.mjs';
+
+const MAC = process.argv[2] === 'mac';
+const T = tally(MAC ? 'VOICE-UI-MAC' : 'VOICE-UI-WIN');
+const app = await startApp({ port: 7794, ptyPort: 7793 });
+const { id } = await app.post('/api/workers', { name: 'voice-ui', cwd: ROOT, args: '--model haiku', permissionMode: 'default' });
+await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 60_000);
+await sleep(1500);
+const b = await open({ port: MAC ? 9452 : 9451, profile: `${OUT}/prof-voice-${MAC ? 'mac' : 'win'}`, mac: MAC });
+const { ev, key, cdp } = b;
+await cdp('Page.navigate', { url: app.base + '/' });
+await sleep(2500);
+await ev(`select(${JSON.stringify(id)}); setChatOpen(true); 1`);
+await sleep(1200);
+await ev(`chatForm.text.value = ''; chatForm.text.dispatchEvent(new Event('input', { bubbles: true })); 1`);
+const on = () => ev(`!!document.querySelector('.mf-mic.on') && !document.querySelector('.cv-dict').hidden`);
+const off = () => ev(`!document.querySelector('.mf-mic.on') && document.querySelector('.cv-dict').hidden`);
+
+T.eq('🎤 버튼 있음', await ev(`!!document.querySelector('.mf-mic')`), true);
+T.eq('안내에 단축키', await ev(`document.querySelector('.mf-mic').title.endsWith(ALT_KEY + '+V)')`), true);
+await ev(`document.querySelector('.mf-mic').click(); 1`);
+T.eq('누르면 듣는 중', !!(await until(on, 8000)), true);
+await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-listen.png`);
+await ev(`chatForm.text.focus(); 1`);
+await key('Enter');
+T.eq('Enter 로 끝냄', !!(await until(off, 6000)), true);
+T.eq('입력칸에 줄바꿈 안 들어감', await ev('chatForm.text.value'), '');
+await sleep(1500);
+await key('KeyV', 1, { key: MAC ? '√' : 'v' });
+T.eq(`${MAC ? '⌥V' : 'Alt+V'} 로 시작`, !!(await until(on, 8000)), true);
+await key('Escape');
+T.eq('Esc 로 취소', !!(await until(off, 3000)), true);
+T.eq('취소 뒤 CLI 녹음 아님', !!(await until(async () => !(await app.post('/api/voice', { id, action: 'state' })).rec, 4000)), true);
+T.eq('워커 상태 그대로(중단 안 됨)', ['idle', 'done'].includes((await app.worker(id)).status), true);
+await sleep(1500);
+// 쳐 둔 글이 있을 때: 잠그고 그대로 두며, 녹음 중 채팅 전송은 막힌다
+await ev(`chatForm.text.value = '인용 글'; chatForm.text.dispatchEvent(new Event('input', { bubbles: true })); chatForm.text.focus(); 1`);
+await ev(`document.querySelector('.mf-mic').click(); 1`);
+T.eq('쳐 둔 글 있음: 듣는 중', !!(await until(on, 8000)), true);
+T.eq('입력칸 잠김', await ev(`chatForm.text.readOnly && document.querySelector('.cv-box').classList.contains('cv-voice-lock')`), true);
+T.eq('음성만 보낸다는 안내', await ev(`!document.querySelector('.cv-dict .dc-keep').hidden`), true);
+await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-locked.png`);
+await b.type('추가');
+T.eq('잠긴 동안 타이핑 안 됨', await ev('chatForm.text.value'), '인용 글');
+await ev(`chatSend('now'); 1`);
+await sleep(800);
+T.eq('잠긴 동안 채팅 전송 안 됨', await ev('chatForm.text.value'), '인용 글');
+await key('Enter');
+T.eq('Enter 로 음성 끝냄', !!(await until(off, 6000)), true);
+T.eq('끝나면 잠금 풀림', await ev(`!chatForm.text.readOnly && !document.querySelector('.cv-box').classList.contains('cv-voice-lock')`), true);
+T.eq('쳐 둔 글 그대로', await ev('chatForm.text.value'), '인용 글');
+await sleep(2500);
+T.eq('쳐 둔 글이 CLI 로 가지 않음', ['idle', 'done'].includes((await app.worker(id)).status), true);
+// 받아 적는 글 보이기 · Esc 로 입력칸에 남기기 — /api/voice 응답을 흉내 낸다
+await ev(`(() => { const real = window.fetch; window.__voiceText = '오늘 회의는 세 시에 시작합니다'; window.fetch = (u, o) => {
+  if (u !== '/api/voice') return real(u, o);
+  const a = JSON.parse(o.body).action, body = a === 'cancel' ? { rec: false, text: window.__voiceText } : { rec: true, text: window.__voiceText };
+  return Promise.resolve(new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }));
+}; return 1; })()`);
+await ev(`chatForm.text.value = '앞 글'; chatForm.text.dispatchEvent(new Event('input', { bubbles: true })); chatForm.text.focus(); 1`);
+await ev(`document.querySelector('.mf-mic').click(); 1`);
+T.eq('띠에 받아 적은 글', !!(await until(() => ev(`document.querySelector('.cv-dict .dc-heard')?.textContent === window.__voiceText`), 4000)), true);
+await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-heard.png`);
+await key('Escape');
+T.eq('Esc 뒤 입력칸에 글이 남음', await until(() => ev(`chatForm.text.value === '앞 글 ' + window.__voiceText`), 3000) ? 'ok' : await ev('chatForm.text.value'), 'ok');
+T.eq('띠 닫힘', await ev(`document.querySelector('.cv-dict').hidden`), true);
+T.eq('콘솔 오류 없음', b.logs, []);
+await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-idle.png`);
+b.close();
+await app.close();
+process.exit(T.done() ? 1 : 0);
