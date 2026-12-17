@@ -2038,6 +2038,12 @@ function kbdPick(c) {
     const box = kbdLifted.a.getBoundingClientRect(), cr = c.getBoundingClientRect();
     if (cr.top < box.top + 8) kbdLifted.a.scrollTop -= box.top + 8 - cr.top;
     else if (cr.bottom > box.bottom - 8) kbdLifted.a.scrollTop += cr.bottom - box.bottom + 8;
+    const row = c.closest('.dock-list'); // 최소화 칩 줄은 가로로 스크롤된다
+    if (row) {
+      const rr = row.getBoundingClientRect(), edge = 40; // 양끝 흐림(fade) 폭만큼 안쪽까지
+      if (cr.left < rr.left + edge) row.scrollLeft -= rr.left + edge - cr.left;
+      else if (cr.right > rr.right - edge) row.scrollLeft += cr.right - rr.right + edge;
+    }
   } else c.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   cancelAnimationFrame(kbdRaf); kbdRaf = 0;
   kbdFrame();
@@ -2144,7 +2150,10 @@ window.addEventListener('keydown', (e) => {
 document.addEventListener('pointerdown', (e) => {
   if (!cardKbdId) return;
   // 크게 보기에서 띄운 카드판 안을 눌렀으면 — 바로 끄면 카드판이 제자리로 내려가 클릭이 엉뚱한 곳(터미널)에 떨어진다 → 클릭이 끝난 뒤에 끈다
-  if (kbdLifted?.a.contains(e.target)) return void addEventListener('click', () => kbdOff(), { once: true });
+  if (kbdLifted?.a.contains(e.target)) {
+    if (e.target.closest('#btn-floor-min, #btn-dock-expand')) return; // 최소화 · 펼치기는 바뀐 판을 계속 띄워 둔다(toggleFloorMin)
+    return void addEventListener('click', () => kbdOff(), { once: true });
+  }
   kbdOff();
 }, true);
 // 띄운 카드판에선 끌어 옮기기도 막는다(순서 바꾸기 · 연결 끌기) — 버튼과 함께 style.css .kbd-lift 에서 막는다
@@ -2214,8 +2223,18 @@ async function setFloorMin(on, animate = true) {
   }
   scheduleSelLink();
 }
-$('#btn-floor-min').addEventListener('click', () => setFloorMin(true));
-$('#btn-dock-expand').addEventListener('click', () => setFloorMin(false));
+// 크게 보기에서 Alt 로 띄운 카드판의 최소화 · 펼치기 — 띄운 판을 내리고 바꾼 뒤 바뀐 판을 다시 띄운다
+async function toggleFloorMin(on) {
+  if (!kbdLifted) return setFloorMin(on);
+  kbdUnlift();
+  await setFloorMin(on, false);
+  if (!kbdAlt && !cardKbdId) return;
+  kbdLift();
+  const c = kbdCard();
+  if (c) kbdPick(c);
+}
+$('#btn-floor-min').addEventListener('click', () => toggleFloorMin(true));
+$('#btn-dock-expand').addEventListener('click', () => toggleFloorMin(false));
 // 헤더 높이만큼 아래에 붙인다 (헤더가 줄바꿈되면 높이가 바뀜)
 new ResizeObserver(() => document.documentElement.style.setProperty('--topbar-h', `${$('.topbar').offsetHeight}px`)).observe($('.topbar'));
 
@@ -2420,9 +2439,11 @@ function renderDetail() {
   $('#btn-interrupt').hidden = Boolean(w && w.status === 'exited');
   if (!w) return;
   if (wasHidden) requestAnimationFrame(() => { fitTerm(); placeMeters(); });
-  else if ($('#detail-name').textContent !== w.name) requestAnimationFrame(placeMeters); // 다른 워커로 바꾸면 이름 폭이 달라진다
+  const dn = $('#detail-name'), dnEditing = dn.classList.contains('renaming');
+  if (!wasHidden && !dnEditing && dn.textContent !== w.name) requestAnimationFrame(placeMeters); // 다른 워커로 바꾸면 이름 폭이 달라진다
   $('#term-wrap').style.setProperty('--avatar', avatarColor(w.name) || 'var(--accent)'); // 터미널 테두리 = 워커 색
-  $("#detail-name").textContent = w.name; // 상태는 카드 배지·LED 로 보인다
+  if (!dnEditing) dn.textContent = w.name; // 상태는 카드 배지·LED 로 보인다
+  dn.title = document.body.classList.contains('term-full') ? _t('눌러서 이름 변경') : '';
   // 경로는 막대가 좁아 빼고 툴팁으로 — 브랜치까지만 줄에
   const metaHtml = [w.id, w.model, w.permissionMode, w.sessionId && `session ${w.sessionId.slice(0, 8)}`, w.pid && `pid ${w.pid}`].filter(Boolean).map(esc)
     .concat(w.branch ? [`<span class="branch${w.branch.detached ? ' detached' : ''}" title="${esc(branchTitle(w.branch))}">${BRANCH_SVG}<span>${esc(w.branch.name)}</span></span>`] : []).join(' · ');
@@ -3660,9 +3681,13 @@ nodesEl.addEventListener('dblclick', (e) => {
 
 function startRename(node, nm) {
   if (node.classList.contains('renaming')) return;
-  const old = node.dataset.name;
   node.classList.add('renaming');
   node.draggable = false; // 입력창 안에서 드래그로 글자 선택이 되게
+  const url = node.classList.contains('socket') ? '/api/profiles/rename' : `/api/workers/${node.dataset.id}/rename`;
+  editName(nm, node.dataset.name, url, () => { node.classList.remove('renaming'); node.draggable = true; });
+}
+// nm 자리에 입력창을 띄워 이름을 고친다 — Enter · 포커스 잃음 저장 / Esc 취소. onEnd: 입력창이 닫힐 때
+function editName(nm, old, url, onEnd) {
   const inp = el('<input class="rename" maxlength="40" spellcheck="false">');
   inp.value = old;
   nm.textContent = '';
@@ -3674,11 +3699,9 @@ function startRename(node, nm) {
     if (done) return;
     done = true;
     const to = inp.value.trim();
-    node.classList.remove('renaming');
-    node.draggable = true;
+    onEnd();
     nm.textContent = save && to ? to : old;
     if (!save || !to || to === old) return;
-    const url = node.classList.contains('socket') ? '/api/profiles/rename' : `/api/workers/${node.dataset.id}/rename`;
     const r = await api(url, { from: old, name: to });
     if (r.error) { nm.textContent = old; toast(r.error, 3500); }
   };
@@ -3690,6 +3713,13 @@ function startRename(node, nm) {
   inp.addEventListener('blur', () => finish(true));
   inp.addEventListener('click', (ev) => ev.stopPropagation()); // 입력 중 클릭이 칩 선택으로 번지지 않게
 }
+// 크게 보기에서는 카드가 가려져 있다 — 헤더의 워커 이름을 눌러 바꾼다
+$('#detail-name').addEventListener('click', () => {
+  const nm = $('#detail-name'), w = state.workers.find((x) => x.id === selected);
+  if (!document.body.classList.contains('term-full') || !w || nm.classList.contains('renaming')) return;
+  nm.classList.add('renaming');
+  editName(nm, w.name, `/api/workers/${w.id}/rename`, () => nm.classList.remove('renaming'));
+});
 
 $('#nodes').addEventListener('click', async (e) => {
   const node = e.target.closest('.node');
@@ -5506,12 +5536,13 @@ function setTermFull(on) {
   const first = wrap.getBoundingClientRect();
   wrap.classList.toggle('full', on);
   document.body.classList.toggle('term-full', on);
+  $('#detail-name').title = on ? _t('눌러서 이름 변경') : '';
   coverCut();
   scheduleSelLink();
   // 아이콘만 — 크게(바깥으로 벌린 모서리) ↔ 원래대로(안으로 모은 모서리). 설명은 툴팁
-  const fb = $('#btn-full'), tip = _t(on ? '원래 크기로' : '터미널 크게 보기 (다시 누르거나 ✕ 로 복귀)');
+  const fb = $('#btn-full');
   fb.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${on ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5' : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'}"/></svg>`;
-  fb.title = tip; fb.setAttribute('aria-label', tip);
+  fullTips();
   const w = state.workers.find((x) => x.id === selected);
   $('#term-title').textContent = w ? w.name : '';
   // 터미널 글자는 상자가 늘어나는 동안 찌그러져 보여 숨겨 둔다. 예전엔 상자가 다 커진 뒤에야 글자 크기를 맞추고(다시 그리기) 페이드해
@@ -7564,7 +7595,23 @@ $('#chat-view').addEventListener('click', (e) => {
 });
 document.addEventListener('langchange', () => { chatHtml.clear(); $('#cv-list')._html = ''; renderChat(); });
 if (chatOpen) { chatOpen = false; setChatOpen(true); } // 지난번에 채팅 보기로 두었으면 그대로
+// 크게 보기 버튼 · 닫기 버튼 툴팁 — 단축키를 함께 보인다
+function fullTips() {
+  const on = $('#term-wrap').classList.contains('full'), fb = $('#btn-full'), xb = $('#btn-full-exit');
+  const tip = `${_t(on ? '원래 크기로' : '크게 보기')} (${ALT_KEY}+F)`;
+  fb.title = tip; fb.setAttribute('aria-label', tip);
+  xb.title = `${_t('원래 크기로')} (${ALT_KEY}+F)`;
+}
+fullTips();
+document.addEventListener('langchange', fullTips);
 $('#btn-full').onclick = () => setTermFull(!$('#term-wrap').classList.contains('full'));
+// Alt+F (맥 ⌥F) — 상세 화면이 열려 있으면 크게 보기 전환. 맥 ⌥F 는 입력칸에 'ƒ' 를 넣는 키라 e.code 로 받아 막는다
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyF' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing) return;
+  if ($('#detail').hidden || !$('#ask-modal').hidden || document.querySelector('input.rename')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  setTermFull(!$('#term-wrap').classList.contains('full'));
+}, true);
 $('#btn-full-exit').onclick = () => setTermFull(false);
 // 상세 닫기 — 선택된 워커 카드(또는 칩)를 다시 누르면 (닫기 버튼 대신: 버튼줄이 좁은 화면·영어에서 넘치지 않게)
 function closeDetail() { if (selected) saveTermScroll(selected); selected = null; render(); }

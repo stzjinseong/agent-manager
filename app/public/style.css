@@ -508,6 +508,9 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .detail-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; height: var(--dt-h, 34px); }
 /* 줄 높이 1(20px)이면 글자(24px)의 g·y·p 아래가 넘침 자르기에 잘렸다 → 26px. 헤더 줄(34px) 안이라 헤더 높이는 그대로 */
 .detail-title strong { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.term-full #detail-name:not(.renaming) { cursor: pointer; border-radius: 6px; }
+body.term-full #detail-name:not(.renaming):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#detail-name input.rename { font: inherit; padding: 0 6px; border-radius: 6px; width: min(100%, 360px); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline: none; }
 /* ---------- 미터: 컨텍스트 · 5시간 · 주간 (오른쪽 — 보통은 '크게' 버튼 왼쪽, 크게 보기에선 '닫기' 버튼 왼쪽) ---------- */
 .meters { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--text-2); }
 .meters:empty { display: none; }
@@ -3051,8 +3054,8 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
   box-shadow: 0 0 0 1px var(--line-2), 0 18px 48px rgb(0 0 0 / .55) !important; }
 .dock.kbd-lift { border-radius: 12px; background: var(--floor); }
 .kbd-lift-hold { flex: none; }
-/* 띄운 카드판은 고르기 전용 — 최소화 · 펼치기 · 워커 추가 · 카드 메뉴 · 연결 · 투입 · 이름 바꾸기(더블클릭)는 막는다(크게 보기 위에서 눌리면 꼬일 수 있다) */
-.kbd-lift :is(.floor-tools, .rh-add, .node-add, .dadd, .dock-expand, .node-link, .node-more, .socket-acts, .dlaunch) { pointer-events: none !important; opacity: .3 !important; }
+/* 띄운 카드판에선 고르기와 최소화 · 펼치기만 — 워커 추가 · 카드 메뉴 · 연결 · 투입 · 이름 바꾸기(더블클릭)는 막는다(크게 보기 위에서 눌리면 꼬일 수 있다) */
+.kbd-lift :is(.floor-tools > :not(.floor-min), .rh-add, .node-add, .dadd, .node-link, .node-more, .socket-acts, .dlaunch) { pointer-events: none !important; opacity: .3 !important; }
 .kbd-lift :is(.nname, .dname) { pointer-events: none; }
 .kbd-dim i { position: fixed; background: rgb(0 0 0 / .62); }
 /* 스크롤해 카드로 갈 때 상단 고정 헤더에 가리지 않게 */
