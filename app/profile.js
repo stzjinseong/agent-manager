@@ -158,10 +158,12 @@ function apply(p, e, line) {
   // 완료 알림은 user 메시지·대기열(queue-operation)·첨부(queued_command) 어디로든 기록될 수 있어 원문 줄에서 찾는다
   if (line.includes('<task-notification>')) {
     for (const m of line.matchAll(/<task-id>([^<]+)<\/task-id>/g)) p.doneAgents.add(m[1].trim());
-    // 백그라운드 작업은 <status> 가 붙은 알림이 와야 끝난 것 — Monitor 의 중간 "Monitor event" 알림엔 status 가 없다
+    // 백그라운드 작업은 <status> 가 붙은 알림이 와야 끝난 것 — Monitor 의 중간 "Monitor event" 알림엔 status 가 없다.
+    // 출력이 너무 많아 CLI 가 Monitor 를 강제로 멈출 때는 status 없이 "[Monitor stopped — …]" 이벤트만 온다
     for (const blk of line.matchAll(/<task-notification>([\s\S]*?)<\/task-notification>/g)) {
       const id = blk[1].match(/<task-id>([^<]+)<\/task-id>/)?.[1]?.trim();
-      if (id && /<status>[^<]+<\/status>/.test(blk[1]) && p.bgTasks.has(id)) p.bgTasks.get(id).done = true;
+      const ended = /<status>[^<]+<\/status>/.test(blk[1]) || /<event>\[Monitor stopped\b/.test(blk[1]);
+      if (id && ended && p.bgTasks.has(id)) p.bgTasks.get(id).done = true;
     }
   }
   // 끝난 서브에이전트를 SendMessage 로 다시 깨우면(결과에 resumedAgentId) 같은 agentId 로 다시 돈다 — 첫 실행의 완료 알림 때문에
