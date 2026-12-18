@@ -2451,6 +2451,14 @@ function renderDetail() {
   $('#detail-name').textContent = w.name; // 상태는 카드 배지·LED 로 보인다
   const tt = $('#term-title');
   if ($('#term-wrap').classList.contains('full') && !tt.classList.contains('renaming') && tt.textContent !== w.name) tt.textContent = w.name; // 다른 곳에서 이름을 바꿨을 때
+  // 크게 보기 막대: 이름 옆에 repo(카드 머리줄과 같은 색 · 이름) · 브랜치. 경로 전체는 마우스를 올리면
+  const card = $(`#nodes .node[data-id="${w.id}"]`), repoColor = card?.style.getPropertyValue('--repo') || '';
+  const repoName = card?.querySelector('.repo-sw')?.title || (w.cwd || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || '';
+  const repoHtml = (repoName ? `<span class="repo-sw"${repoColor ? ` style="--repo:${esc(repoColor)}"` : ' hidden'}></span><span class="tr-name">${esc(repoName)}</span>` : '')
+    + (w.branch ? `<span class="branch${w.branch.detached ? ' detached' : ''}" title="${esc(branchTitle(w.branch))}">${BRANCH_SVG}<span>${esc(w.branch.name)}</span></span>` : '');
+  const tr = $('#term-repo');
+  if (tr._html !== repoHtml) tr.innerHTML = tr._html = repoHtml;
+  tr.title = w.cwd || '';
   // 경로는 막대가 좁아 빼고 툴팁으로 — 브랜치까지만 줄에
   const metaHtml = [w.id, w.model, w.permissionMode, w.sessionId && `session ${w.sessionId.slice(0, 8)}`, w.pid && `pid ${w.pid}`].filter(Boolean).map(esc)
     .concat(w.branch ? [`<span class="branch${w.branch.detached ? ' detached' : ''}" title="${esc(branchTitle(w.branch))}">${BRANCH_SVG}<span>${esc(w.branch.name)}</span></span>`] : []).join(' · ');

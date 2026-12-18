@@ -955,12 +955,18 @@ i.info:hover, .kpi[data-info]:hover i.info { color: var(--text-2); }
 .term-wrap.full .term-bar #term-title:not(.renaming) { cursor: pointer; border-radius: 6px; padding: 0 4px; margin: 0 -4px; }
 .term-wrap.full .term-bar #term-title:not(.renaming):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 #term-title input.rename { font: inherit; padding: 0 6px; border-radius: 6px; width: 260px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline: none; }
+.term-wrap.full .term-bar .term-repo { display: flex; align-items: center; gap: 7px; flex: 0 1 auto; min-width: 0; overflow: hidden; font: 12.5px/1.3 var(--mono); color: var(--text-2); } /* 이름 옆 repo · 브랜치(app.js renderDetail) */
+.term-repo .tr-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term-repo .branch { max-width: none; font-size: 12px; min-width: 0; }
+.term-repo .branch > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .term-wrap.full .term-bar .btn { flex: none; white-space: nowrap; } /* 옆 패널을 넓혀도 '✕ 닫기'가 두 줄로 접히지 않게 — 대신 미터가 양보 */
 /* 옆 패널을 넓혀 막대 폭이 줄면 역할 이름 대신 미터가 단계적으로 양보: 남은 시간(↻) → 짧은 막대 → 숨김 */
 .term-wrap.full .term-bar { container-type: inline-size; container-name: tbar; }
 @container tbar (max-width: 640px) { .term-bar .mt-r { display: none; } }
 @container tbar (max-width: 560px) { .term-bar .mt-l { display: none; } }
 @container tbar (max-width: 450px) { .term-bar .meters { display: none; } }
+@container tbar (max-width: 760px) { .term-bar .term-repo .tr-name, .term-bar .term-repo .repo-sw { display: none; } }
+@container tbar (max-width: 600px) { .term-wrap.full .term-bar .term-repo { display: none; } }
 /* 옆 패널을 넓혀 터미널 위를 덮으면, 닫기 버튼이 덮개 가장자리를 따라 왼쪽으로 옮겨 가려지지 않게 */
 body.term-full .term-wrap.full .term-bar { padding-right: calc(2px + var(--side-extra, 0px)); }
 .term-wrap.full .term-stage { flex: 1; min-height: 0; height: auto; }
