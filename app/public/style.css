@@ -509,25 +509,24 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 /* 줄 높이 1(20px)이면 글자(24px)의 g·y·p 아래가 넘침 자르기에 잘렸다 → 26px. 헤더 줄(34px) 안이라 헤더 높이는 그대로 */
 .detail-title strong { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ---------- 미터: 컨텍스트 · 5시간 · 주간 (오른쪽 — 보통은 '크게' 버튼 왼쪽, 크게 보기에선 '닫기' 버튼 왼쪽) ---------- */
-.meters { display: flex; align-items: center; gap: 21px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--text-2); }
+.meters { display: flex; align-items: center; gap: 4px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--text-2); }
 .meters:empty { display: none; }
 .mt { display: inline-flex; align-items: center; gap: 6px; flex: none; white-space: nowrap; cursor: default; }
 .mt.dim { opacity: .5; }
 .mt-l { color: var(--dim); }
-/* 숫자만 크게(항목 색) — 이름 · 남은 시간은 툴팁. 85% 넘으면 빨강(.hot), 80% 부터 깜빡임(.blink, 주기 --blink 는 app.js renderUsage) */
+/* 숫자만 크게(항목 색, 값과 상관없이 고정) — 이름 · 남은 시간은 툴팁. 80% 부터 깜빡임(.blink, 주기 --blink 는 app.js renderUsage) */
 .mt-pc { color: var(--uc); font-size: 15px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .mt-pc { display: inline-block; min-width: 4.3ch; text-align: center; } /* 8% · 62% · 100% 어느 값이든 같은 폭 — 세 숫자 간격이 고르게 */
-.mt.hot .mt-pc { color: var(--m-hot); }
 .mt.blink .mt-pc { animation: mt-blink var(--blink, 1.6s) ease-in-out infinite; }
 @keyframes mt-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .mt.blink .mt-pc, .mt-cache.soon { animation: none; } }
-/* 항목별 고정 색(사용률에 따라 바꾸지 않는다): 컨텍스트 연두 · 5시간 빨강 · 주간 파랑 */
-:root { --m-ctx: #c6ec1c; --m-5h: #ff5a52; --m-wk: #3b9bff; --m-hot: #ff6b61; }
-:root[data-theme="light"] { --m-ctx: #6b8f00; --m-5h: #d8261d; --m-wk: #1a6fd8; --m-hot: #cf222e; }
+/* 항목별 고정 색(사용률에 따라 바꾸지 않는다): 클로드 주황 3단계 — 컨텍스트 진한 주황 · 5시간 살구 · 주간 옅은 살구 */
+:root { --m-ctx: #d97757; --m-5h: #e9a083; --m-wk: #f2c6b1; }
+:root[data-theme="light"] { --m-ctx: #b9522d; --m-5h: #cc7350; --m-wk: #d99a7d; }
 /* 초기화까지 남은 시간(↻ 32분) — 이름 옆에 흐리고 작게 */
 .mt-r { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 34px; }
-.mt-cache { min-width: 64px; text-align: right; align-self: center; font-size: 15px; line-height: 1.1; font-weight: 700; } /* 숫자(%)와 같은 크기 */
-.mt-cache.soon { animation: mt-blink 1.2s ease-in-out infinite; } /* 캐시 만료까지 10분 미만 */ /* '⏱ 59:44' ↔ '캐시 만료' 가 바뀌어도 폭이 같게 */
+.mt-cache { min-width: 64px; text-align: right; align-self: center; font-size: 15px; line-height: 1.1; font-weight: 700; color: var(--m-ctx); } /* 숫자(%)와 같은 크기 · 미터와 같은 주황. 최소 폭: '⏱ 59:44' ↔ '캐시 만료' 가 바뀌어도 폭이 같게 */
+.mt-cache.soon { animation: mt-blink 1.2s ease-in-out infinite; } /* 캐시 만료까지 10분 미만 — 같은 주황으로 깜빡임 */
 .mt-cache.gone { color: var(--decision); } /* 캐시가 만료됨 — 다음 요청은 캐시를 새로 쓴다 */
 /* 보통 화면: 오른쪽 끝을 터미널(CLI) 오른쪽 가장자리에, 높이는 역할 이름 줄에 맞춘다 — 위치는 app.js placeMeters 가 잰다 */
 .detail-head .meters { position: absolute; right: var(--mt-right, 0px); top: calc(var(--mt-top, 0px) + var(--mt-h, 20px) / 2); transform: translateY(-50%); padding: 1px 0; }

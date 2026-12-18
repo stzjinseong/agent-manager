@@ -3502,11 +3502,11 @@ function renderUsage() {
   for (const k in meterTips) delete meterTips[k];
   const m = (key, label, pct, color, tip, dim = false) => {
     meterTips[key] = tip;
-    // 숫자만 크게(항목 색, 85% 넘으면 빨강) — 이름 · 초기화까지 남은 시간은 마우스를 올리면 툴팁으로.
+    // 숫자만 크게(항목 색, 값과 상관없이 고정) — 이름 · 초기화까지 남은 시간은 마우스를 올리면 툴팁으로.
     // 80% 부터 깜빡이고 100% 에 가까울수록 빠르게(80% 1.6초 → 100% 0.35초 주기)
     const n = pct == null ? 0 : Math.round(pct), blink = pct != null && n >= 80;
     const style = `--uc:${color}${blink ? `;--blink:${(1.6 - ((Math.min(n, 100) - 80) / 20) * 1.25).toFixed(2)}s` : ''}`;
-    return `<span class="mt${dim ? ' dim' : ''}${n >= 85 ? ' hot' : ''}${blink ? ' blink' : ''}" data-mt="${key}" style="${style}" aria-label="${esc(_t(label))}"><b class="mt-pc">${pct == null ? '—' : `${n}%`}</b></span>`;
+    return `<span class="mt${dim ? ' dim' : ''}${blink ? ' blink' : ''}" data-mt="${key}" style="${style}" aria-label="${esc(_t(label))}"><b class="mt-pc">${pct == null ? '—' : `${n}%`}</b></span>`;
   };
   // 초기화까지 남은 시간은 큰 단위 하나로 짧게(32분 · 4시간 · 6일) — 정확한 시각은 마우스를 올리면
   const short = (ms) => { const mins = Math.max(0, Math.floor(ms / 60000)); return mins < 60 ? _t('{m}분', { m: mins }) : mins < 1440 ? _t('{h}시간', { h: Math.floor(mins / 60) }) : _t('{d}일', { d: Math.floor(mins / 1440) }); };

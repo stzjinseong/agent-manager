@@ -1,4 +1,4 @@
-// 사용량 미터 — 숫자만(이름은 툴팁) · 80% 부터 깜빡임 · 85% 넘으면 빨강 · 캐시 10분 미만 깜빡임 · 세션 프로파일 바탕. node app/test/rename/meter-test.mjs [mac]
+// 사용량 미터 — 숫자만(이름은 툴팁) · 색은 고정 · 80% 부터 깜빡임 · 캐시 10분 미만 깜빡임 · 세션 프로파일 바탕. node app/test/rename/meter-test.mjs [mac]
 import { startApp, until, sleep, ROOT } from '../cli-draft/harness.mjs';
 import { open, tally, OUT } from '../chat-input/cdp.mjs';
 
@@ -28,11 +28,13 @@ const setUse = (h5, wk) => ev(`(() => { const now = Date.now(); state.usage = { 
 await setUse(80, 50); await sleep(200); t = await tiles();
 T.eq('80% → 깜빡임 1.6초 · 50% → 안 깜빡임', [t[1].blink, t[1].dur, t[2].blink], [true, '1.60s', false]);
 await setUse(91, 100); await sleep(200); t = await tiles();
-T.eq('91% → 0.91초 · 100% → 0.35초(빠르게) · 빨강', [t[1].dur, t[2].dur, t[1].hot, t[2].hot], ['0.91s', '0.35s', true, true]);
+T.eq('91% → 0.91초 · 100% → 0.35초(빠르게)', [t[1].dur, t[2].dur], ['0.91s', '0.35s']);
+T.eq('색은 값과 상관없이 항목색 그대로', await ev(`(() => { const m = document.querySelector('#meters .mt[data-mt="h5"]'), p = document.createElement('i'); p.style.color = 'var(--m-5h)'; document.body.append(p); const want = getComputedStyle(p).color; p.remove(); return !m.classList.contains('hot') && getComputedStyle(m.querySelector('.mt-pc')).color === want; })()`), true);
 T.eq('깜빡임 애니메이션이 숫자에 걸림', await ev(`getComputedStyle(document.querySelector('#meters .mt[data-mt="wk"] .mt-pc')).animationName`), 'mt-blink');
 // 캐시 — 만료까지 10분 미만이면 깜빡이고, 매초 고쳐도 같은 요소(깜빡임이 처음부터 다시 시작하지 않게)
 await ev(`(() => { const w = state.workers.find((x) => x.id === selected); w.profile.cache = { at: Date.now() - 55 * 60000, ttl: 3600000 }; renderUsage(); return 1; })()`); await sleep(200);
 T.eq('캐시 5분 남음 → 깜빡임', await ev(`document.querySelector('#meters .mt-cache').classList.contains('soon')`), true);
+T.eq('캐시는 미터와 같은 주황으로 깜빡임', await ev(`(() => { const c = document.querySelector('#meters .mt-cache'), p = document.createElement('i'); p.style.color = 'var(--m-ctx)'; document.body.append(p); const want = getComputedStyle(p).color; p.remove(); return [getComputedStyle(c).color === want, getComputedStyle(c).animationName]; })()`), [true, 'mt-blink']);
 T.eq('캐시 글자 크기 = % 크기', await ev(`getComputedStyle(document.querySelector('#meters .mt-cache')).fontSize === getComputedStyle(document.querySelector('#meters .mt-pc')).fontSize`), true);
 await ev(`window.__cacheEl = document.querySelector('#meters .mt-cache'); 1`); await sleep(1300); await ev(`renderUsage(); 1`);
 T.eq('매초 고쳐도 같은 요소', await ev(`window.__cacheEl === document.querySelector('#meters .mt-cache') && window.__cacheEl.isConnected`), true);
