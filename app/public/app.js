@@ -1944,7 +1944,7 @@ $('#dock-list').addEventListener('click', (e) => {
 
 // ---------- 키보드로 워커 카드 넘나들기 ----------
 // Alt+방향키로 카드 커서를 켜고 옮긴다(대기실 카드 포함). 커서가 켜진 동안(커서 모드)
-//   Enter: 워커면 연다(카드 클릭과 같음) · 대기실 카드면 투입(확인창)
+//   Enter · Alt+Enter: 워커면 연다(카드 클릭과 같음) · 대기실 카드면 투입(확인창)
 //   ↑: 워커를 대기 상태로(세션만 종료 — 카드는 대기실로, 확인창) · ↓: 대기실 카드 투입(확인창, 지난 세션 이어서)
 //   Esc: 커서를 끄고 원래 포커스로 · 그 밖의 키: 커서를 끄고 원래 자리로 돌아가 그 키가 그대로 들어간다 · 마우스 클릭: 커서만 끈다
 // 확인창(ask)은 Enter 확인 · Esc 취소. 커서 모드는 포커스가 아니라 cardKbdId 로 유지한다 — 실행 중인 워커 카드는 상태가 바뀔
@@ -2128,7 +2128,8 @@ window.addEventListener('keydown', (e) => {
   const socket = c.classList.contains('socket');
   const stop = () => { e.preventDefault(); e.stopPropagation(); };
   if (plain && e.key === 'Escape') { stop(); kbdOff(true); }
-  else if (plain && e.key === 'Enter') {
+  // Alt 를 누른 채 Enter 도 같다 — 커서 모드가 아니면 Alt+Enter 는 채팅 입력칸의 '추가'라, 커서 모드에서 먼저 받는다
+  else if ((plain || (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey)) && e.key === 'Enter') {
     stop();
     if (socket) return void kbdLaunch(c);
     kbdOff();
