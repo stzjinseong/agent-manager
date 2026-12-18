@@ -508,9 +508,6 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 .detail-title { display: flex; flex-direction: column; justify-content: center; min-width: 0; flex: 1; height: var(--dt-h, 34px); }
 /* 줄 높이 1(20px)이면 글자(24px)의 g·y·p 아래가 넘침 자르기에 잘렸다 → 26px. 헤더 줄(34px) 안이라 헤더 높이는 그대로 */
 .detail-title strong { font-size: 20px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.term-full #detail-name:not(.renaming) { cursor: pointer; border-radius: 6px; }
-body.term-full #detail-name:not(.renaming):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-#detail-name input.rename { font: inherit; padding: 0 6px; border-radius: 6px; width: min(100%, 360px); background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline: none; }
 /* ---------- 미터: 컨텍스트 · 5시간 · 주간 (오른쪽 — 보통은 '크게' 버튼 왼쪽, 크게 보기에선 '닫기' 버튼 왼쪽) ---------- */
 .meters { display: flex; align-items: center; gap: 14px; min-width: 0; overflow: hidden; font-size: 11.5px; color: var(--text-2); }
 .meters:empty { display: none; }
@@ -955,6 +952,9 @@ i.info:hover, .kpi[data-info]:hover i.info { color: var(--text-2); }
 }
 .term-wrap.full .term-bar { display: flex; align-items: center; gap: 10px; padding: 8px 2px; color: var(--text-2); font-size: 13px; }
 .term-wrap.full .term-bar #term-title { flex: none; white-space: nowrap; font-size: 17px; font-weight: 600; color: var(--text); letter-spacing: .01em; } /* 워커 역할 이름 — 폭이 줄어도 줄지 않는다 */
+.term-wrap.full .term-bar #term-title:not(.renaming) { cursor: pointer; border-radius: 6px; padding: 0 4px; margin: 0 -4px; }
+.term-wrap.full .term-bar #term-title:not(.renaming):hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+#term-title input.rename { font: inherit; padding: 0 6px; border-radius: 6px; width: 260px; background: var(--bg); border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent); outline: none; }
 .term-wrap.full .term-bar .btn { flex: none; white-space: nowrap; } /* 옆 패널을 넓혀도 '✕ 닫기'가 두 줄로 접히지 않게 — 대신 미터가 양보 */
 /* 옆 패널을 넓혀 막대 폭이 줄면 역할 이름 대신 미터가 단계적으로 양보: 남은 시간(↻) → 짧은 막대 → 숨김 */
 .term-wrap.full .term-bar { container-type: inline-size; container-name: tbar; }

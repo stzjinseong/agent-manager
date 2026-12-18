@@ -2445,11 +2445,11 @@ function renderDetail() {
   $('#btn-interrupt').hidden = Boolean(w && w.status === 'exited');
   if (!w) return;
   if (wasHidden) requestAnimationFrame(() => { fitTerm(); placeMeters(); });
-  const dn = $('#detail-name'), dnEditing = dn.classList.contains('renaming');
-  if (!wasHidden && !dnEditing && dn.textContent !== w.name) requestAnimationFrame(placeMeters); // 다른 워커로 바꾸면 이름 폭이 달라진다
+  if (!wasHidden && $('#detail-name').textContent !== w.name) requestAnimationFrame(placeMeters); // 다른 워커로 바꾸면 이름 폭이 달라진다
   $('#term-wrap').style.setProperty('--avatar', avatarColor(w.name) || 'var(--accent)'); // 터미널 테두리 = 워커 색
-  if (!dnEditing) dn.textContent = w.name; // 상태는 카드 배지·LED 로 보인다
-  dn.title = document.body.classList.contains('term-full') ? _t('눌러서 이름 변경') : '';
+  $('#detail-name').textContent = w.name; // 상태는 카드 배지·LED 로 보인다
+  const tt = $('#term-title');
+  if ($('#term-wrap').classList.contains('full') && !tt.classList.contains('renaming') && tt.textContent !== w.name) tt.textContent = w.name; // 다른 곳에서 이름을 바꿨을 때
   // 경로는 막대가 좁아 빼고 툴팁으로 — 브랜치까지만 줄에
   const metaHtml = [w.id, w.model, w.permissionMode, w.sessionId && `session ${w.sessionId.slice(0, 8)}`, w.pid && `pid ${w.pid}`].filter(Boolean).map(esc)
     .concat(w.branch ? [`<span class="branch${w.branch.detached ? ' detached' : ''}" title="${esc(branchTitle(w.branch))}">${BRANCH_SVG}<span>${esc(w.branch.name)}</span></span>`] : []).join(' · ');
@@ -3719,9 +3719,9 @@ function editName(nm, old, url, onEnd) {
   inp.addEventListener('blur', () => finish(true));
   inp.addEventListener('click', (ev) => ev.stopPropagation()); // 입력 중 클릭이 칩 선택으로 번지지 않게
 }
-// 크게 보기에서는 카드가 가려져 있다 — 헤더의 워커 이름을 눌러 바꾼다
-$('#detail-name').addEventListener('click', () => {
-  const nm = $('#detail-name'), w = state.workers.find((x) => x.id === selected);
+// 크게 보기에서는 카드가 가려져 있다 — 터미널 위 막대의 워커 이름(#term-title)을 눌러 바꾼다
+$('#term-title').addEventListener('click', () => {
+  const nm = $('#term-title'), w = state.workers.find((x) => x.id === selected);
   if (!document.body.classList.contains('term-full') || !w || nm.classList.contains('renaming')) return;
   nm.classList.add('renaming');
   editName(nm, w.name, `/api/workers/${w.id}/rename`, () => nm.classList.remove('renaming'));
@@ -5542,7 +5542,7 @@ function setTermFull(on) {
   const first = wrap.getBoundingClientRect();
   wrap.classList.toggle('full', on);
   document.body.classList.toggle('term-full', on);
-  $('#detail-name').title = on ? _t('눌러서 이름 변경') : '';
+  $('#term-title').title = on ? _t('눌러서 이름 변경') : '';
   coverCut();
   scheduleSelLink();
   // 아이콘만 — 크게(바깥으로 벌린 모서리) ↔ 원래대로(안으로 모은 모서리). 설명은 툴팁
