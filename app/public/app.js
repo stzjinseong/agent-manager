@@ -3567,7 +3567,14 @@ function renderUsage() {
   for (const box of boxes) {
     if (box._html === html) continue;
     const old = box._key === key && cacheHtml && box.querySelector('.mt-cache');
-    if (old) { const t = document.createElement('template'); t.innerHTML = cacheHtml; const nu = t.content.firstElementChild; old.className = nu.className; old.textContent = nu.textContent; } // 글자 · 클래스만 — 통째로 바꾸면 깜빡임이 매초 처음부터 다시 시작한다
+    // 같은 요소에 속성 · 글자만 옮긴다 — 통째로 바꾸면 깜빡임이 매초 처음부터 다시 시작한다. 속성은 전부 맞춘다:
+    // 캐시 정보가 오기 전 자리만 잡아 둔 칸(visibility:hidden)의 style 이 남아 시간이 계속 안 보였다
+    if (old) {
+      const t = document.createElement('template'); t.innerHTML = cacheHtml; const nu = t.content.firstElementChild;
+      for (const a of [...old.attributes]) if (!nu.hasAttribute(a.name)) old.removeAttribute(a.name);
+      for (const a of [...nu.attributes]) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+      if (old.textContent !== nu.textContent) old.textContent = nu.textContent;
+    }
     else { box.innerHTML = html; changed = true; }
     box._html = html; box._key = key;
   }

@@ -31,6 +31,11 @@ await setUse(91, 100); await sleep(200); t = await tiles();
 T.eq('91% → 0.91초 · 100% → 0.35초(빠르게)', [t[1].dur, t[2].dur], ['0.91s', '0.35s']);
 T.eq('색은 값과 상관없이 항목색 그대로', await ev(`(() => { const m = document.querySelector('#meters .mt[data-mt="h5"]'), p = document.createElement('i'); p.style.color = 'var(--m-5h)'; document.body.append(p); const want = getComputedStyle(p).color; p.remove(); return !m.classList.contains('hot') && getComputedStyle(m.querySelector('.mt-pc')).color === want; })()`), true);
 T.eq('깜빡임 애니메이션이 숫자에 걸림', await ev(`getComputedStyle(document.querySelector('#meters .mt[data-mt="wk"] .mt-pc')).animationName`), 'mt-blink');
+// 캐시 정보가 늦게 와도 보인다 — 자리만 잡아 둔 숨은 칸에서 실제 시간으로 바뀔 때 숨김이 풀려야 한다
+await ev(`(() => { const w = state.workers.find((x) => x.id === selected); w.profile.__c = w.profile.cache; w.profile.cache = null; renderUsage(); return 1; })()`); await sleep(100);
+T.eq('캐시 정보 오기 전: 자리만(숨김)', await ev(`getComputedStyle(document.querySelector('#meters .mt-cache')).visibility`), 'hidden');
+await ev(`(() => { const w = state.workers.find((x) => x.id === selected); w.profile.cache = { at: Date.now() - 20 * 60000, ttl: 3600000 }; renderUsage(); return 1; })()`); await sleep(100);
+T.eq('캐시 정보가 오면 보임', await ev(`(() => { const c = document.querySelector('#meters .mt-cache'); return [getComputedStyle(c).visibility, c.hasAttribute('aria-hidden'), /⏱ [0-9]+:[0-9][0-9]/.test(c.textContent)]; })()`), ['visible', false, true]);
 // 캐시 — 만료까지 10분 미만이면 깜빡이고, 매초 고쳐도 같은 요소(깜빡임이 처음부터 다시 시작하지 않게)
 await ev(`(() => { const w = state.workers.find((x) => x.id === selected); w.profile.cache = { at: Date.now() - 55 * 60000, ttl: 3600000 }; renderUsage(); return 1; })()`); await sleep(200);
 T.eq('캐시 5분 남음 → 깜빡임', await ev(`document.querySelector('#meters .mt-cache').classList.contains('soon')`), true);
