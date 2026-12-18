@@ -1963,7 +1963,13 @@ const kbdDim = document.body.appendChild(el('<div class="kbd-dim" hidden><i></i>
 const kbdTip = document.body.appendChild(el('<div class="kbd-tip" hidden></div>'));
 function kbdTipHtml(c) {
   const k = (keys, text) => `<span><kbd>${keys}</kbd>${text}</span>`;
-  if (!c) return k(`${ALT_KEY} + ←→↑↓`, _t('워커 카드 고르기'));
+  if (!c) {
+    // Alt 만 누르고 있을 때 — 상세 화면이 열려 있으면 그 화면에서 쓰는 Alt 조합도 함께(dictate.js Alt+V · Alt+F 크게 보기)
+    const open = selected && !$('#detail').hidden;
+    return [k(`${ALT_KEY} + ←→↑↓`, _t('워커 카드 고르기')),
+      open && chatOpen ? k(`${ALT_KEY} + V`, _t('음성 입력')) : '',
+      open ? k(`${ALT_KEY} + F`, $('#term-wrap').classList.contains('full') ? _t('원래 크기로') : _t('크게 보기')) : ''].join('');
+  }
   const socket = c.classList.contains('socket');
   return [k(`${ALT_KEY} + ←→↑↓`, _t('이동')), socket ? k('Enter / ↓', _t('투입')) : k('Enter', _t('열기')), socket ? '' : k('↑', _t('대기로')), k('Esc', _t('취소'))].join('');
 }
