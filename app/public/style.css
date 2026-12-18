@@ -2681,6 +2681,25 @@ button.cv-more:hover { color: var(--text); }
 .cv-md code { font-family: var(--mono-ko); font-size: 12px; background: var(--surface-2); border: 1px solid var(--line); padding: 0 4px; border-radius: 4px; color: var(--accent-hi); } /* 인라인 코드 = 인용 막대와 같은 주황 */
 .cv-md pre { font-family: var(--mono-ko); font-size: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; overflow-x: auto; color: var(--text-2); }
 .cv-md pre code { background: none; border: 0; padding: 0; color: inherit; }
+/* diff 코드 블록(app.js chatDiffHtml) — 원래 · 새 줄 번호, 기호, 글. 넣은 줄은 초록 · 지운 줄은 빨강 바탕, 바뀐 글자만 진하게 */
+.cv-md pre.cv-diff { padding: 6px 0; --d-add: rgb(46 160 67 / .16); --d-del: rgb(248 81 73 / .15); --d-addw: rgb(46 160 67 / .45); --d-delw: rgb(248 81 73 / .45); --d-addc: #7ee2a0; --d-delc: #ff9a94; --d-hunk: #79c0ff; }
+:root[data-theme="light"] .cv-md pre.cv-diff { --d-add: rgb(46 160 67 / .14); --d-del: rgb(207 34 46 / .11); --d-addw: rgb(46 160 67 / .35); --d-delw: rgb(207 34 46 / .3); --d-addc: #1a7f37; --d-delc: #cf222e; --d-hunk: #0969da; }
+.cv-diff .cv-dl { display: grid; grid-template-columns: 3.5ch 3.5ch 1.6em minmax(0, 1fr); min-width: max-content; padding-right: 10px; }
+.cv-diff.cv-diff-nonum .cv-dl { grid-template-columns: 1.6em minmax(0, 1fr); padding-left: 4px; }
+.cv-diff.cv-diff-nonum .cv-dn { display: none; }
+.cv-diff .cv-dn { text-align: right; padding-right: 6px; color: var(--faint); user-select: none; }
+.cv-diff .cv-ds { text-align: center; color: var(--faint); user-select: none; }
+.cv-diff .cv-dt { white-space: pre; }
+.cv-diff .cv-d-add { background: var(--d-add); }
+.cv-diff .cv-d-del { background: var(--d-del); }
+.cv-diff .cv-d-add :is(.cv-ds, .cv-dn) { color: var(--d-addc); }
+.cv-diff .cv-d-del :is(.cv-ds, .cv-dn) { color: var(--d-delc); }
+.cv-diff :is(.cv-d-hunk, .cv-d-meta) { display: block; padding-left: 10px; white-space: pre; }
+.cv-diff .cv-d-hunk { color: var(--d-hunk); background: rgb(56 139 253 / .08); }
+.cv-diff .cv-d-meta { color: var(--faint); }
+.cv-diff mark.cv-dw { color: inherit; border-radius: 3px; }
+.cv-diff .cv-d-add mark.cv-dw { background: var(--d-addw); }
+.cv-diff .cv-d-del mark.cv-dw { background: var(--d-delw); }
 /* 복사 버튼 — 코드 블록 우상단 · 답 이름줄 오른쪽 · 계획 질문줄 오른쪽. 마우스를 올렸을 때만(터치 화면은 항상) */
 .cv-copy { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer;
   background: var(--surface-2); color: var(--dim); border: 1px solid var(--line); opacity: 0; transition: opacity .12s, color .12s; }

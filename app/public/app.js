@@ -5679,6 +5679,7 @@ function chatMdParse(text) {
   text = String(text).replace(CHAT_IMG_PATH_RE, (m, code, alt, p1, p2) => code ?? `![${alt}](<${mdPathEsc(p1 ?? p2)}>)`);
   text = boldTags(boldFix(text));
   chatMarked ??= new marked.Marked({ renderer: {
+    code(code, lang) { return chatIsDiff(code, lang) ? chatDiffHtml(code) : false; },
     image(href, title, alt) {
       if (!href) return false;
       const src = chatImgSrc(href);
@@ -5686,6 +5687,62 @@ function chatMdParse(text) {
     },
   } });
   return chatMarked.parse(text);
+}
+// ---------- 코드 블록의 diff — 줄 번호 · 줄 바탕색 · 바뀐 글자 강조 ----------
+// ```diff · ```patch 블록, 또는 언어 표시가 없어도 거의 모든 줄이 diff 모양(+ · - · 빈칸 · @@)이고 위치 줄(@@)이 있거나 + 와 - 가 함께 있으면.
+// 줄 번호는 표준 위치 줄(@@ -63,10 +63,17 @@)이 있을 때만 — 없으면 번호 칸을 숨긴다(번호를 지어내면 틀린 번호가 그럴듯해 보인다).
+// 붙어 있는 지운 줄 · 넣은 줄은 차례로 짝지어 앞뒤 같은 글자를 빼고 바뀐 가운데만 칠한다. 복사는 원문 diff 그대로(data-raw)
+const DIFF_HUNK_RE = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/;
+function chatIsDiff(code, lang) {
+  if (/^(diff|patch)$/i.test(String(lang || '').trim())) return true;
+  if (lang) return false;
+  const ls = String(code).split('\n').filter((l) => l !== '');
+  if (ls.length < 3) return false;
+  const shaped = ls.filter((l) => /^([+\- \\]|@@ )/.test(l)).length;
+  const add = ls.some((l) => l[0] === '+' && !l.startsWith('+++')), del = ls.some((l) => l[0] === '-' && !l.startsWith('---'));
+  return shaped / ls.length >= 0.95 && (add || del) && (ls.some((l) => l.startsWith('@@')) || (add && del));
+}
+function chatDiffWords(a, b) {
+  let p = 0, q = 0;
+  while (p < a.length && p < b.length && a[p] === b[p]) p++;
+  while (q < a.length - p && q < b.length - p && a[a.length - 1 - q] === b[b.length - 1 - q]) q++;
+  const mid = (x) => x.length - p - q;
+  if (!mid(a) && !mid(b)) return null;
+  if (Math.max(mid(a) / (a.trim().length || 1), mid(b) / (b.trim().length || 1)) > 0.6) return null; // 줄이 거의 다 바뀌었으면 줄 바탕만
+  return [p, q];
+}
+function chatDiffHtml(code) {
+  const src = String(code).replace(/\n$/, ''), lines = src.split('\n');
+  const numbered = lines.some((l) => DIFF_HUNK_RE.test(l));
+  let o = 0, n = 0;
+  const rows = lines.map((l) => {
+    const h = l.match(DIFF_HUNK_RE);
+    if (h) { o = +h[1]; n = +h[2]; return { k: 'hunk', t: l }; }
+    if (l.startsWith('@@') || l.startsWith('+++') || l.startsWith('---') || l.startsWith('\\')) return { k: 'meta', t: l };
+    if (l[0] === '+') return { k: 'add', t: l.slice(1), n: n++ };
+    if (l[0] === '-') return { k: 'del', t: l.slice(1), o: o++ };
+    return { k: 'ctx', t: l.slice(1), o: o++, n: n++ };
+  });
+  for (let i = 0; i < rows.length;) { // 지운 줄 묶음 바로 뒤 넣은 줄 묶음을 차례로 짝짓는다
+    if (rows[i].k !== 'del') { i++; continue; }
+    let d = i; while (d < rows.length && rows[d].k === 'del') d++;
+    let e = d; while (e < rows.length && rows[e].k === 'add') e++;
+    for (let j = 0; j < Math.min(d - i, e - d); j++) {
+      const r = chatDiffWords(rows[i + j].t, rows[d + j].t);
+      if (r) rows[i + j].w = rows[d + j].w = r;
+    }
+    i = e;
+  }
+  const mark = (r) => {
+    if (!r.w) return esc(r.t);
+    const [p, q] = r.w, t = r.t;
+    return `${esc(t.slice(0, p))}<mark class="cv-dw">${esc(t.slice(p, t.length - q))}</mark>${esc(t.slice(t.length - q))}`;
+  };
+  const num = (v) => (numbered && v != null ? v : '');
+  const body = rows.map((r) => (r.k === 'hunk' || r.k === 'meta')
+    ? `<span class="cv-dl cv-d-${r.k}">${esc(r.t)}</span>`
+    : `<span class="cv-dl cv-d-${r.k}"><span class="cv-dn">${num(r.o)}</span><span class="cv-dn">${num(r.n)}</span><span class="cv-ds">${r.k === 'add' ? '+' : r.k === 'del' ? '−' : ''}</span><span class="cv-dt">${mark(r)}</span></span>`).join('');
+  return `<pre class="cv-diff${numbered ? '' : ' cv-diff-nonum'}" data-raw="${esc(src)}"><code>${body}</code></pre>`;
 }
 // ---------- 복사 버튼(코드 블록 · 답 한 덩어리 · 계획) ----------
 // 길게 뽑은 프롬프트 · 문서를 끝까지 드래그하지 않고 한 번에 복사한다. 코드 블록 = 블록 안 글 그대로, 답 = 마크다운 원문(chatData.items),
@@ -5713,7 +5770,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   e.preventDefault(); e.stopPropagation();
   let text = '';
-  if (b.dataset.copy === 'code') text = b.parentElement.querySelector('pre')?.textContent.replace(/\n$/, '') || '';
+  if (b.dataset.copy === 'code') { const pre = b.parentElement.querySelector('pre'); text = pre?.dataset.raw ?? pre?.textContent.replace(/\n$/, '') ?? ''; } // diff 는 줄 번호 없이 원문
   else if (b.dataset.copy === 'quote') text = b.parentElement.innerText.trim();
   else if (b.dataset.copy === 'msg') {
     const seqs = new Set([...b.closest('.cv-ev').querySelectorAll('.cv-ai[data-seq]')].map((x) => Number(x.dataset.seq)));
