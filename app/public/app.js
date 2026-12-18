@@ -5551,7 +5551,7 @@ function setTermFull(on) {
   // 채팅 보기면 터미널은 채팅에 덮여(글래스는 CSS 로 opacity 0) 안 보인다 — 드러내기 애니메이션(0→1)이 그 감춤을 덮어써 연출 중 CLI 가 비쳤다 → 건드리지 않는다
   const veil = !chatOpen;
   const reveal = () => { clearTimeout(revealTimer); inner.style.opacity = ''; if (veil) inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 110, easing: 'ease-out' }); };
-  const done = () => { placeMeters(); term.focus(); };
+  const done = () => { placeMeters(); chatOpen ? chatForm.text.focus() : term.focus(); }; // 채팅 보기면 입력칸으로(터미널은 채팅에 가려 있다)
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) { requestAnimationFrame(() => { fitTerm(); done(); }); return; }
   const last = wrap.getBoundingClientRect();
   termAnim?.cancel();
@@ -6142,9 +6142,14 @@ function renderChat() {
     + waiting.map((x) => `<div class="cv-ev cv-u cv-pending"${x.qi >= 0 ? '' : ` title="${_t('이미 CLI 입력에 넣은 글이라 뺄 수 없어요')}"`}><div class="cv-lab">${waitActs(x)}<b>${_t('나')}</b>${esc(x.label)}</div><div class="cv-msg cv-msg-md">${chatUserMd(x.text)}${chatAtt({ text: x.text })}</div></div>`).join('')
     + chatTail(w, items, waiting.length);
   if (list._html === html) return;
-  const stick = list._wid !== w.id || list._atBottom !== false, older = chatOlder;
+  const switched = list._wid !== w.id, stick = switched || list._atBottom !== false, older = chatOlder;
   const fromBottom = older ? list.scrollHeight - list.scrollTop : 0; // 앞에 붙일 때만 읽는다(드묾)
-  list.innerHTML = list._html = html;
+  // 맨 아래를 보던 중이면 마지막 클로드 답을 기준점으로 삼아, 그 아래가 짧아진 만큼만 붙잡는다(위쪽 오래된 글이 빠진 건 상관없다).
+  // 짧아져도 브라우저가 스크롤을 당기지 않게 다시 그리기 전에 빈 공간을 넉넉히 잡아 두고, 그린 직후(그려 보이기 전) 맞는 크기로 줄인다
+  const anchor = stick && !switched && !older ? chatAnchor(list) : null;
+  if (anchor) list.style.setProperty('--cv-hold', `${(list._hold || 0) + list.clientHeight}px`);
+  chatFlow(list).innerHTML = list._html = html; // 글 묶음(.cv-flow)은 남기고 안만 바꾼다 — 진행 중인 밀어 올리기 애니메이션이 끊기지 않게
+  if (anchor) chatHold(list, anchor);
   for (const a of list.querySelectorAll('.cv-md a[href]')) { a.target = '_blank'; a.rel = 'noopener'; }
   for (const n of list.querySelectorAll('[data-since]')) n.textContent = dur(Number(n.dataset.since)); // 다음 tick 까지 비어 있지 않게
   chatOlder = false;
@@ -6152,11 +6157,101 @@ function renderChat() {
   list._wid = w.id;
   list._settling = true;
   afterFrame('chat', () => {
-    if (stick) list.scrollTop = list.scrollHeight;
+    if (switched) { chatStop(list); if (list._hold) { clearTimeout(list._holdT); list._hold = 0; list.style.setProperty('--cv-hold', '0px'); } }
+    if (stick) chatToBottom(list, !switched);
     else if (older) list.scrollTop = list.scrollHeight - fromBottom; // 앞에 붙였으면 보던 줄을 그 자리에
     list._settling = false;
     if (stick) list._atBottom = true;
   });
+}
+// 맨 아래로 — 스크롤은 바로 바닥으로 옮기고, 보이는 움직임은 글 묶음(.cv-flow)을 남은 거리만큼 아래로 그렸다가 제자리로 올리는
+// transform 으로 낸다. scrollTop 을 프레임마다 바꾸던 때는 정수 px 로 반올림돼(배율 2 화면에서도) 천천히 움직이는 끝부분이 1px 씩
+// 계단처럼 따닥거렸다 — transform 은 소수 px 로 그려진다. 남은 거리는 위치 · 속도를 이어 가는 임계 감쇠 스프링으로 줄인다: 처음엔 빠르고
+// 끝에서 길게 감속하며(약 0.45초) 내려가는 중에 글이 또 늘면 남은 거리에만 더해 속도가 튀지 않는다(곡선 애니메이션을 새로 걸면 확 빨라졌다).
+// 워커 전환 · 모션 줄이기 · 두 화면 넘게 떨어져 있으면 바로
+const CHAT_SCROLL_W = 10; // 감쇠 세기 — 클수록 빨리 닿는다(10 이면 0.45초에 남은 거리 1% 남짓)
+// 글 묶음은 잘라 내는 상자(.cv-clip, overflow: clip) 안에 둔다 — transform 으로 아래로 그린 만큼 스크롤 높이가 늘었다가, 제자리로 올라가며
+// 줄어들 때 브라우저가 스크롤을 끌어올려 움직임이 중간에 멈칫했다
+function chatFlow(list) {
+  let f = list.firstElementChild?.firstElementChild;
+  if (!f?.classList.contains('cv-flow')) { list.replaceChildren(el('<div class="cv-clip"><div class="cv-flow"></div></div>')); f = list.firstElementChild.firstElementChild; }
+  return f;
+}
+const chatShift = (f) => { const t = getComputedStyle(f).transform; return t && t !== 'none' ? new DOMMatrixReadOnly(t).m42 : 0; };
+function chatStop(list) {
+  cancelAnimationFrame(list._glideRaf);
+  list._r = list._v = 0;
+  list._smooth = false;
+  chatFlow(list).style.transform = '';
+}
+// 보이는 자리는 그대로 두고 레이아웃만 dy 만큼 먼저 옮긴 뒤 부른다(바닥으로 내렸으면 +, 바닥이 올라왔으면 -)
+function chatGlide(list, dy) {
+  if (Math.abs(dy) < 0.5) return;
+  const f = chatFlow(list), W = CHAT_SCROLL_W;
+  list._r = (list._r || 0) + dy;
+  f.style.transform = `translateY(${list._r.toFixed(2)}px)`; // 레이아웃을 옮긴 같은 프레임에 — 한 프레임이라도 늦으면 글이 툭 튀었다 돌아온다
+  if (list._smooth) return; // 이미 움직이는 중 — 남은 거리만 늘리고 속도는 그대로
+  list._v = -W * list._r; // 멈춰 있다 출발 — 첫걸음부터 빠르게(남은 거리가 지수적으로 줄어듦)
+  list._smooth = true;
+  let last = 0;
+  const step = (now) => {
+    const dt = (last ? Math.min(34, now - last) : 16) / 1000;
+    last = now;
+    for (let h = 0.004, n = Math.ceil(dt / h), i = 0; i < n; i++) { list._v += (-W * W * list._r - 2 * W * list._v) * h; list._r += list._v * h; }
+    if (Math.abs(list._r) < 0.1 && Math.abs(list._v) < 2) {
+      chatStop(list);
+      list.dispatchEvent(new Event('scroll')); // 끝난 자리로 '맨 아래로' 버튼 다시 판정
+      return;
+    }
+    f.style.transform = `translateY(${list._r.toFixed(2)}px)`;
+    list._glideRaf = requestAnimationFrame(step);
+  };
+  list._glideRaf = requestAnimationFrame(step);
+}
+function chatToBottom(list, smooth) {
+  const from = list.scrollTop;
+  list.scrollTop = list.scrollHeight;
+  const moved = list.scrollTop - from;
+  if (moved < 1) return;
+  if (!smooth || moved > list.clientHeight * 2 || matchMedia('(prefers-reduced-motion: reduce)').matches) { chatStop(list); return; }
+  chatGlide(list, moved);
+}
+// 사용자가 굴리거나 잡으면 움직이던 글 묶음을 바로 제자리로 — 스크롤과 애니메이션이 겹쳐 움직이지 않게
+for (const t of ['wheel', 'touchstart', 'pointerdown', 'keydown']) $('#cv-list').addEventListener(t, (e) => { if (e.currentTarget._smooth) chatStop(e.currentTarget); }, { passive: true });
+// 맨 아래를 보던 중 마지막 답 아래가 짧아지면(답이 오기 직전 '생각 중' 줄이 빠지는 등) 브라우저가 스크롤을 줄어든 바닥으로 당겨 글이 툭 내려앉았다 →
+// 줄어든 만큼 목록 끝에 빈 공간(.cv-list::after, --cv-hold)을 잠시 붙잡아 둔다. 곧 새 글이 오면 그 공간을 채우고(늘어난 만큼 줄임),
+// 작업이 끝났는데 0.9초 안에 안 오면 공간을 없애고 글 묶음을 위에서 제자리로 내려앉힌다
+// 목록 글 안에서의 위치 — transform(밀어 올리기 중)에 흔들리지 않게 offsetTop 을 목록까지 더한다(.cv-list 는 position: relative)
+function chatTop(list, el) { let y = 0; for (let n = el; n && n !== list; n = n.offsetParent) y += n.offsetTop; return y; }
+// 마지막 클로드 답의 자리 — top: 목록 글 안에서의 위치, end: 그 답부터 목록 끝(붙잡은 공간 포함)까지, view: 화면에서 보이는 자리
+function chatAnchor(list) {
+  const el = [...list.querySelectorAll('.cv-ai[data-seq]')].at(-1);
+  if (!el) return null;
+  const top = chatTop(list, el);
+  return { seq: el.dataset.seq, end: list.scrollHeight - top, view: top - list.scrollTop };
+}
+function chatHold(list, a) {
+  const tmp = parseFloat(list.style.getPropertyValue('--cv-hold')) || 0; // 다시 그리기 전에 넉넉히 잡아 둔 공간
+  const el = list.querySelector(`.cv-ai[data-seq="${a.seq}"]`);
+  clearTimeout(list._holdT);
+  if (!el) { list._hold = 0; list.style.setProperty('--cv-hold', '0px'); return; }
+  const top = chatTop(list, el);
+  const need = Math.max(0, Math.round(a.end - (list.scrollHeight - tmp - top)));
+  list._hold = need;
+  list.style.setProperty('--cv-hold', `${need}px`);
+  list.scrollTop = top - a.view; // 기준 답을 화면의 같은 자리에 — 위쪽 글이 빠져도 보던 화면이 밀리지 않게
+  if (need) list._holdT = setTimeout(() => chatRelease(list), 900);
+}
+function chatRelease(list) {
+  // 클로드가 작업 중이면 곧 올 답이 그 공간을 채운다 — 풀면 글이 내려앉았다가 답이 오며 다시 올라갔다
+  const w = state.workers.find((x) => x.id === selected);
+  if (w && viewStatus(w) === 'working') { list._holdT = setTimeout(() => chatRelease(list), 900); return; }
+  const from = list.scrollTop;
+  list._hold = 0;
+  list.style.setProperty('--cv-hold', '0px');
+  if (list._atBottom === false) return;
+  list.scrollTop = list.scrollHeight;
+  chatGlide(list, list.scrollTop - from); // 바닥이 올라온 만큼(음수) 위에서 제자리로 내려앉는다
 }
 // 새로 도착한 클로드 답은 위에서 아래로 쓸어 내리듯 드러낸다(마스크 애니메이션 하나 — style.css .cv-reveal).
 // 워커를 바꾸거나 처음 불러온 대화 · 이전 대화는 그냥 보인다. 목록은 상태가 올 때마다 통째로 다시 그려지므로, 재생 중인 답은
@@ -6193,7 +6288,8 @@ trackBottom($('#cv-list'), 60);
 // 맨 아래가 아니면 입력칸 위 가운데에 '맨 아래로' 동그라미 — 누르면 부드럽게 내린다. 그리는 중엔 scrollHeight 를 읽지 않게 스크롤 때만 잰다
 {
   const list = $('#cv-list'), fab = $('#cv-bottom-fab');
-  const sync = () => fab.classList.toggle('show', list.scrollHeight - list.scrollTop - list.clientHeight > 160);
+  // 맨 아래를 따라가는 중(_atBottom)이면 새 글로 잠깐 멀어져도 곧 내려가므로 띄우지 않는다 — 답이 붙을 때마다 깜빡였다
+  const sync = () => fab.classList.toggle('show', list._atBottom === false && list.scrollHeight - list.scrollTop - list.clientHeight > 160);
   list.addEventListener('scroll', sync, { passive: true });
   new ResizeObserver(sync).observe(list);
   fab.addEventListener('click', () => { list._atBottom = true; list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' }); });
@@ -6201,7 +6297,8 @@ trackBottom($('#cv-list'), 60);
 // 답 속 그림이 늦게 불러와져도 맨 아래를 보던 중이면 맨 아래로
 $('#cv-list').addEventListener('load', (e) => {
   const l = e.currentTarget;
-  if (e.target.tagName === 'IMG' && l._atBottom) afterFrame('cv-img', () => { if (l._atBottom) { l._settling = true; l.scrollTop = l.scrollHeight; l._settling = false; } });
+  // 내려가는 중이면 늘어난 만큼 남은 거리에 더한다 — 바로 옮기면 움직이던 글이 툭 튄다
+  if (e.target.tagName === 'IMG' && l._atBottom) afterFrame('cv-img', () => { if (!l._atBottom) return; l._settling = true; const from = l.scrollTop; l.scrollTop = l.scrollHeight; l._settling = false; if (l._smooth) chatGlide(l, l.scrollTop - from); });
 }, true);
 $('#cv-list').addEventListener('scroll', (e) => { if (!e.currentTarget._settling && e.currentTarget.scrollTop < 80) chatShowOlder(); }, { passive: true });
 // Ctrl+↑ ↓(맥은 ⌘+↑ ↓ 도) — 채팅 보기가 열려 있으면 대화 목록을 위아래로 스크롤한다(입력칸에서 쓰던 중에도). 꾹 누르면 이어서 움직인다.
@@ -6733,8 +6830,8 @@ async function chatSend(mode) {
     // 슬래시 명령(/model 등)은 대화 기록에 내 글로 남지 않을 때가 많아 흐린 말풍선이 지워지지 않았다 — 작업 중이면 서버 대기(nowQ ·
     // 대기열) 줄로 보이고, 쉬고 있으면 곧장 CLI 에서 실행되므로 말풍선을 따로 만들지 않는다
     if (chatPendable(text)) chatPending.push({ wid: w.id, text, mode, norm: chatNorm(text), at: Date.now(), label: busy ? '작업 사이에 전달' : '보내는 중…' });
+    $('#cv-list')._atBottom = true; // 보낸 글이 보이게 — renderChat 이 부드럽게 맨 아래로
     $('#cv-list')._html = ''; renderChat();
-    const l = $('#cv-list'); l.scrollTop = l.scrollHeight;
   }
   ta.value = '';
   window.mdInput?.close(); // 붙여넣기 제안 띠(mdinput.js)
@@ -7575,13 +7672,15 @@ function chatRestored(msg) {
 }
 // 어느 입력칸에도 포커스가 없을 때 / = 채팅 입력칸으로(검색창 단축키처럼 — / 자체는 넣지 않는다).
 // 터미널은 xterm 의 숨은 글상자에 포커스가 있어 textarea 로 걸러진다. 창(모달)·크게 보기 뷰어가 떠 있으면 건드리지 않는다
-document.addEventListener('keydown', (e) => {
+// 캡처 단계에서 받는다 — 채팅에 가려진 터미널에 포커스가 남아 있으면 xterm 이 키를 먼저 가져가 / 가 오지 않았다
+window.addEventListener('keydown', (e) => {
   if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || !chatOpen || !selected || $('#detail').hidden) return;
-  if (document.activeElement?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
+  const a = document.activeElement;
+  if (a !== term.textarea && a?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return; // 채팅 보기에선 가려진 터미널에 포커스가 남아 있어도 받는다
   if (document.querySelector('.modal-back:not([hidden]), .shot-view')) return;
   e.preventDefault();
   chatForm.text.focus();
-});
+}, true);
 // CLI | 채팅 은 토글 — 묶음(.cv-seg) 어디를 눌러도(켜져 있는 쪽 · 사이 여백 포함) 반대로 바뀐다. 손잡이가 움직이는 동안(seg-go)은 무시
 $('.cv-bar').addEventListener('click', (e) => {
   const seg = e.target.closest('.cv-seg');

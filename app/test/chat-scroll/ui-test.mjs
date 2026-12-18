@@ -1,0 +1,62 @@
+// 채팅 목록에 글이 붙을 때 부드럽게 맨 아래로 — node app/test/chat-scroll/ui-test.mjs [mac]
+import { startApp, until, sleep, ROOT } from '../cli-draft/harness.mjs';
+import { open, tally, OUT } from '../chat-input/cdp.mjs';
+
+const MAC = process.argv[2] === 'mac';
+const T = tally(MAC ? 'CHATSCROLL-MAC' : 'CHATSCROLL-WIN');
+const app = await startApp({ port: 7788 + 100, ptyPort: 7787 + 100 });
+const { id } = await app.post('/api/workers', { name: 'scroll-test', cwd: ROOT, args: '--model haiku', permissionMode: 'default' });
+await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 60_000);
+const b = await open({ port: MAC ? 9482 : 9481, profile: `${OUT}/prof-cscroll-${MAC ? 'mac' : 'win'}`, mac: MAC });
+const { ev, cdp } = b;
+await cdp('Page.navigate', { url: app.base + '/' });
+await sleep(2500);
+await ev(`select(${JSON.stringify(id)}); setChatOpen(true); 1`);
+await sleep(1000);
+// 목록을 길게 채우고 맨 아래에서 조금 위(새 글이 붙은 상황)로. 보이는 남은 거리 = 레이아웃 남은 거리 + 글 묶음의 transform 이동
+const fill = (gapPx) => ev(`(() => { const l = document.querySelector('#cv-list'); chatStop(l); chatFlow(l).innerHTML = Array.from({ length: 80 }, (_, i) => '<div style="height:40px">줄 ' + i + '</div>').join(''); l.scrollTop = l.scrollHeight - l.clientHeight - ${gapPx}; return 1; })()`);
+const VIS = `(l.scrollHeight - l.scrollTop - l.clientHeight + chatShift(chatFlow(l)))`;
+const sample = (smooth) => ev(`new Promise((res) => { const l = document.querySelector('#cv-list'), out = [], t0 = performance.now(); chatToBottom(l, ${smooth}); const f = () => { out.push([performance.now() - t0, ${VIS}]); if (performance.now() - t0 < 800) requestAnimationFrame(f); else res(out); }; f(); })`);
+const at = (s, ms) => s.find(([t]) => t >= ms)?.[1];
+
+await fill(300);
+let s = await sample(true);
+T.eq('부드럽게: 중간 위치를 거쳐 내려감', s.some(([, g]) => g > 5 && g < 295), true);
+T.eq('부드럽게: 0.2초엔 아직, 0.6초엔 도착', [at(s, 200) > 1, at(s, 600) <= 1], [true, true]);
+const gs = s.map(([, g]) => g);
+T.eq('끝으로 갈수록 천천히', (at(s, 300) - at(s, 400)) < (at(s, 0) - at(s, 100)), true);
+T.eq('소수 px 로 움직임(정수 계단 아님)', gs.some((g) => g > 0.5 && Math.abs(g - Math.round(g)) > 0.05), true);
+// 내려가는 중에 글이 늘어 또 불려도 보이는 위치가 튀지 않는다 — 어느 프레임도 첫 걸음보다 크게 움직이지 않음
+await fill(300);
+const re = await ev(`new Promise((res) => { const l = document.querySelector('#cv-list'), out = []; chatToBottom(l, true); let n = 0; const f = () => { out.push(l.scrollTop - chatShift(chatFlow(l))); if (n === 6 || n === 12) { chatFlow(l).insertAdjacentHTML('beforeend', '<div style="height:40px">꼬리</div>'); chatToBottom(l, true); } if (++n < 30) requestAnimationFrame(f); else res(out); }; f(); })`);
+const steps = re.slice(1).map((v, i) => v - re[i]).filter((d, i) => i > 1 && i < 24);
+T.eq('다시 불려도 튀지 않음', Math.max(...steps.slice(2)) <= Math.max(...steps.slice(0, 2)) + 1, true);
+await sleep(700);
+T.eq('늘어난 꼬리까지 맨 아래(보이는 위치)', await ev(`(() => { const l = document.querySelector('#cv-list'); return Math.abs(${VIS}) <= 1; })()`), true);
+await fill(300);
+await ev(`(() => { const l = document.querySelector('#cv-list'); chatToBottom(l, true); return 1; })()`);
+T.eq('내려가는 동안 맨 아래로 버튼 안 깜빡임', await ev(`!document.querySelector('#cv-bottom-fab').classList.contains('show')`), true);
+await sleep(800);
+await ev(`(() => { const l = document.querySelector('#cv-list'); l._atBottom = false; l.scrollTop = 0; l.dispatchEvent(new Event('scroll')); return 1; })()`);
+T.eq('위로 올려 둔 상태면 맨 아래로 버튼 보임', await ev(`document.querySelector('#cv-bottom-fab').classList.contains('show')`), true);
+await ev(`(() => { const l = document.querySelector('#cv-list'); l._atBottom = true; return 1; })()`);
+await fill(300);
+s = await sample(true);
+await fill(300);
+await ev(`(() => { const l = document.querySelector('#cv-list'); chatToBottom(l, true); l.dispatchEvent(new WheelEvent('wheel', { deltaY: -10 })); return 1; })()`);
+T.eq('내려가는 중 휠을 굴리면 바로 제자리', await ev(`chatShift(chatFlow(document.querySelector('#cv-list')))`), 0);
+await fill(300);
+s = await sample(false);
+T.eq('워커 전환(smooth=false): 바로', s[0][1] <= 1, true);
+await fill(2600);
+s = await sample(true);
+T.eq('두 화면 넘게 떨어짐: 바로', s[0][1] <= 1, true);
+await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await fill(300);
+s = await sample(true);
+T.eq('모션 줄이기: 바로', s[0][1] <= 1, true);
+await cdp('Emulation.setEmulatedMedia', { features: [] });
+T.eq('콘솔 오류 없음', b.logs, []);
+b.close();
+await app.close();
+process.exit(T.done() ? 1 : 0);
