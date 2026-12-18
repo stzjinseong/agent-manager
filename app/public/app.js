@@ -3500,11 +3500,13 @@ function renderUsage() {
   if (!boxes.length) return;
   const u = state.usage, now = Date.now();
   for (const k in meterTips) delete meterTips[k];
-  const m = (key, label, pct, color, tip, dim = false, after = '') => {
+  const m = (key, label, pct, color, tip, dim = false) => {
     meterTips[key] = tip;
-    // 위: 이름 · 숫자(항목 색) · 남은 시간 / 아래: 10칸 픽셀 블록(10% 단위, 반올림)
-    const n = pct == null ? 0 : Math.round(pct), cells = Array.from({ length: 10 }, (_, i) => `<i${i < Math.round(n / 10) ? ' class="on"' : ''} style="--k:${i}"></i>`).join('');
-    return `<span class="mt${dim ? ' dim' : ''}" data-mt="${key}" style="--p:${pct ?? 0}%;--uc:${color}"><span class="mt-top"><span class="mt-l">${_t(label)}</span><b class="mt-pc">${pct == null ? '—' : `${n}%`}</b>${after}</span><span class="mt-bar">${cells}</span></span>`;
+    // 숫자만 크게(항목 색, 85% 넘으면 빨강) — 이름 · 초기화까지 남은 시간은 마우스를 올리면 툴팁으로.
+    // 80% 부터 깜빡이고 100% 에 가까울수록 빠르게(80% 1.6초 → 100% 0.35초 주기)
+    const n = pct == null ? 0 : Math.round(pct), blink = pct != null && n >= 80;
+    const style = `--uc:${color}${blink ? `;--blink:${(1.6 - ((Math.min(n, 100) - 80) / 20) * 1.25).toFixed(2)}s` : ''}`;
+    return `<span class="mt${dim ? ' dim' : ''}${n >= 85 ? ' hot' : ''}${blink ? ' blink' : ''}" data-mt="${key}" style="${style}" aria-label="${esc(_t(label))}"><b class="mt-pc">${pct == null ? '—' : `${n}%`}</b></span>`;
   };
   // 초기화까지 남은 시간은 큰 단위 하나로 짧게(32분 · 4시간 · 6일) — 정확한 시각은 마우스를 올리면
   const short = (ms) => { const mins = Math.max(0, Math.floor(ms / 60000)); return mins < 60 ? _t('{m}분', { m: mins }) : mins < 1440 ? _t('{h}시간', { h: Math.floor(mins / 60) }) : _t('{d}일', { d: Math.floor(mins / 1440) }); };
@@ -3526,7 +3528,7 @@ function renderUsage() {
         note: left > 0 ? _t('그 전에 요청하면 대화를 캐시에서 읽어 싸고 빠릅니다. 요청할 때마다 다시 {ttl} 연장됩니다', { ttl: ttlName })
           : _t('다음 요청은 대화 전체를 캐시에 새로 써서 비용이 더 듭니다'),
       };
-      parts.push(`<span class="mt-r mt-cache${left <= 0 ? ' gone' : ''}" data-mt="cache">${left > 0 ? `⏱ ${mmss(left)}` : _t('캐시 만료')}</span>`);
+      parts.push(`<span class="mt-r mt-cache${left <= 0 ? ' gone' : left < 10 * 60_000 ? ' soon' : ''}" data-mt="cache">${left > 0 ? `⏱ ${mmss(left)}` : _t('캐시 만료')}</span>`); // 10분 미만이면 깜빡임
     } else parts.push('<span class="mt-r mt-cache" aria-hidden="true" style="visibility:hidden">⏱ 0:00</span>');
     // ↑ 워커를 바꾼 직후엔 캐시 정보가 아직 없다가 한 프레임 뒤에 붙어, 오른쪽 끝에 붙은 미터 묶음이 그 폭(~56px)만큼 덜컹 밀렸다 — 자리를 미리 잡아 둔다
     const ctx = ctxLevel(p), pct = Math.min(100, ctx.pct * 100);
@@ -3552,21 +3554,21 @@ function renderUsage() {
     const reset = x.resetsAt && x.resetsAt <= now;
     const pct = reset ? 0 : Math.max(0, Math.min(100, x.pct));
     const at = x.resetsAt ? new Date(x.resetsAt).toLocaleString(uiLocale(), { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-    const after = x.resetsAt ? `<span class="mt-r">${reset ? _t('초기화됨') : `↻ ${short(x.resetsAt - now)}`}</span>` : '';
     const rows = [];
     if (x.resetsAt) rows.push([_t('초기화'), reset ? _t('초기화됨') : `${at} (${_t('{left} 후', { left: fmtLeft(x.resetsAt - now) })})`]);
     rows.push([_t('받은 값'), `${age < 60_000 ? _t('방금') : _t('{t} 전', { t: fmtLeft(age) })}${x.from || u.from ? ` · ${wname(x.from || u.from)}` : ''}`]);
-    return m(key, label, pct, base, { title: _t('{label} 한도 {n}% 사용', { label: _t(label), n: Math.round(pct) }), rows, note: stale ? (noReporter || _t('30분 넘게 새 값이 없어 흐리게 표시합니다')) : '' }, stale, after);
+    return m(key, label, pct, base, { title: _t('{label} 한도 {n}% 사용', { label: _t(label), n: Math.round(pct) }), rows, note: stale ? (noReporter || _t('30분 넘게 새 값이 없어 흐리게 표시합니다')) : '' }, stale);
   };
   parts.push(limit('h5', '5시간', u?.fiveHour, 'var(--m-5h)'), limit('wk', '주간', u?.sevenDay, 'var(--m-wk)'));
   const html = parts.join('');
-  // 캐시 타이머(⏱ 분:초)는 매초 바뀐다 — 그것만 바뀌었으면 그 칸만 고친다. 통째로 다시 그리면 막대 칸의 물결 애니메이션이 매초 처음부터 다시 시작했다
+  // 캐시 타이머(⏱ 분:초)는 매초 바뀐다 — 그것만 바뀌었으면 그 칸만 고친다(미터 전체를 매초 다시 그리지 않게)
   const cacheRe = /<span class="mt-r mt-cache[^>]*>[^<]*<\/span>/, key = html.replace(cacheRe, ''), cacheHtml = html.match(cacheRe)?.[0];
   let changed = false;
   for (const box of boxes) {
     if (box._html === html) continue;
     const old = box._key === key && cacheHtml && box.querySelector('.mt-cache');
-    if (old) old.outerHTML = cacheHtml; else { box.innerHTML = html; changed = true; }
+    if (old) { const t = document.createElement('template'); t.innerHTML = cacheHtml; const nu = t.content.firstElementChild; old.className = nu.className; old.textContent = nu.textContent; } // 글자 · 클래스만 — 통째로 바꾸면 깜빡임이 매초 처음부터 다시 시작한다
+    else { box.innerHTML = html; changed = true; }
     box._html = html; box._key = key;
   }
   if (changed) requestAnimationFrame(placeMeters); // 미터 폭이 바뀌었으면 양보 단계를 다시 고른다
@@ -6429,10 +6431,8 @@ function updateCvPin() {
     if (el.getBoundingClientRect().bottom <= top + 2) hit = el; else break;
   }
   if (!hit) { cvPin.hidden = true; cvPinFor = null; return; }
-  // 글자 크기(가−/가+)는 목록의 zoom 이라 목록 밖에 떠 있는 이 줄엔 안 걸린다 — 같은 배율을 따로 준다. right 는 zoom 걸린 이 줄의 px 라 배율로 나눈다
+  // 글자 크기(가−/가+)는 목록의 zoom 이라 목록 밖에 떠 있는 이 줄엔 안 걸린다 — 같은 배율을 따로 준다
   cvPin.style.zoom = list.style.zoom;
-  const sb = list.getBoundingClientRect().right - list.clientLeft - list.getBoundingClientRect().left - list.clientWidth * chatZoom;
-  cvPin.style.right = `${Math.max(0, sb) / chatZoom}px`; // 스크롤바는 가리지 않게
   if (cvPinFor !== hit || cvPin.hidden) {
     cvPinFor = hit;
     const msg = hit.querySelector('.cv-msg')?.cloneNode(true);

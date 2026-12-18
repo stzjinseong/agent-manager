@@ -25,6 +25,7 @@ T.eq('브랜치', i.branch, branch);
 T.eq('역할 이름 오른쪽 같은 줄', [i.rightOfTitle, i.sameRow, i.nameVis, i.branchVis], [true, true, true, true]);
 T.eq('repo 색 네모', i.sw, true);
 T.eq('마우스를 올리면 전체 경로', i.title, ROOT);
+T.eq('막대 아래 경계선 없음', await ev(`getComputedStyle(document.querySelector('.term-wrap.full .term-bar')).borderBottomStyle`), 'none');
 await b.shot(`${OUT}/fullrepo-${MAC ? 'mac' : 'win'}.png`);
 await cdp('Emulation.setDeviceMetricsOverride', { width: 720, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(500);
 i = await info();

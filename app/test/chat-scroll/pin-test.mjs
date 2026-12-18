@@ -1,0 +1,33 @@
+// 채팅 상단 고정 요청 바 — 위 막대 바로 아래, 같은 폭으로 붙고 잘리지 않는다. node app/test/chat-scroll/pin-test.mjs [mac]
+import { startApp, until, sleep, ROOT } from '../cli-draft/harness.mjs';
+import { open, tally, OUT } from '../chat-input/cdp.mjs';
+
+const MAC = process.argv[2] === 'mac';
+const T = tally(MAC ? 'CHATPIN-MAC' : 'CHATPIN-WIN');
+const app = await startApp({ port: 7856, ptyPort: 7855 });
+const { id } = await app.post('/api/workers', { name: 'pin', cwd: ROOT, args: '--model haiku', permissionMode: 'default' });
+await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 60_000);
+const b = await open({ port: MAC ? 9672 : 9671, profile: `${OUT}/prof-pin-${MAC ? 'mac' : 'win'}`, mac: MAC, size: '1280,900' });
+const { ev, cdp } = b;
+await cdp('Page.navigate', { url: app.base + '/' });
+await sleep(2500);
+const measure = (full) => ev(`(async () => { setTermFull(${full}); await new Promise((r) => setTimeout(r, 700)); const l = document.querySelector('#cv-list'); chatStop(l);
+  chatFlow(l).innerHTML = '<div class="cv-ev cv-u"><div class="cv-lab"><b>나</b> 15:00</div><div class="cv-msg">긴 요청 하나</div></div>' + Array.from({ length: 60 }, (_, i) => '<div style="height:24px">답 줄 ' + i + '</div>').join('');
+  l._atBottom = false; l.scrollTop = 400; updateCvPin(); await new Promise((r) => requestAnimationFrame(r));
+  const R = (s) => { const e = document.querySelector(s); if (!e || e.offsetParent === null || e.hidden) return null; const r = e.getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), b: Math.round(r.bottom) }; };
+  const bar = R('.cv-bar'), pin = R('#cv-pin');
+  const hit = (x, y) => document.elementFromPoint(x, y)?.closest('#cv-pin') ? 'pin' : 'other';
+  return { bar, pin, edges: pin ? [hit(pin.l + 2, pin.t + 4), hit(pin.r - 2, pin.t + 4), hit((pin.l + pin.r) / 2, pin.t + 1)] : null }; })()`);
+await ev(`select(${JSON.stringify(id)}); setChatOpen(true); 1`); await sleep(800);
+let m = await measure(false);
+T.eq('보통 화면: 막대 바로 아래(유격 없음)', m.pin?.t, m.bar?.b);
+T.eq('보통 화면: 막대와 같은 폭', [m.pin?.l, m.pin?.r], [m.bar?.l, m.bar?.r]);
+T.eq('보통 화면: 좌우 끝 · 윗변까지 실제로 그려짐(잘리지 않음)', m.edges, ['pin', 'pin', 'pin']);
+await b.shot(`${OUT}/chatpin-${MAC ? 'mac' : 'win'}-normal.png`);
+m = await measure(true);
+T.eq('크게 보기: 막대 바로 아래', m.pin?.t, await ev(`Math.round(document.querySelector('.term-wrap.full .term-bar').getBoundingClientRect().bottom)`));
+T.eq('크게 보기: 좌우 끝까지 그려짐', m.edges, ['pin', 'pin', 'pin']);
+T.eq('콘솔 오류 없음', b.logs, []);
+b.close();
+await app.close();
+process.exit(T.done() ? 1 : 0);
