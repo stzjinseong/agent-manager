@@ -1,9 +1,11 @@
 // 음성 입력의 끝 단어 — 받아 적은 글이 이 말로 끝나면 끝 단어를 뗀 글을 보낸다(server.js voiceEndWatch)
-const VOICE_END_DEFAULT = ['오버', 'over'], VOICE_END_MAX = 8;
+const VOICE_END_DEFAULT = ['오버', 'over'], VOICE_END_MAX = 8, VOICE_CALL_NAME = '클로드, claude';
 export function cleanVoice(v) {
   const raw = Array.isArray(v?.endWords) ? v.endWords : VOICE_END_DEFAULT;
   const endWords = [...new Set(raw.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean))].slice(0, VOICE_END_MAX);
-  return { endWords };
+  const c = v?.call || {};
+  const name = String(c.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME } };
 }
 const VOICE_TAIL = /[\s.,!?~…。、'"”’)]+$/u;
 export function voiceEndCut(text, words) {

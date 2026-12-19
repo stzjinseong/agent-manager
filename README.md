@@ -189,3 +189,5 @@ Top bar icons:
 | `AM_DEBUG` | — | Log hooks to `data/hook-debug.jsonl` |
 
 </details>
+
+Third-party components used by the optional voice call feature: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

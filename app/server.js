@@ -20,6 +20,7 @@ import { createRoleStats } from './rolestats.js';
 import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
 import { cleanVoice, voiceEndCut } from './voicewords.js';
+import { createVoiceCall } from './voicecall/index.js';
 import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
@@ -811,6 +812,7 @@ const voiceEndWatching = new Set();
 async function voiceEndWatch(w) {
   if (voiceEndWatching.has(w.id)) return;
   voiceEndWatching.add(w.id);
+  voiceCall.pause(w.id);
   try {
     let hit = null, hitAt = 0;
     for (const until = Date.now() + VOICE_END_MAX_MS; Date.now() < until;) {
@@ -830,7 +832,27 @@ async function voiceEndWatch(w) {
       if (cut) await sendNow(w, cut, { fromChat: true });
       return;
     }
-  } finally { voiceEndWatching.delete(w.id); }
+  } finally { voiceEndWatching.delete(w.id); voiceCall.resume(w.id); }
+}
+// ---------- 음성 호출 ("헤이 이름 …") — voicecall/ ----------
+// 이름은 이 PC 하나에 붙는다. 부르면 지금 열어 둔 워커(가장 최근에 고른 탭 기준)에 녹음을 켜거나 화면 명령을 보낸다
+const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState() });
+voiceCall.configure(config.voice.call);
+function voiceTarget() {
+  const open = [...sockets].filter((ws) => ws.readyState === 1 && workers.get(ws.sel)?.status !== 'exited' && workers.has(ws.sel)).sort((a, b) => (b.selAt || 0) - (a.selAt || 0));
+  if (open.length) return workers.get(open[0].sel);
+  return [...workers.values()].find((w) => w.status !== 'exited') || null;
+}
+let voiceCallChain = Promise.resolve();
+function onVoiceCall(m) { voiceCallChain = voiceCallChain.then(() => runVoiceCall(m)).catch(() => {}); } // 붙어 온 호출을 차례로
+async function runVoiceCall(m) {
+  const w = voiceTarget();
+  if (!w) return;
+  if (m.cmd) return broadcast({ type: 'voiceCall', id: w.id, cmd: m.cmd });
+  if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
+  broadcast({ type: 'voiceCall', id: w.id, listen: true });
+  const r = await voiceToggle(w);
+  broadcast({ type: 'voiceCall', id: w.id, rec: Boolean(r.rec), error: r.error || null });
 }
 async function waitVoice(w, want, ms) {
   for (const until = Date.now() + ms; Date.now() < until;) {
@@ -1852,7 +1874,8 @@ function publicState(sel = null) {
     usage, // 계정 사용량 { fiveHour: { pct, resetsAt, at, from }, sevenDay, at, from }
     usageReporters: usageReporters(), // { ok: [보낼 수 있는 워커 id], missing: [상태줄 없이 뜬 워커 id] }
     updates: updates.public(), // 새 릴리즈·Claude Code 새 버전 (updates.js)
-    voice: config.voice, // 음성 입력 설정 { endWords }
+    voice: config.voice, // 음성 입력 설정 { endWords, call: { enabled, name } }
+    voiceCall: voiceCall.public(), // 음성 호출 설치 · 듣기 상태 (voicecall/index.js)
     chrome: Boolean(chromePath()), // Chrome 이 설치돼 있나 — 다른 브라우저에서 ⚠ 를 누르면 Chrome 으로 연다 (chrome.js)
   };
 }
@@ -2936,6 +2959,20 @@ const server = http.createServer(async (req, res) => {
     const r = await userProfile.llmRun({ days: Number(body.days) || 0, lang: body.lang === 'en' ? 'en' : 'ko', claudeBin: CLAUDE_BIN });
     return json(res, r.error ? 500 : 200, r);
   }
+  if (req.method === 'POST' && p === '/api/voicecall') {
+    const body = await readBody(req);
+    const save = (call) => { config.voice = cleanVoice({ ...config.voice, call: { ...config.voice.call, ...call } }); saveConfig(); voiceCall.configure(config.voice.call); };
+    if (body.op === 'check') return json(res, 200, await voiceCall.check());
+    if (body.op === 'install') {
+      const r = await voiceCall.install();
+      if (r.ok) save({ enabled: true });
+      return json(res, 200, r);
+    }
+    if (body.op === 'enable' || body.op === 'disable') { save({ enabled: body.op === 'enable' }); return json(res, 200, voiceCall.public()); }
+    if (body.op === 'name') { save({ name: String(body.name || '') }); return json(res, 200, voiceCall.public()); }
+    if (body.op === 'uninstall') { voiceCall.uninstall(); save({ enabled: false }); return json(res, 200, voiceCall.public()); }
+    return json(res, 400, { error: 'op' });
+  }
   if (req.method === 'POST' && p === '/api/voice-config') {
     const body = await readBody(req);
     config.voice = cleanVoice({ ...config.voice, ...(Array.isArray(body.endWords) ? { endWords: body.endWords } : {}) });
@@ -3199,6 +3236,7 @@ wss.on('connection', (ws) => {
     if (msg.type === 'screen') screens.view(w).catch(() => null).then((scr) => { if (ws.readyState === 1) ws.send(JSON.stringify({ type: 'screen', id: w.id, scr })); });
     if (msg.type === 'resize' && msg.cols > 10 && msg.rows > 5) w.term.resize(msg.cols, msg.rows);
     // 상세 패널을 연 워커 — 이 탭에는 그 워커의 타임라인 · 프로필 전부를 실어 보낸다. 바로 한 번 보내 빈 패널이 오래 남지 않게
+    if (msg.type === 'attach') ws.selAt = Date.now();
     if (msg.type === 'attach' && ws.sel !== w.id) { ws.sel = w.id; ws.send(JSON.stringify({ type: 'state', state: stateFor(publicState(), w.id) })); }
     // 터미널 기록: attach 때(채팅 보기면 snap:false 로 미룸) · 따로 snapshot 요청 때. lines 를 주면 최근 그만큼만(trimScrollback), full 이면 전부
     if ((msg.type === 'attach' && msg.snap !== false) || msg.type === 'snapshot') {

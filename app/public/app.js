@@ -1160,7 +1160,9 @@ function connect() {
       const h = location.hash.slice(1);
       if (!selected && h && state.workers.some((w) => w.id === h)) { select(h); return; }
       render();
+      vcPaint();
     }
+    else if (msg.type === 'voiceCall') onVoiceCall(msg);
     else if (msg.type === 'fx') mgrOnFx(msg);
     else if (msg.type === 'screen') onCliScreen(msg);
     else if (msg.type === 'pty' && msg.id === selected) term.write(recolorTerm(msg.data));
@@ -4320,7 +4322,94 @@ function renderKeysPop() {
     const on = k.id === keySet;
     return `<button class="lang-item keys-item${on ? ' on' : ''}" role="menuitemradio" aria-checked="${on}" data-keys="${k.id}">
       <span class="lang-check" aria-hidden="true">${on ? '✓' : ''}</span><span class="keys-desc"><span>${_t('전송')} <kbd>${k.send}</kbd></span><span>${_t('개행')} <kbd>${k.newline}</kbd></span></span></button>`;
-  }).join('') + voiceEndHtml() + (TOUCH ? '' : keysGuideHtml());
+  }).join('') + voiceEndHtml() + `<div id="vc-box">${vcHtml()}</div>` + (TOUCH ? '' : keysGuideHtml());
+}
+// ---------- 음성 호출 ("헤이 이름 리슨") — 서버 voicecall/ ----------
+// 처음 켤 때 사전 점검 결과와 내려받을 용량 · 모델 출처를 보여 주고, 확인을 받은 뒤에만 설치한다
+let vcConfirm = null; // 사전 점검 결과 { ok, items, downloadMb } — 확인 화면을 보이는 동안
+const VC_CHECK = { os: 'OS · CPU 종류', node: 'Node 버전', npm: 'npm', disk: '디스크 여유 (700MB 필요)', memory: '메모리 (4GB 이상)', cpu: 'CPU 코어 (2개 이상)', network: '내려받기 연결' };
+const VC_ERR = {
+  check: '사전 점검을 통과하지 못했어요', busy: '이미 설치하고 있어요', packages: '엔진 패키지를 설치하지 못했어요', download: '모델을 내려받지 못했어요',
+  hash: '내려받은 파일이 원본과 달라 설치하지 않았어요', extract: '모델 압축을 풀지 못했어요', asr: '시험 음성을 알아듣지 못했어요', slow: '이 PC 에서는 인식이 너무 느려요',
+  nomic: '마이크를 찾지 못했어요', micsilent: IS_MAC ? '마이크 소리가 들어오지 않아요 — 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 앱을 띄운 터미널(또는 실행기)을 켜 주세요' : '마이크 소리가 들어오지 않아요 — 설정 › 개인 정보 › 마이크에서 앱의 마이크 사용을 켜 주세요',
+  load: '음성 엔진을 불러오지 못했어요', test: '설치 뒤 시험에 실패했어요', install: '설치하지 못했어요', spawn: '설치 도구를 실행하지 못했어요',
+  listen: '듣기를 시작하지 못했어요', crash: '듣기 프로세스가 계속 멈춰 껐어요',
+};
+const VC_LICENSE = 'https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE';
+function vcHtml() {
+  const vc = state.voiceCall || {}, name = state.voice?.call?.name || '';
+  const first = name.split(',')[0].trim() || '클로드';
+  const h = `<div class="pop-h">${_t('음성 호출')}</div>`;
+  const err = vc.error ? `<p class="vc-err">${esc(_t(VC_ERR[vc.error] || VC_ERR.install))}</p>` : '';
+  if (vc.phase === 'installing') {
+    const step = { packages: '엔진 설치 중', download: '모델 내려받는 중', extract: '압축 푸는 중', test: '시험 중' }[vc.msg] || '설치 중';
+    return `${h}<div class="vc"><p>${esc(_t(step))}… ${vc.pct || 0}%</p><div class="vc-bar"><i style="width:${vc.pct || 0}%"></i></div></div>`;
+  }
+  if (!vc.installed && vcConfirm) {
+    const rows = vcConfirm.items.map((x) => `<li class="${x.ok ? 'ok' : 'no'}">${x.ok ? '✓' : '✕'} ${esc(_t(VC_CHECK[x.id] || x.id))} <small>${esc(x.detail || '')}</small></li>`).join('');
+    const body = vcConfirm.ok
+      ? `<p>${esc(_t('내려받기 약 {mb}MB · 설치 위치')).replace('{mb}', vcConfirm.downloadMb)} <code>${esc(vc.dir || '')}</code></p>
+         <p class="vc-lic">${esc(_t('음성 인식 모델'))}: <b>SenseVoice-Small</b> (Alibaba FunASR) · ${esc(_t('라이선스'))}: <a href="${VC_LICENSE}" target="_blank" rel="noopener">FunASR Model License v1.1</a></p>
+         <div class="vc-acts"><button type="button" class="btn" data-vc="install">${esc(_t('설치'))}</button><button type="button" class="btn ghost" data-vc="cancel">${esc(_t('취소'))}</button></div>`
+      : `<p class="vc-err">${esc(_t('이 PC 에서는 음성 호출을 쓸 수 없어요 — 아무것도 설치하지 않았어요'))}</p><div class="vc-acts"><button type="button" class="btn ghost" data-vc="cancel">${esc(_t('닫기'))}</button></div>`;
+    return `${h}<div class="vc"><ul class="vc-checks">${rows}</ul>${body}</div>`;
+  }
+  if (!vc.installed) {
+    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name} 리슨" 으로 부르면 지금 연 워커가 듣기 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(first))}</p>${err}
+      <div class="vc-acts"><button type="button" class="btn" data-vc="check">${esc(_t('설치하고 켜기'))}</button></div></div>`;
+  }
+  const on = vc.enabled;
+  const status = on ? (vc.running ? `${_t('듣는 중')}${vc.device ? ` · ${vc.device}` : ''}` : _t('시작하는 중…')) : _t('꺼짐');
+  return `${h}<div class="vc"><p class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</p>${err}
+    <label class="voice-end"><input type="text" id="vc-name" value="${esc(name)}" maxlength="80" spellcheck="false"><small>${esc(_t('이 PC 를 부를 이름. 쉼표로 다른 표기(영문)도 넣어요 — 예: 맥북, macbook'))}</small></label>
+    <div class="vc-acts"><button type="button" class="btn${on ? ' ghost' : ''}" data-vc="${on ? 'disable' : 'enable'}">${esc(_t(on ? '끄기' : '켜기'))}</button><button type="button" class="btn ghost" data-vc="uninstall">${esc(_t('지우기'))}</button></div></div>`;
+}
+function vcPaint() {
+  const box = keysPop.hidden ? null : keysPop.querySelector('#vc-box');
+  if (!box || (document.activeElement?.id === 'vc-name' && box.contains(document.activeElement))) return; // 이름을 고치는 중이면 그대로 둔다
+  box.innerHTML = vcHtml();
+}
+async function vcAct(op) {
+  if (op === 'cancel') { vcConfirm = null; return vcPaint(); }
+  if (op === 'check') {
+    const r = await api('/api/voicecall', { op: 'check' });
+    if (r?.items) { vcConfirm = r; vcPaint(); }
+    return;
+  }
+  if (op === 'install') {
+    vcConfirm = null;
+    state.voiceCall = { ...state.voiceCall, phase: 'installing', pct: 0, msg: 'packages', error: '' };
+    vcPaint();
+    const r = await api('/api/voicecall', { op: 'install' });
+    if (r?.ok) toast(_t('음성 호출을 켰어요'), 3000);
+    else if (r?.error) toast(_t(VC_ERR[r.error] || VC_ERR.install), 6000);
+    return;
+  }
+  if (op === 'uninstall' && !confirm(_t('음성 호출을 끄고 내려받은 엔진 · 모델을 지울까요?'))) return;
+  const r = await api('/api/voicecall', { op });
+  if (r && !r.error) { state.voiceCall = r; vcPaint(); }
+}
+async function saveVcName(input) {
+  if (input.value.trim() === (state.voice?.call?.name || '')) return;
+  const r = await api('/api/voicecall', { op: 'name', name: input.value });
+  if (r && !r.error) { state.voice = { ...state.voice, call: { ...state.voice?.call, name: r.name } }; state.voiceCall = r; toast(_t('호출 이름을 저장했어요'), 2500); }
+}
+// 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
+function onVoiceCall(m) {
+  if (!state.workers.some((w) => w.id === m.id)) return;
+  if (m.cmd) {
+    if (selected !== m.id) select(m.id);
+    if (m.cmd === 'full' || m.cmd === 'unfull') setTermFull(m.cmd === 'full');
+    toast(`🎙 ${_t(m.cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800);
+    return;
+  }
+  if (m.listen) {
+    if (selected !== m.id) select(m.id);
+    if (!chatOpen) setChatOpen(true);
+    return;
+  }
+  if (m.rec) window.dictation?.follow(m.id);
+  else if (m.error) toast(_t('음성 호출을 받았지만 녹음을 시작하지 못했어요'), 4000);
 }
 function voiceEndHtml() {
   const words = (state.voice?.endWords || []).join(', ');
@@ -4352,18 +4441,25 @@ function keysGuideHtml() {
 function setKeysPop(open) {
   keysPop.hidden = !open;
   keysBtn.setAttribute('aria-expanded', String(open));
-  const ve = keysPop.querySelector('#voice-end');
+  const ve = keysPop.querySelector('#voice-end'), vn = keysPop.querySelector('#vc-name');
   if (!open && ve) saveVoiceEnd(ve);
+  if (!open && vn) saveVcName(vn);
+  if (!open) vcConfirm = null;
   if (open) { setLangPop(false); setCharPop(false); setPowerPop(false); if (!updPop.hidden) setUpdPop(false); renderKeysPop(); keysPop.querySelector('.keys-item.on')?.focus(); }
 }
 keysBtn.addEventListener('click', () => setKeysPop(keysPop.hidden));
-keysPop.addEventListener('focusout', (e) => { if (e.target.id === 'voice-end') saveVoiceEnd(e.target); });
+keysPop.addEventListener('focusout', (e) => {
+  if (e.target.id === 'voice-end') saveVoiceEnd(e.target);
+  if (e.target.id === 'vc-name') saveVcName(e.target);
+});
 keysPop.addEventListener('keydown', (e) => {
-  if (e.target.id !== 'voice-end' || e.key !== 'Enter' || e.isComposing) return;
+  if (!['voice-end', 'vc-name'].includes(e.target.id) || e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
   e.target.blur();
 });
 keysPop.addEventListener('click', (e) => {
+  const v = e.target.closest('[data-vc]');
+  if (v) { e.preventDefault(); e.stopPropagation(); vcAct(v.dataset.vc); return; } // 다시 그리면 눌린 버튼이 사라져 바깥 클릭으로 보고 메뉴를 닫았다
   const b = e.target.closest('[data-keys]');
   if (!b || b.dataset.keys === keySet) return;
   keySet = b.dataset.keys;

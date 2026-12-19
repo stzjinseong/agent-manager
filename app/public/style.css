@@ -1802,6 +1802,23 @@ html.i18n-pending body { visibility: hidden; }
 .voice-end input { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface-2); color: var(--text); }
 .voice-end input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .voice-end small { font-size: 11px; color: var(--dim); }
+.vc { display: grid; gap: 6px; padding: 2px 10px 8px; font-size: 12px; color: var(--text-2); }
+.vc p { margin: 0; line-height: 1.5; }
+.vc code { font-size: 11px; word-break: break-all; }
+.vc-err { color: var(--danger, #e5484d); }
+.vc-lic { font-size: 11px; color: var(--dim); }
+.vc-lic a { color: inherit; text-decoration: underline; }
+.vc-acts { display: flex; gap: 6px; }
+.vc .voice-end { padding: 0; }
+.vc-acts .btn { font-size: 12px; padding: 4px 10px; }
+.vc-checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
+.vc-checks li.no { color: var(--danger, #e5484d); }
+.vc-checks small { color: var(--dim); }
+.vc-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
+.vc-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.vc-st { display: flex; align-items: center; gap: 6px; }
+.vc-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
+.vc-st.on i { background: #3fb950; box-shadow: 0 0 0 3px rgb(63 185 80 / .2); }
 .keys-guide { display: grid; gap: 5px; padding: 2px 10px 8px; font-size: 11.5px; color: var(--text-2); }
 .kg-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: baseline; }
 .kg-row.kg-sub { margin-top: -2px; }

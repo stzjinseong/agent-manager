@@ -189,3 +189,5 @@ CLI 로 바꾸면 평소의 Claude Code 터미널 그대로입니다.
 | `AM_DEBUG` | — | 훅 기록을 `data/hook-debug.jsonl` 에 남김 |
 
 </details>
+
+음성 호출(선택 기능)이 쓰는 외부 구성 요소와 라이선스: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)

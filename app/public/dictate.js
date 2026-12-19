@@ -148,6 +148,6 @@
   ta.addEventListener('input', paint); // 워커를 바꾸면 입력칸 글이 바뀐다 — 그 워커의 녹음 상태로 다시 그린다
   document.addEventListener('langchange', () => { band.innerHTML = ''; paint(); window.mdInput?.paint?.(); });
 
-  window.dictation = { btn, cancel, paint, get mode() { return listening() ? 'listen' : 'idle'; } };
+  window.dictation = { btn, cancel, paint, follow: (id) => { if (!busy) setRec(id); }, get mode() { return listening() ? 'listen' : 'idle'; } };
   window.mdInput?.paint?.(); // 툴바에 🎤 를 넣는다
 })();
