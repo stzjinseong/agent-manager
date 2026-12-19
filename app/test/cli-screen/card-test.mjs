@@ -148,6 +148,11 @@ for (const mac of [true, false]) {
     await c.key('ArrowDown'); await sleep(500); await c.key('Enter');
     ok('방향키 뒤 Enter 로 고름', await until(() => got().some((x) => x.pick === 'Beta'), 5000), got());
     ctl({}); await gone(); await until(isIdle, 12_000); fs.rmSync(OUT, { force: true });
+    await c.ev(`chatForm.text.focus(); 1`); await menu('list');
+    const on = (await card())?.on;
+    await sleep(1000); await c.key('Enter');
+    ok('잠깐 뒤 누른 Enter 는 방향키 없이도 지금 줄을 고름', await until(() => got().some((x) => x.pick === on), 5000), [on, got()]);
+    ctl({}); await gone(); await until(isIdle, 12_000); fs.rmSync(OUT, { force: true });
     await c.ev(`chatForm.text.focus(); 1`); await c.type('/list'); await sleep(300); await c.key('Enter');
     ok('입력칸에서 명령을 보내도 카드로', await until(() => c.ev(`document.activeElement === document.querySelector('.cv-cli-card')`), 6000), await c.ev('document.activeElement.className'));
     await c.key('ArrowDown'); await sleep(500); await c.key('Enter');

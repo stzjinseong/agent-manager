@@ -471,6 +471,7 @@ function cliKeys(s) {
   add('esc', label('esc') || _t('닫기'));
   return out;
 }
+const CLI_AUTO_GUARD_MS = 800;
 function drawCliCard(w, s) {
   const box = $('#cv-cli');
   if (!cliCard || cliCard.wid !== w.id || box.hidden) {
@@ -485,7 +486,7 @@ function drawCliCard(w, s) {
     // 채팅에서 보내도 선택창이 떠 있는 동안은 거절되므로 키보드를 카드로 옮긴다. 글을 쓰던 중이면 그대로 둔다
     const a = document.activeElement, inChat = a === chatForm.text || chatForm.text._richEl?.contains(a);
     if ((inChat && !chatForm.text.value.trim()) || a === document.body || !a) {
-      cliCard.auto = true;
+      cliCard.auto = true; cliCard.autoAt = Date.now();
       $('.cv-cli-card', box).focus({ preventScroll: true });
     }
   }
@@ -605,8 +606,9 @@ $('#cv-cli').addEventListener('keydown', (e) => {
     if (e.key.length === 1 && e.key !== ' ' && !s.hints.some((h) => h.key === k)) return;
     if (k === 'space' && !s.hints.some((h) => h.key === 'space')) return;
     e.preventDefault(); e.stopPropagation();
-    // 저절로 옮겨 온 포커스에서 바로 누른 Enter · Space 는 정하지 않는다(폴더 신뢰 확인의 첫 줄이 '종료'처럼)
-    if (cliCard.auto && (k === 'enter' || k === 'space')) return toast(_t('카드에서 골라 주세요'), 1500);
+    // 카드가 저절로 포커스를 가져간 직후의 Enter · Space 는 정하지 않는다 — 채팅에 치려던 키가 우연히 카드로 들어가 고르지 않게
+    // (폴더 신뢰 확인의 첫 줄이 '종료'처럼). 잠깐 뒤에는 카드를 보고 누른 것이므로 받는다
+    if (cliCard.auto && Date.now() - cliCard.autoAt < CLI_AUTO_GUARD_MS && (k === 'enter' || k === 'space')) return toast(_t('카드에서 골라 주세요'), 1500);
     if (['up', 'down', 'left', 'right'].includes(k)) cliCard.auto = false;
     cliAct({ op: 'key', key: k });
     return;
