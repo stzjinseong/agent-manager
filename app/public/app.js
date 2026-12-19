@@ -7298,7 +7298,7 @@ async function slashUpdate() {
   const items = [...head, ...rest].slice(0, 50);
   if (!items.length) return slashClose();
   const keep = slashMenu.open ? slashMenu.items[slashMenu.i]?.name : null;
-  slashMenu = { items, i: Math.max(0, items.findIndex((x) => x.name === keep)), open: true };
+  slashMenu = { items, i: Math.max(0, items.findIndex((x) => x.name === keep)), open: true, q, moved: slashMenu.open && slashMenu.moved && keep != null };
   slashPaint();
 }
 function slashFill(send) {
@@ -7323,9 +7323,15 @@ chatForm.text.addEventListener('keydown', (e) => {
   if (!slashMenu.open || e.isComposing) return;
   const n = slashMenu.items.length;
   const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { take(); slashMenu.i = (slashMenu.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; slashPaint(); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { take(); slashMenu.i = (slashMenu.i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; slashMenu.moved = true; slashPaint(); }
   else if (e.key === 'Tab' && !e.shiftKey) { take(); slashFill(false); }
-  else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { take(); slashFill(true); }
+  else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    // 설명에만 친 글자가 든 항목을 Enter 로 고르면 친 명령 대신 다른 명령이 나갔다(/list → /cm-update-command).
+    // 이름이 친 글자로 시작하거나 방향키로 직접 고른 항목만 채우고, 아니면 친 글 그대로 보낸다
+    const x = slashMenu.items[slashMenu.i];
+    if (!slashMenu.moved && !x?.name.toLowerCase().startsWith(slashMenu.q ?? '')) { slashClose(); return; }
+    take(); slashFill(true);
+  }
   else if (e.key === 'Escape') { take(); slashClose(); }
 }, true);
 $('#cv-slash').addEventListener('mousedown', (e) => e.preventDefault()); // 누르는 동안 입력칸 포커스를 잃지 않게
