@@ -78,6 +78,21 @@ await t.run('V06 끝낸 뒤 입력창에 글만 남으면 앱이 대신 전송',
   ok('대신 전송됨', await until(async () => sentTexts(await sid()).some((x) => x.includes('voiceok')), 15_000), sentTexts(await sid()).slice(-2));
   ok('server.log 기록', app.output().includes('Enter 로 보냄'));
 });
+await t.run('V07 끝 단어로 끝나면 끝 단어를 빼고 전송(스피커 · 마이크 필요)', async (ok) => {
+  await sleep(1500);
+  ok('끝 단어 설정', (await app.post('/api/voice-config', { endWords: ['오버', 'over'] })).endWords?.[0] === '오버');
+  ok('rec=true', (await voice('toggle')).rec === true);
+  const say = spawn('say', ['-v', 'Yuna', '-r', '150', '단어 하나만 답해 주세요. 확인. 오버']);
+  await new Promise((r) => { say.on('exit', r); say.on('error', r); setTimeout(r, 15_000); });
+  console.log('   받아 적은 글:', JSON.stringify((await voice('state')).text));
+  ok('녹음이 저절로 끝남', await until(async () => !(await voice('state')).rec, 8000));
+  const sid = async () => (await app.worker(id)).sessionId;
+  const sent = await until(async () => sentTexts(await sid()).find((x) => x.includes('확인')), 15_000);
+  ok('전송됨', !!sent, sentTexts(await sid()).slice(-2));
+  ok('끝 단어는 빠짐', !!sent && !sent.includes('오버'), sent);
+  ok('server.log 기록', app.output().includes('끝 단어로 전송'));
+  console.log('   보낸 글:', sent);
+});
 await app.close();
 fs.writeFileSync(SETTINGS, original);
 process.exit(t.done() ? 1 : 0);

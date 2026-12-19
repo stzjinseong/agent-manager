@@ -3,6 +3,7 @@
 // 인식은 CLI(/voice)가 하고 마이크는 이 PC 의 것을 쓴다. 받아 적은 글은 채팅 입력칸을 거치지 않는다
 // - 듣는 동안 받아 적는 글을 입력칸 위 띠에 보여 준다(CLI 입력창을 읽어 옴)
 // - 듣는 동안 채팅 입력칸은 잠근다 — 쳐 둔 글은 그대로 남고 음성과 섞여 전송되지 않는다
+// - 받아 적은 글이 끝 단어(헤더 '전송·개행 키' 메뉴에서 정함)로 끝나면 서버가 끝 단어를 떼고 보낸다(server.js voiceEndWatch)
 // - 듣는 동안 Enter 는 🎤 다시 누르기와 같다(끝내고 전송). Esc 는 녹음을 끊고 그때까지 받아 적은 글을 채팅 입력칸에 넣는다 — 작업 중단(Esc)으로 가지 않게 먼저 받는다
 // - Space: 빈 채팅 입력칸(또는 포커스 없음)에서 짧게 누르면 켜고 다시 누르면 전송, 길게 누르면 누르는 동안만 녹음하고 떼면 전송
 // - 맥: ⌥V 는 입력칸에 '√' 를 넣는 키라 e.code 로 받아 막는다
@@ -40,12 +41,15 @@
     if (b) { b.classList.toggle('on', on); b.classList.toggle('wait', busy); b.setAttribute('aria-pressed', String(on)); }
     if (!on) { band.hidden = true; band.innerHTML = ''; return; }
     if (!band.firstChild) {
-      band.innerHTML = `<span class="dc-dot"></span><span class="dc-t">${esc(_t('듣는 중… 다 말했으면 {mic} 또는 Enter')).replace('{mic}', `<i class="dc-mic" aria-label="${esc(_t('음성 입력'))}">${MIC}</i>`)} <small>${esc(_t('Esc 입력칸에 남기기'))}</small><small class="dc-keep">${esc(_t('입력칸 글은 그대로 두고 음성만 보내요'))}</small></span><button type="button" class="cv-act" data-dc="send">${esc(_t('보내기'))}</button><div class="dc-heard"></div>`;
+      band.innerHTML = `<span class="dc-dot"></span><span class="dc-t">${esc(_t('듣는 중… 다 말했으면 {mic} 또는 Enter')).replace('{mic}', `<i class="dc-mic" aria-label="${esc(_t('음성 입력'))}">${MIC}</i>`)} <small class="dc-end"></small><small>${esc(_t('Esc 입력칸에 남기기'))}</small><small class="dc-keep">${esc(_t('입력칸 글은 그대로 두고 음성만 보내요'))}</small></span><button type="button" class="cv-act" data-dc="send">${esc(_t('보내기'))}</button><div class="dc-heard"></div>`;
     }
     const h = band.querySelector('.dc-heard');
     if (h.textContent !== heard) { h.textContent = heard; h.scrollTop = h.scrollHeight; }
     h.hidden = !heard;
     band.querySelector('.dc-keep').hidden = !ta.value.trim();
+    const ends = state.voice?.endWords || [], end = band.querySelector('.dc-end');
+    end.hidden = !ends.length;
+    end.textContent = ends.length ? _t('끝에 "{w}" 라고 말하면 전송').replace('{w}', ends[0]) : '';
     band.hidden = false;
   }
   function setRec(id) {

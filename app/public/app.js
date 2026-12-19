@@ -4320,7 +4320,17 @@ function renderKeysPop() {
     const on = k.id === keySet;
     return `<button class="lang-item keys-item${on ? ' on' : ''}" role="menuitemradio" aria-checked="${on}" data-keys="${k.id}">
       <span class="lang-check" aria-hidden="true">${on ? '✓' : ''}</span><span class="keys-desc"><span>${_t('전송')} <kbd>${k.send}</kbd></span><span>${_t('개행')} <kbd>${k.newline}</kbd></span></span></button>`;
-  }).join('') + (TOUCH ? '' : keysGuideHtml());
+  }).join('') + voiceEndHtml() + (TOUCH ? '' : keysGuideHtml());
+}
+function voiceEndHtml() {
+  const words = (state.voice?.endWords || []).join(', ');
+  return `<div class="pop-h">${_t('음성 입력 끝 단어')}</div><label class="voice-end"><input type="text" id="voice-end" value="${esc(words)}" maxlength="120" spellcheck="false" placeholder="${esc(_t('비우면 끔'))}"><small>${esc(_t('받아 적은 글이 이 말로 끝나면 이 말을 빼고 전송해요. 쉼표로 여러 개'))}</small></label>`;
+}
+async function saveVoiceEnd(input) {
+  const endWords = input.value.split(',').map((x) => x.trim()).filter(Boolean);
+  if (endWords.join(',') === (state.voice?.endWords || []).join(',')) return;
+  const r = await api('/api/voice-config', { endWords });
+  if (r?.endWords) { state.voice = r; input.value = r.endWords.join(', '); toast(r.endWords.length ? _t('끝 단어를 저장했어요') : _t('끝 단어로 전송을 껐어요'), 2500); }
 }
 // 그 밖의 단축키 안내(고르는 항목이 아닌 읽을거리) — 키 이름은 OS 대로(맥은 ⌥ · ⌘). 새 단축키를 만들면 여기에도 적는다
 function keysGuideHtml() {
@@ -4342,9 +4352,17 @@ function keysGuideHtml() {
 function setKeysPop(open) {
   keysPop.hidden = !open;
   keysBtn.setAttribute('aria-expanded', String(open));
+  const ve = keysPop.querySelector('#voice-end');
+  if (!open && ve) saveVoiceEnd(ve);
   if (open) { setLangPop(false); setCharPop(false); setPowerPop(false); if (!updPop.hidden) setUpdPop(false); renderKeysPop(); keysPop.querySelector('.keys-item.on')?.focus(); }
 }
 keysBtn.addEventListener('click', () => setKeysPop(keysPop.hidden));
+keysPop.addEventListener('focusout', (e) => { if (e.target.id === 'voice-end') saveVoiceEnd(e.target); });
+keysPop.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'voice-end' || e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  e.target.blur();
+});
 keysPop.addEventListener('click', (e) => {
   const b = e.target.closest('[data-keys]');
   if (!b || b.dataset.keys === keySet) return;

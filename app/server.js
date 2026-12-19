@@ -19,6 +19,7 @@ import { createUserProfile } from './userprofile.js';
 import { createRoleStats } from './rolestats.js';
 import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
+import { cleanVoice, voiceEndCut } from './voicewords.js';
 import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
@@ -180,8 +181,8 @@ function usageReporters() {
 function loadConfig() {
   try {
     const c = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []) };
-  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, manualQueue: {}, schedules: [], directives: [] }; }
+    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []), voice: cleanVoice(c.voice) };
+  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, manualQueue: {}, schedules: [], directives: [], voice: cleanVoice() }; }
 }
 
 function saveConfig() {
@@ -802,6 +803,35 @@ async function voiceScreen(w) {
   } catch { return { rec: false, text: '' }; } finally { t.dispose(); }
 }
 const voiceRecording = async (w) => (await voiceScreen(w)).rec;
+// ---------- 끝 단어로 전송 ----------
+// 받아 적은 글이 끝 단어(voicewords.js)로 끝나면 녹음을 끊고 끝 단어를 뗀 글을 보낸다.
+// 녹음을 그냥 끝내면 CLI 가 끝 단어까지 보내므로 Esc 로 끊고(글이 버려진다) 앞서 읽은 글을 앱이 보낸다
+const VOICE_END_POLL_MS = 400, VOICE_END_HOLD_MS = 1500, VOICE_END_MAX_MS = 15 * 60_000;
+const voiceEndWatching = new Set();
+async function voiceEndWatch(w) {
+  if (voiceEndWatching.has(w.id)) return;
+  voiceEndWatching.add(w.id);
+  try {
+    let hit = null, hitAt = 0;
+    for (const until = Date.now() + VOICE_END_MAX_MS; Date.now() < until;) {
+      await new Promise((r) => setTimeout(r, VOICE_END_POLL_MS));
+      if (!workers.has(w.id) || w.status === 'exited') return;
+      if (voiceBusy.has(w.id)) continue;
+      const v = await voiceScreen(w);
+      if (!v.rec) return;
+      const cut = voiceEndCut(v.text, config.voice.endWords);
+      if (cut === null) { hit = null; continue; }
+      if (hit !== cut) { hit = cut; hitAt = Date.now(); continue; }
+      if (Date.now() - hitAt < VOICE_END_HOLD_MS) continue; // 끝 단어 뒤에 말이 이어지거나 받아 적은 글이 고쳐지면 보내지 않는다
+      voiceStopAt.set(w.id, Date.now());
+      w.term.write('\x1b');
+      await waitVoice(w, false, 3000);
+      console.log(`[voice] ${w.id} ${w.name || ''} 끝 단어로 전송: ${JSON.stringify(cut)}`);
+      if (cut) await sendNow(w, cut, { fromChat: true });
+      return;
+    }
+  } finally { voiceEndWatching.delete(w.id); }
+}
 async function waitVoice(w, want, ms) {
   for (const until = Date.now() + ms; Date.now() < until;) {
     await new Promise((r) => setTimeout(r, 200));
@@ -838,14 +868,16 @@ async function voiceToggle(w) {
     if (cli.state === 'draft' || cli.covered) { console.log(`[voice] ${w.id} 시작 전 CLI 입력창 글 지움: ${JSON.stringify(cli.text)}`); cli = await clearCliDraft(w, cli); }
     if (cli.state !== 'empty') return { error: 'blocked' };
     w.term.write(' ');
-    if (await waitVoice(w, true, 1200)) return { rec: true };
+    if (await waitVoice(w, true, 1200)) { voiceEndWatch(w); return { rec: true }; }
     if ((await cliDraft(w)).state === 'draft') w.term.write(CLEAR_KEYS); // /voice 가 꺼져 있어 빈칸으로 들어감
     w.term.write('/voice tap');
     await new Promise((r) => setTimeout(r, 300));
     w.term.write('\r');
     await new Promise((r) => setTimeout(r, 1200));
     w.term.write(' ');
-    return (await waitVoice(w, true, 2000)) ? { rec: true } : { error: 'norec' };
+    if (!(await waitVoice(w, true, 2000))) return { error: 'norec' };
+    voiceEndWatch(w);
+    return { rec: true };
   } finally { voiceBusy.delete(w.id); }
 }
 // ---------- /btw 곁질문 답 읽기 ----------
@@ -1820,6 +1852,7 @@ function publicState(sel = null) {
     usage, // 계정 사용량 { fiveHour: { pct, resetsAt, at, from }, sevenDay, at, from }
     usageReporters: usageReporters(), // { ok: [보낼 수 있는 워커 id], missing: [상태줄 없이 뜬 워커 id] }
     updates: updates.public(), // 새 릴리즈·Claude Code 새 버전 (updates.js)
+    voice: config.voice, // 음성 입력 설정 { endWords }
     chrome: Boolean(chromePath()), // Chrome 이 설치돼 있나 — 다른 브라우저에서 ⚠ 를 누르면 Chrome 으로 연다 (chrome.js)
   };
 }
@@ -2902,6 +2935,12 @@ const server = http.createServer(async (req, res) => {
     const body = await readBody(req);
     const r = await userProfile.llmRun({ days: Number(body.days) || 0, lang: body.lang === 'en' ? 'en' : 'ko', claudeBin: CLAUDE_BIN });
     return json(res, r.error ? 500 : 200, r);
+  }
+  if (req.method === 'POST' && p === '/api/voice-config') {
+    const body = await readBody(req);
+    config.voice = cleanVoice({ ...config.voice, ...(Array.isArray(body.endWords) ? { endWords: body.endWords } : {}) });
+    saveConfig();
+    return json(res, 200, config.voice);
   }
   if (req.method === 'POST' && p === '/api/voice') {
     const body = await readBody(req);
