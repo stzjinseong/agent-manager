@@ -91,12 +91,13 @@ textarea { resize: vertical; }
 .stats { display: flex; gap: 6px; flex: 1; flex-wrap: wrap; min-width: 0; height: 26px; overflow: hidden; }
 .topbar > :not(.stats) { flex: none; }
 .brand h1, .topbar .btn { white-space: nowrap; }
-.stat { height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; }
+.stat { flex: none; white-space: nowrap; height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; }
 .stat b { color: var(--text); font-variant-numeric: tabular-nums; }
 .stat i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
 .stat.hot { background: color-mix(in srgb, var(--decision) 16%, var(--surface-2)); color: var(--decision); }
 .stat.hot b { color: var(--decision); }
 .stat.tap { cursor: pointer; user-select: none; } /* 누르면 해당 워커 카드가 꿈틀 (app.js wiggle) */
+.stat.cut { visibility: hidden; } /* 헤더가 좁아 다 들어가지 않는 칩 — 두 줄로 접히거나 반쯤 잘려 보이지 않게 숨긴다(app.js fitStats) */
 .stat.tap:hover { background: color-mix(in srgb, var(--c) 14%, var(--surface-2)); }
 
 main, .new-panel, #inbox, .floor, .detail { margin-left: 24px; margin-right: 24px; }

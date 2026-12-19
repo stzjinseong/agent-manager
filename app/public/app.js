@@ -1341,7 +1341,7 @@ function renderStats() {
     ['done', '완료', n('done'), 'var(--done)'],
     ['checked', '확인됨', n('checked'), 'var(--checked)'],
   ].map(([st, k, v, c, hot]) => `<span class="stat ${hot ? 'hot' : ''}${v ? ' tap' : ''}" style="--c:${c}" data-st="${st}"${v ? ` role="button" title="${_t('누르면 해당 워커 카드가 꿈틀거립니다')}"` : ''}><i></i>${_t(k)} <b>${v}</b></span>`).join('');
-  if ($('#stats')._html !== html) $('#stats').innerHTML = $('#stats')._html = html;
+  if ($('#stats')._html !== html) { $('#stats').innerHTML = $('#stats')._html = html; fitStats(); }
   // 매니저 캐릭터: 작업 중이면 흰 빛 맥동 + 걷기, 결정 대기가 있으면 주황 빛
   const busy = n('working');
   const dot = $('.core-dot');
@@ -1368,6 +1368,12 @@ function wiggle(elx) {
     : [{ rotate: '0deg' }, { rotate: '-3deg', scale: '1.03' }, { rotate: '3deg' }, { rotate: '-2.5deg' }, { rotate: '2deg' }, { rotate: '-1deg' }, { rotate: '0deg', scale: '1' }];
   elx.animate(frames, { duration: reduce ? 500 : 650, easing: 'ease-in-out', composite: 'add', id: 'wiggle' });
 }
+// 헤더 칩은 한 줄만 — 다음 줄로 밀렸거나 오른쪽 끝에서 잘리는 칩은 숨긴다
+function fitStats() {
+  const box = $('#stats').getBoundingClientRect();
+  for (const c of $('#stats').children) { const r = c.getBoundingClientRect(); c.classList.toggle('cut', r.top > box.top + 1 || r.right > box.right + 0.5); }
+}
+new ResizeObserver(fitStats).observe($('#stats'));
 $('#stats').addEventListener('click', (e) => {
   const b = e.target.closest('.stat.tap');
   if (!b) return;
