@@ -21,6 +21,7 @@ import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
 import { cleanVoice, voiceEndCut } from './voicewords.js';
 import { createVoiceCall } from './voicecall/index.js';
+import { playCue, warmCue } from './voicecall/cue.js';
 import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
@@ -838,6 +839,7 @@ async function voiceEndWatch(w) {
 // 이름은 이 PC 하나에 붙는다. 부르면 지금 열어 둔 워커(가장 최근에 고른 탭 기준)에 녹음을 켜거나 화면 명령을 보낸다
 const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState() });
 voiceCall.configure(config.voice.call);
+if (config.voice.call.enabled && config.voice.call.sound) warmCue();
 // 화면에서 열어 둔 워커만 — 아무 탭에서도 열려 있지 않으면 받아쓰기를 켜지 않는다(어느 워커인지 보이지 않는다)
 function voiceTarget() {
   const open = [...sockets].filter((ws) => ws.readyState === 1 && workers.has(ws.sel) && workers.get(ws.sel).status !== 'exited').sort((a, b) => (b.selAt || 0) - (a.selAt || 0));
@@ -859,11 +861,6 @@ async function runVoiceCall(m) {
   const r = await voiceToggle(w);
   if (r.rec && config.voice.call.sound) playCue();
   broadcast({ type: 'voiceCall', id: w.id, rec: Boolean(r.rec), error: r.error || null });
-}
-// 녹음이 켜졌다는 알림음 — 브라우저는 클릭 전엔 소리를 막고 탭이 없을 수도 있어 이 PC 에서 직접 낸다
-function playCue() {
-  if (process.platform === 'darwin') execFile('afplay', ['/System/Library/Sounds/Tink.aiff'], () => {});
-  else if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[System.Media.SystemSounds]::Asterisk.Play(); Start-Sleep -Milliseconds 700'], { windowsHide: true }, () => {});
 }
 async function waitVoice(w, want, ms) {
   for (const until = Date.now() + ms; Date.now() < until;) {
@@ -2972,7 +2969,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (req.method === 'POST' && p === '/api/voicecall') {
     const body = await readBody(req);
-    const save = (call) => { config.voice = cleanVoice({ ...config.voice, call: { ...config.voice.call, ...call } }); saveConfig(); voiceCall.configure(config.voice.call); };
+    const save = (call) => { config.voice = cleanVoice({ ...config.voice, call: { ...config.voice.call, ...call } }); saveConfig(); voiceCall.configure(config.voice.call); if (config.voice.call.enabled && config.voice.call.sound) warmCue(); };
     if (body.op === 'check') return json(res, 200, await voiceCall.check());
     if (body.op === 'install') {
       const r = await voiceCall.install();

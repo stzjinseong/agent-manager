@@ -118,7 +118,7 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
   }
 
   // ---------- 듣기 ----------
-  const CUE_MS = 700; // 알림음(맥 Tink 0.56초) 길이 + 여유
+  const CUE_MS = 500; // 알림음(cue.wav 0.32초) 길이 + 여유
   const listenCfg = () => ({ type: 'config', names: [parseName(cfg.name)], listen: cfg.listen || LISTEN_DEFAULT, cueMs: cfg.sound === false ? 0 : CUE_MS });
   function startListen() {
     if (child || !installed()) return;
