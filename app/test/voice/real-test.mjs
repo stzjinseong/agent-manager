@@ -24,7 +24,7 @@ await sleep(1500);
 await t.run('V01 hold 모드에서도 첫 누름에 녹음 시작(/voice tap 으로 바꿈)', async (ok) => {
   const r = await voice('toggle');
   ok('rec=true', r.rec === true, r);
-  ok('화면에 REC', await until(() => shows(/⏺ REC/), 3000), cli.rows().slice(-6));
+  ok('화면에 REC', await until(() => shows(/[⏺●] REC/), 3000), cli.rows().slice(-6));
   ok('state 도 녹음 중', (await voice('state')).rec === true);
 });
 await t.run('V02 다시 누르면 녹음 끝', async (ok) => {

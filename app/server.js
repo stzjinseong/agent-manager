@@ -766,7 +766,7 @@ function clearCliDraft(w, cli) {
 // ---------- 채팅 🎤 → Claude Code /voice (tap) ----------
 // 입력창이 빈 CLI 에 스페이스를 보내면 녹음을 시작하고, 한 번 더 보내면 끝내고 바로 전송한다(실측 v2.1.351).
 // hold 모드거나 /voice 가 꺼져 있으면 첫 스페이스에 녹음이 안 켜진다 — 그때만 /voice tap 을 보내고 다시 누른다
-const VOICE_REC_RE = /(?:^|\s{2})(?:⏺ REC · tap to send|listening…)$/; // 오른쪽 끝 상태 표시 — 입력창 위 줄 또는 권한 모드 줄 끝
+const VOICE_REC_RE = /(?:^|\s{2})(?:[⏺●] REC · tap to send|listening…)$/; // 오른쪽 끝 상태 표시 — 입력창 위 줄 또는 권한 모드 줄 끝
 const voiceBusy = new Set();
 // 녹음이 앱의 멈춤 없이 끝난 때의 CLI 화면을 server.log 에 남긴다 — 전송 없이 입력창에 글만 남는 경우의 원인 확인용
 const voiceLast = new Map(), voiceStopAt = new Map(), voiceSeenAt = new Map();
