@@ -63,11 +63,12 @@ function wavMic(file) {
 
 async function listen() {
   const rec = recognizer(), vad = vadOf(), mic = process.env.AM_VOICE_TEST_WAV ? wavMic(process.env.AM_VOICE_TEST_WAV) : new PvRecorder(512, -1);
-  // waiting: 이름만 부르고 멈췄다 — 명령 · 녹음 단어 · 번호가 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다
-  let names = [], listen, cueMs = 0, paused = false, stop = false, waiting = '', muteUntil = 0;
+  // waiting: 이름만 부르고 멈췄다 — 명령 · 녹음 단어 · 번호가 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다.
+  // 부른 이름을 담는다. 이름을 비워 두고 '헤이' 만으로 부르면 '' 이라 기다리지 않는 것(null)과 따로 본다
+  let names = [], listen, paused = false, stop = false, waiting = null, misses = 0;
   process.on('message', (m) => {
-    if (m?.type === 'config') { names = m.names; listen = m.listen; cueMs = m.cueMs; } // cueMs: 알림음이 마이크로 다시 들어와 'Yeah.' 로 받아 적혔다 — 그동안은 듣지 않는다
-    if (m?.type === 'cancelWait') waiting = '';
+    if (m?.type === 'config') { names = m.names; listen = m.listen; }
+    if (m?.type === 'cancelWait') waiting = null;
     if (m?.type === 'pause') { paused = true; vad.reset(); }
     if (m?.type === 'resume') paused = false;
     if (m?.type === 'stop') stop = true;
@@ -79,68 +80,76 @@ async function listen() {
   const follow = (text, extra = {}) => {
     const r = parseFollow(text, COMMANDS, listen, { anywhere: true });
     if (r.fail) { send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra }); return false; }
-    if (!r.goto && !r.then) { send({ type: 'miss', text }); return false; } // 부른 뒤 한 말인데 못 알아들음 — 로그로만
+    // 부른 뒤 한 말인데 못 알아들음 — 로그로만. 창이 오래 떠 있으면 평소 대화가 쌓여 한 번에 3줄 · 40자까지
+    if (!r.goto && !r.then) { if (misses++ < 3) send({ type: 'miss', text: text.slice(0, 40) }); return false; }
     send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra });
-    waiting = '';
+    waiting = null;
     return true;
   };
   // 말하는 도중 미리 인식: 말이 끝나길 기다리지 않고 '헤이 + 이름' 이 들리면 바로 창을 띄운다.
   // 부르는 말은 보통 말 첫머리라 한 구간의 앞 3초만, 최근 1.5초를 본다. 간격은 인식에 걸린 시간의 5배 이상(느린 PC 에서 CPU 를 묶어 둔다)
   // 놓쳐도 말이 끝난 뒤의 인식이 그대로 잡는다
   const RATE = 16000, PRE = 0.3 * RATE, WIN = 1.5 * RATE, HEAD = 3 * RATE;
-  const ring = new Float32Array(4 * RATE);
+  const ring = new Float32Array(16 * RATE);
+  // 말소리 감지기가 말의 시작을 늦게 잡아 첫소리가 잘렸다('작게 해' → '개 해') — 끊어 낸 조각 대신 녹음에서 조금 앞부터 다시 꺼낸다.
+  // 조각은 말이 끝나고 쉼(0.3초)이 지난 뒤에 나오므로 지금부터 그만큼 거슬러 올라간다
+  const SEG_BACK = Math.round(0.55 * RATE);
+  const segAudio = (seg) => { const n = seg.samples.length + SEG_BACK; return n <= ring.length && n <= total ? tail(n) : seg.samples; };
   let total = 0, speechAt = -1, nextEarly = 0, earlyMs = 400, early = false;
   const tail = (n) => { const out = new Float32Array(n), at = total - n; for (let i = 0; i < n; i++) out[i] = ring[(at + i) % ring.length]; return out; };
   // 자동 음량 조절: 배경 소음과 최근 말소리 크기를 따라가며 말소리가 0.5 근처가 되게 1~8배로 키운다
-  let noise = 0.01, speech = 0.15;
+  let noise = 0.01, speech = 0.15, level = 0, levelAt = 0;
   while (!stop) {
     const f = await mic.read();
-    if (paused || Date.now() < muteUntil) continue;
+    if (paused) continue;
     const x = new Float32Array(f.length);
     let p = 0;
     for (let i = 0; i < f.length; i++) { x[i] = f[i] / 32768; p = Math.max(p, Math.abs(x[i])); }
     if (p < noise * 2) noise = noise * 0.99 + p * 0.01;
     else if (p > noise * 4) speech = Math.max(p, speech * 0.998);
     const gain = Math.min(8, Math.max(1, 0.5 / speech));
-    for (let i = 0; i < x.length; i++) { x[i] = Math.max(-1, Math.min(1, x[i] * gain)); ring[(total + i) % ring.length] = x[i]; }
+    let lv = 0;
+    for (let i = 0; i < x.length; i++) { x[i] = Math.max(-1, Math.min(1, x[i] * gain)); ring[(total + i) % ring.length] = x[i]; lv = Math.max(lv, Math.abs(x[i])); }
     total += x.length;
+    // 기다리는 창이 떠 있는 동안 소리 크기를 0.1초마다 보낸다(창의 막대)
+    if (waiting !== null) { level = Math.max(level, lv); if (Date.now() - levelAt >= 100) { send({ type: 'level', v: +level.toFixed(2) }); level = 0; levelAt = Date.now(); } }
     vad.acceptWaveform(x);
 
     const talking = vad.isDetected();
     if (talking && speechAt < 0) { speechAt = Math.max(0, total - PRE); nextEarly = Date.now() + earlyMs; }
-    if (talking && !early && !waiting && Date.now() >= nextEarly && total - speechAt <= HEAD) {
+    if (talking && !early && waiting === null && Date.now() >= nextEarly && total - speechAt <= HEAD) {
       const t0 = performance.now(), text = decode(rec, tail(Math.min(WIN, total - speechAt)));
       earlyMs = Math.max(400, 5 * (performance.now() - t0));
       nextEarly = Date.now() + earlyMs;
       const h = findCalls(text, names, COMMANDS, listen)[0];
-      if (h) { early = true; waiting = h.name; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
+      if (h) { early = true; waiting = h.name; misses = 0; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
     }
 
     while (!vad.isEmpty()) {
       const seg = vad.front(); vad.pop();
       speechAt = -1;
-      const text = decode(rec, seg.samples), wasEarly = early;
+      const text = decode(rec, segAudio(seg)), wasEarly = early;
       early = false;
       if (!text) continue;
       // 미리 띄운 구간의 끝 — 부른 말은 이미 처리했다. 같은 구간에 이어 말한 명령 · 녹음 단어 · 번호만 본다(알림음과 섞여 적혀도 찾게 중간까지)
       if (wasEarly) {
-        if (!waiting) continue;
+        if (waiting === null) continue;
         // 이름과 붙어 적힌 뒷말(맥プリッス)은 호출 찾기가 글자 단위로 떼어 준다. 부른 말이 안 적혔으면 이어서 한 말로 본다
         const h = findCalls(text, names, COMMANDS, listen)[0];
         if (h && (h.goto || h.then || h.fail)) {
           send({ type: 'call', name: waiting, goto: h.goto, then: h.then, fail: h.fail, follow: true, early: true, text });
-          if (!h.fail) waiting = '';
-        } else follow(text, { early: true });
+          if (!h.fail) waiting = null;
+        } else if (!h) follow(text, { early: true }); // 부른 말만 있는 조각은 이미 처리했다 — 못 알아들었다고 남기지 않는다
         continue;
       }
       const hits = findCalls(text, names, COMMANDS, listen);
       for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
         const wait = !h.goto && !h.then;
-        waiting = wait ? h.name : '';
+        waiting = wait ? h.name : null; misses = 0;
         send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, text });
       }
-      if (hits.length) { muteUntil = Date.now() + cueMs; vad.reset(); speechAt = -1; continue; }
-      if (waiting) { if (follow(text)) { muteUntil = Date.now() + cueMs; vad.reset(); } continue; } // 명령이 아닌 말은 넘기고 계속 기다린다
+      if (hits.length) continue;
+      if (waiting !== null) { follow(text); continue; } // 명령이 아닌 말은 넘기고 계속 기다린다
       if (mentions(text, names)) send({ type: 'near', text }); // 놓친 호출을 살피려고 — 이름이 든 문장만 남긴다
     }
     if (!talking && vad.isEmpty() && speechAt >= 0 && total - speechAt > 20 * RATE) speechAt = -1;

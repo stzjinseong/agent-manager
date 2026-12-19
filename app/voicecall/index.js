@@ -25,7 +25,7 @@ const DISK_NEED = 700e6; // 압축 파일 + 풀어 둔 모델 + 패키지
 const SUPPORTED = new Set(['darwin-arm64', 'darwin-x64', 'win32-x64', 'win32-arm64', 'linux-x64']);
 export const DEFAULT_NAME = '클로드, claude';
 
-export function createVoiceCall({ onCall, onChange, log = console.log }) {
+export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }) {
   const st = { phase: 'idle', pct: 0, msg: '', error: '', checks: null, running: false, device: '', lastHeard: null };
   let child = null, cfg = { enabled: false, name: DEFAULT_NAME }, restarts = [], pausedBy = new Set();
   const set = (p) => { Object.assign(st, p); onChange?.(); };
@@ -118,8 +118,7 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
   }
 
   // ---------- 듣기 ----------
-  const CUE_MS = 500; // 알림음(cue.wav 0.32초) 길이 + 여유
-  const listenCfg = () => ({ type: 'config', names: [parseName(cfg.name)], listen: cfg.listen || LISTEN_DEFAULT, cueMs: cfg.sound === false ? 0 : CUE_MS });
+  const listenCfg = () => ({ type: 'config', names: [parseName(cfg.name)], listen: cfg.listen || LISTEN_DEFAULT });
   function startListen() {
     if (child || !installed()) return;
     child = spawn(process.execPath, [path.join(HERE, 'listener.mjs'), DIR], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], env: { ...process.env, AM_VOICE_LANG: cfg.lang === 'en' ? 'en' : 'ko' } });
@@ -135,6 +134,7 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
       }
       if (m.type === 'error') set({ error: 'listen' });
       if (m.type === 'near') log(`[voicecall] 이름은 들렸지만 호출로 보지 않음: "${m.text}"`);
+      if (m.type === 'level') return onLevel?.(m.v);
       if (m.type === 'miss') log(`[voicecall] 기다리는 중 알아듣지 못함: "${m.text}"`);
     });
     child.on('exit', (code) => {

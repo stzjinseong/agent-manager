@@ -30,6 +30,8 @@ await t.run('VC01 받아 적은 글에서 호출 찾기', async (ok) => {
   ok('번호 + 받아쓰기 "1번 들어봐"', pf('1번 들어봐') === JSON.stringify({ goto: 1, then: 'listen', fail: null }), pf('1번 들어봐'));
   ok('번호 + 명령 "2번 확대"', pf('2번 확대') === JSON.stringify({ goto: 2, then: 'full', fail: null }), pf('2번 확대'));
   ok('이동할 번호를 못 찾으면 받아쓰기도 안 함', pf('에이전트 매니저 워커로 이동해서 들어봐.') === JSON.stringify({ goto: null, then: null, fail: 'nomove' }), pf('에이전트 매니저 워커로 이동해서 들어봐.'));
+  for (const [text, want] of [['크게', 'full'], ['크게 해 줘', 'full'], ['작게 해.', 'unfull'], ['그게 아니라', null], ['그게 문제야', null], ['수고했어', null]]) ok(`크게 · 작게 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
+  for (const [text, want] of [['헤이', 'wait'], ['헤이 크게', 'full'], ['헤이크게', 'full'], ['Hey, listen.', 'listen'], ['하이', null], ['그런데 헤이 크게', null], ['he said', null]]) { const h = findCalls(text, [[]])[0]; ok(`이름 없이 "${text}"`, (h ? (h.then || (h.goto ? 'goto' : 'wait')) : null) === want, h); }
   for (const [text, want] of [['bigger', 'full'], ['Smaller.', 'unfull'], ['make it bigger', 'full'], ['expand', 'full'], ['Zoom out.', 'unfull'], ['number two', 'goto:2'], ['Number 2.', 'goto:2'], ['one more thing', null], ['expect it', null]]) ok(`영어 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
   for (const [text, want] of [['2번', 'goto:2'], ['이번으로 가 줘', 'goto:2'], ['세 번째', 'goto:3'], ['11번', 'goto:11'], ['두부', null], ['작게 보자.', 'unfull'], ['확대', 'full'], ['축소해', 'unfull'], ['확인해 줘', null], ['축구 보자', null], ['확실해', null], ['리슨', 'listen'], ['오늘 날씨 어때', null]]) ok(`이어서 한 말 "${text}"`, findFollow(text) === want, findFollow(text));
   for (const text of NEG) ok(`반응 안 함 "${text}"`, findCalls(text, MB).length === 0, findCalls(text, MB));
@@ -44,7 +46,7 @@ if (!DIR || !fs.existsSync(path.join(DIR, 'installed.json'))) {
 const wav = path.join(os.tmpdir(), 'am-voicecall-test.wav');
 if (process.platform === 'darwin') {
   const a = path.join(os.tmpdir(), 'am-vc.aiff');
-  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 확대. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 축소해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 3000]]']);
+  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 3000]]']);
   execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', a, wav]);
 }
 const app = await startApp({ port: 7798, ptyPort: 7797, env: { AM_VOICE_DIR: DIR, AM_VOICE_TEST_WAV: wav } });
@@ -53,7 +55,8 @@ await until(async () => ['idle', 'done'].includes((await app.worker(id)).status)
 await sleep(1500);
 const seen = [];
 const ws = new WebSocket(app.base.replace('http', 'ws') + '/ws', { headers: { origin: app.base } });
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'voiceCall') seen.push(m); });
+let levels = 0;
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'voiceCall') seen.push(m); if (m.type === 'voiceLevel') levels++; });
 await new Promise((r) => ws.on('open', r));
 ws.send(JSON.stringify({ type: 'attach', id, snap: false }));
 
@@ -69,16 +72,20 @@ await t.run('VC02 켜면 듣기 시작 → "헤이 맥북 리슨" 에 녹음 시
   ok('녹음 시작 알림(rec)', !!(await until(() => seen.find((m) => m.rec && m.id === id), 5000)), seen);
   ok('server.log 에 호출 기록', app.output().includes('[voicecall] 호출: 맥북'));
 });
-await t.run('VC03 녹음 중엔 호출을 듣지 않고, 끝나면 다시 들음 → "확대" 명령', async (ok) => {
+await t.run('VC03 녹음 중엔 호출을 듣지 않고, 끝나면 다시 들음 → "크게" 명령', async (ok) => {
   await sleep(3000);
   ok('녹음 중 두 번째 호출로 녹음이 끊기지 않음', (await app.post('/api/voice', { id, action: 'state' })).rec === true);
   await app.post('/api/voice', { id, action: 'cancel' });
   ok('명령 알림(full)', !!(await until(() => seen.find((m) => m.cmd === 'full' && m.id === id), 20_000)), seen);
 });
-await t.run('VC05 이름만 부르면 받아쓰기 없이 명령 대기 → 이어서 "축소"', async (ok) => {
-  ok('명령 대기 알림(wait)', !!(await until(() => seen.find((m) => m.wait), 20_000)), seen);
+await t.run('VC05 이름만 부르면 받아쓰기 없이 명령 대기 → 이어서 "작게 해"', async (ok) => {
+  const from = seen.length; // 앞 단계에서 받은 알림은 보지 않는다
+  const after = () => seen.slice(from);
+  ok('명령 대기 알림(wait)', !!(await until(() => after().find((m) => m.wait), 20_000)), seen);
   ok('받아쓰기는 켜지지 않음', (await app.post('/api/voice', { id, action: 'state' })).rec === false);
-  ok('이어서 한 명령(unfull)', !!(await until(() => seen.find((m) => m.cmd === 'unfull' && m.id === id), 10_000)), seen);
+  const l0 = levels;
+  ok('기다리는 동안 소리 크기 알림', !!(await until(() => levels > l0 + 3, 3000)), levels - l0);
+  ok('이어서 한 명령(unfull)', !!(await until(() => after().find((m) => m.cmd === 'unfull' && m.id === id), 15_000)), after());
 });
 await t.run('VC06 "헤이 맥북 2번으로" → 워커 번호 이동 명령', async (ok) => {
   ok('goto:2', !!(await until(() => seen.find((m) => m.goto === 2), 15_000)), seen);
@@ -87,6 +94,14 @@ await t.run('VC07 열어 둔 워커가 없으면 받아쓰기를 켜지 않음',
   ws.send(JSON.stringify({ type: 'detach' }));
   ok('알림(notarget)', !!(await until(() => seen.find((m) => m.error === 'notarget'), 20_000)), seen.slice(-3));
   ok('CLI 녹음 안 켜짐', (await app.post('/api/voice', { id, action: 'state' })).rec === false);
+});
+await t.run('VC08 이름을 비우면 "헤이" 만으로 부르고, 기다리는 동안 이어서 한 말 · 소리 크기를 받는다', async (ok) => {
+  await app.post('/api/voicecall', { op: 'name', name: '' });
+  ws.send(JSON.stringify({ type: 'attach', id, snap: false }));
+  const from = seen.length, l0 = levels, after = () => seen.slice(from);
+  ok('명령 대기(wait)', !!(await until(() => after().find((m) => m.wait), 20_000)), after());
+  ok('기다리는 동안 소리 크기 알림', !!(await until(() => levels > l0 + 3, 3000)), levels - l0);
+  ok('이어서 한 "크게 해" → full', !!(await until(() => after().find((m) => m.cmd === 'full' && m.id === id), 10_000)), after());
 });
 await t.run('VC04 끄면 듣기 프로세스 종료', async (ok) => {
   await app.post('/api/voicecall', { op: 'disable' });

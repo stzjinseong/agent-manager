@@ -1178,6 +1178,7 @@ function connect() {
       vcSyncLang();
     }
     else if (msg.type === 'voiceCall') onVoiceCall(msg);
+    else if (msg.type === 'voiceLevel') vcLevel(msg.v);
     else if (msg.type === 'fx') mgrOnFx(msg);
     else if (msg.type === 'screen') onCliScreen(msg);
     else if (msg.type === 'pty' && msg.id === selected) term.write(recolorTerm(msg.data));
@@ -4346,7 +4347,7 @@ const VC_CHECK = { os: 'OS · CPU 종류', node: 'Node 버전', npm: 'npm', disk
 const VC_ERR = {
   check: '사전 점검을 통과하지 못했어요', busy: '이미 설치하고 있어요', packages: '엔진 패키지를 설치하지 못했어요', download: '모델을 내려받지 못했어요',
   hash: '내려받은 파일이 원본과 달라 설치하지 않았어요', extract: '모델 압축을 풀지 못했어요', asr: '시험 음성을 알아듣지 못했어요', slow: '이 PC 에서는 인식이 너무 느려요',
-  nomic: '마이크를 찾지 못했어요', micsilent: IS_MAC ? '마이크 소리가 들어오지 않아요 — 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 앱을 띄운 터미널(또는 실행기)을 켜 주세요' : '마이크 소리가 들어오지 않아요 — 설정 › 개인 정보 › 마이크에서 앱의 마이크 사용을 켜 주세요',
+  nomic: '마이크를 찾지 못했어요', micsilent: IS_MAC ? '마이크 소리가 들어오지 않아요. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 앱을 띄운 터미널(또는 실행기)을 켜 주세요' : '마이크 소리가 들어오지 않아요. 설정 › 개인 정보 › 마이크에서 앱의 마이크 사용을 켜 주세요',
   load: '음성 엔진을 불러오지 못했어요', test: '설치 뒤 시험에 실패했어요', install: '설치하지 못했어요', spawn: '설치 도구를 실행하지 못했어요',
   listen: '듣기를 시작하지 못했어요', crash: '듣기 프로세스가 계속 멈춰 껐어요',
 };
@@ -4354,7 +4355,7 @@ const VC_LICENSE = 'https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE
 const vcListenWords = () => state.voice?.call?.listen?.length ? state.voice.call.listen : ['리슨', 'listen'];
 function vcHtml() {
   const vc = state.voiceCall || {}, name = state.voice?.call?.name || '';
-  const first = name.split(',')[0].trim() || '클로드';
+  const first = name.split(',')[0].trim();
   const h = `<div class="pop-h">${_t('음성 호출')}</div>`;
   const err = vc.error ? `<p class="vc-err">${esc(_t(VC_ERR[vc.error] || VC_ERR.install))}</p>` : '';
   if (vc.phase === 'installing') {
@@ -4367,11 +4368,11 @@ function vcHtml() {
       ? `<p>${esc(_t('내려받기 약 {mb}MB · 설치 위치')).replace('{mb}', vcConfirm.downloadMb)} <code>${esc(vc.dir || '')}</code></p>
          <p class="vc-lic">${esc(_t('음성 인식 모델'))}: <b>SenseVoice-Small</b> (Alibaba FunASR) · ${esc(_t('라이선스'))}: <a href="${VC_LICENSE}" target="_blank" rel="noopener">FunASR Model License v1.1</a></p>
          <div class="vc-acts"><button type="button" class="btn" data-vc="install">${esc(_t('설치'))}</button><button type="button" class="btn ghost" data-vc="cancel">${esc(_t('취소'))}</button></div>`
-      : `<p class="vc-err">${esc(_t('이 PC 에서는 음성 호출을 쓸 수 없어요 — 아무것도 설치하지 않았어요'))}</p><div class="vc-acts"><button type="button" class="btn ghost" data-vc="cancel">${esc(_t('닫기'))}</button></div>`;
+      : `<p class="vc-err">${esc(_t('이 PC 에서는 음성 호출을 쓸 수 없어요. 아무것도 설치하지 않았어요'))}</p><div class="vc-acts"><button type="button" class="btn ghost" data-vc="cancel">${esc(_t('닫기'))}</button></div>`;
     return `${h}<div class="vc"><ul class="vc-checks">${rows}</ul>${body}</div>`;
   }
   if (!vc.installed) {
-    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(vcNameWord(first))).replace('{listen}', esc(vcListenWord()))}</p>${err}
+    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace(' {name}', vcNameWord(first) ? ` ${esc(vcNameWord(first))}` : '').replace('{listen}', esc(vcListenWord()))}</p>${err}
       <div class="vc-acts"><button type="button" class="btn" data-vc="check">${esc(_t('설치하고 켜기'))}</button></div></div>`;
   }
   // 설치된 뒤: 제목 줄(상태 · 켜기 스위치)만 늘 보이고, 입력칸은 켜져 있을 때만 — 꺼져 있으면 의미가 없다
@@ -4380,7 +4381,7 @@ function vcHtml() {
   const field = (label, html) => `<span class="vc-l">${esc(_t(label))}</span>${html}`;
   const input = (id, value, max, ph = '') => `<input type="text" id="${id}" value="${esc(value)}" maxlength="${max}" spellcheck="false" placeholder="${esc(ph)}">`;
   const form = on ? `<div class="vc-form">
-      ${field('이름', input('vc-name', name, 80))}
+      ${field('이름', input('vc-name', name, 80, _t('비우면 "헤이" 만으로 불러요')))}
       ${field('녹음 단어', input('vc-listen', vcListenWords().join(', '), 120))}
       ${field('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}
       ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>`)}
@@ -4429,7 +4430,7 @@ async function saveVcName(input) {
 // 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
 // 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고, 명령을 말하거나 Esc · ✕ 로 닫을 때까지 기다린다
 // 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
-const VC_SAY = { ko: [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['확대', '터미널 크게 보기'], ['축소', '원래 크기로']], en: [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로']] };
+const VC_SAY = { ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로']], en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로']] };
 // 여러 표기 중 화면 언어에 맞는 것(영어 화면이면 영문 표기)
 const vcPick = (ws) => (LANG === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
 const vcListenWord = () => vcPick(vcListenWords());
@@ -4455,14 +4456,23 @@ function vcWait(on, name = '') {
     document.body.append(el);
   }
   const end = vcEndWord();
-  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(_t('{name} 듣고 있어요').replace('{name}', vcNameWord(name)))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
+  const who = vcNameWord(name);
+  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(who ? _t('{name} 듣고 있어요').replace('{name}', who) : _t('듣고 있어요'))}</b><span class="vw-meter" aria-hidden="true">${'<i></i>'.repeat(VC_BARS.length)}</span><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
     <ul class="vw-say">${VC_SAY[LANG === 'en' ? 'en' : 'ko'].map(([say, does]) => `<li><b>"${esc(say ?? vcListenWord())}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
-    <div class="vw-sub">${esc(_t('워커로 이동 — "○번"'))}</div>
+    <div class="vw-sub">${esc(_t('워커로 이동: "○번"'))}</div>
     <ol class="vw-workers">${vcWorkersHtml()}</ol>
     <small>${esc(_t('명령을 말할 때까지 기다려요 · Esc 로 닫기'))}</small>`;
   requestAnimationFrame(() => { if (seq === vcWaitSeq) el.classList.add('on'); });
 }
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
+// 마이크 소리 크기 막대 — 가운데가 높은 모양으로, 소리가 클수록 다 같이 커진다
+const VC_BARS = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+function vcLevel(v) {
+  const bars = vcWaiting() && document.querySelectorAll('.vc-wait .vw-meter i');
+  if (!bars) return;
+  const l = Math.min(1, Math.sqrt(v) * 1.15); // 작은 소리도 보이게
+  bars.forEach((b, i) => { b.style.height = `${Math.max(3, Math.round(18 * l * VC_BARS[i] * (0.8 + Math.random() * 0.4)))}px`; });
+}
 // 끝났는데 아직 확인하지 않은 워커는 이름이 깜빡인다(카드의 확인 안 한 완료 표시와 같은 기준)
 const vcWorkersHtml = () => vcWorkers().map((w, i) => {
   const attn = unseenOnCard(w);
@@ -4500,9 +4510,9 @@ async function vcListenOn(id) {
 function onVoiceCall(m) {
   if (m.waitEnd) return vcWait(false);
   if (m.wait) return vcWait(true, m.name);
-  if (m.fail === 'nomove') return toast(`🎙 ${_t('이동할 워커를 못 알아들었어요 — 번호로 말해 주세요 (예: 2번)')}`, 4000); // 창은 그대로 — 다시 말하면 된다
+  if (m.fail === 'nomove') return toast(`🎙 ${_t('이동할 워커를 못 알아들었어요. 번호로 말해 주세요 (예: 2번)')}`, 4000); // 창은 그대로 — 다시 말하면 된다
   vcWait(false);
-  if (m.error === 'notarget') return toast(`🎙 ${_t('열어 둔 워커가 없어요 — 워커를 연 뒤 다시 불러 주세요')}`, 4000);
+  if (m.error === 'notarget') return toast(`🎙 ${_t('열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요')}`, 4000);
   if (m.goto) {
     const w = vcWorkers()[m.goto - 1];
     if (!w) return toast(`🎙 ${_t('{n}번 워커가 없어요').replace('{n}', m.goto)}`, 2500);

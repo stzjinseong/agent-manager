@@ -838,7 +838,7 @@ async function voiceEndWatch(w) {
 }
 // ---------- 음성 호출 ("헤이 이름 …") — voicecall/ ----------
 // 이름은 이 PC 하나에 붙는다. 부르면 지금 열어 둔 워커(가장 최근에 고른 탭 기준)에 녹음을 켜거나 화면 명령을 보낸다
-const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState() });
+const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState(), onLevel: (v) => broadcast({ type: 'voiceLevel', v }) });
 voiceCall.configure(config.voice.call);
 if (config.voice.call.enabled && config.voice.call.sound) warmCue();
 // 화면에서 열어 둔 워커만 — 아무 탭에서도 열려 있지 않으면 받아쓰기를 켜지 않는다(어느 워커인지 보이지 않는다)

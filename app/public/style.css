@@ -3262,6 +3262,8 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-wait.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 .vc-wait .vw-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
 .vc-wait .vw-h i { width: 10px; height: 10px; border-radius: 50%; background: #d97757; animation: vc-breathe 1s ease-in-out infinite; }
+.vc-wait .vw-meter { display: flex; align-items: center; gap: 2px; height: 18px; margin-left: 4px; }
+.vc-wait .vw-meter i { width: 3px; height: 3px; border-radius: 2px; background: #d97757; transition: height .09s ease-out; }
 .vc-wait .vw-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 14px; padding: 2px 4px; }
 .vc-wait .vw-x:hover { opacity: 1; }
 .vc-wait ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }

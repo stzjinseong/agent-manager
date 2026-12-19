@@ -4,9 +4,9 @@ export function cleanVoice(v) {
   const raw = Array.isArray(v?.endWords) ? v.endWords : VOICE_END_DEFAULT;
   const endWords = [...new Set(raw.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean))].slice(0, VOICE_END_MAX);
   const c = v?.call || {};
-  const name = String(c.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const name = c.name == null ? VOICE_CALL_NAME : String(c.name).replace(/\s+/g, ' ').trim().slice(0, 80); // 비워 두면 '헤이' 만으로 부른다
   const listen = (Array.isArray(c.listen) ? c.listen : VOICE_LISTEN_DEFAULT).map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean).slice(0, 6);
-  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME, sound: c.sound !== false, listen: listen.length ? listen : VOICE_LISTEN_DEFAULT, lang: c.lang === 'en' ? 'en' : 'ko' } };
+  return { endWords, call: { enabled: Boolean(c.enabled), name, sound: c.sound !== false, listen: listen.length ? listen : VOICE_LISTEN_DEFAULT, lang: c.lang === 'en' ? 'en' : 'ko' } };
 }
 const VOICE_TAIL = /[\s.,!?~…。、'"”’)]+$/u;
 export function voiceEndCut(text, words) {

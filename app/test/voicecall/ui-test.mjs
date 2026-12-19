@@ -16,7 +16,7 @@ const b = await open({ port: MAC ? 9454 : 9453, profile: `${OUT}/prof-vc-${MAC ?
 const { ev, cdp } = b;
 await cdp('Page.navigate', { url: app.base + '/' });
 await sleep(2500);
-await ev(`select(${JSON.stringify(id)}); 1`);
+await ev(`setLang('ko'); select(${JSON.stringify(id)}); 1`); // 앞선 실행이 영어로 바꿔 둔 채 끝났을 수 있다
 await sleep(800);
 
 await ev(`document.querySelector('#btn-keys').click(); 1`);
@@ -47,6 +47,15 @@ T.eq('저장한 이름이 칸에 보임', await ev(`(() => { state.voiceCall = {
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-installed.png`);
 await ev(`document.querySelector('#btn-keys').click(); 1`);
 
+// 이름을 비우면 '헤이' 만으로 — 창 제목은 '듣고 있어요'
+T.eq('이름 비우면 저장', !!(await until(async () => { await ev(`(() => { if (keysPop.hidden) setKeysPop(true); document.activeElement?.blur(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); const i = document.querySelector('#vc-name'); i.focus(); i.value = ''; i.blur(); })(); 1`); return (await (await fetch(app.base + '/api/state')).json()).voice?.call?.name === ''; }, 4000)), true);
+await until(() => ev(`state.voice?.call?.name === ''`), 3000);
+await ev(`onVoiceCall({ wait: true, name: '' }); 1`);
+T.eq('이름 없으면 창 제목 듣고 있어요', await until(() => ev(`document.querySelector('.vc-wait.on .vw-h b')?.textContent`), 2000), '듣고 있어요');
+await ev(`vcWait(false); 1`);
+T.eq('줄표(—) 없음', await ev(`!document.querySelector('.vc-wait').textContent.includes('—')`), true);
+await ev(`api('/api/voicecall', { op: 'name', name: '맥북, macbook' }); 1`);
+await until(() => ev(`state.voice?.call?.name === '맥북, macbook'`), 3000);
 // 꺼져 있으면 입력칸 없이 제목 · 상태 · 스위치만
 T.eq('꺼짐: 입력칸 없음, 스위치만', await ev(`(() => { if (keysPop.hidden) setKeysPop(true); document.activeElement?.blur(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: false }; vcPaint(); const b = document.querySelector('#vc-box'); return [!b.querySelector('input'), b.querySelector('.vc-switch')?.getAttribute('aria-checked')]; })()`), [true, 'false']);
 T.eq('켜짐: 이름 · 녹음 단어 · 끝 단어 · 알림음', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true, running: true }; vcPaint(); return ['#vc-name', '#vc-listen', '#voice-end', '#vc-sound'].every((q) => document.querySelector('#vc-box ' + q)); })()`), true);
@@ -70,7 +79,12 @@ T.eq('녹음이 아니면(서버 확인) 표시가 꺼짐', await until(() => ev
 // 이름만 불렀을 때: 받아쓰기 띠 · 가장자리 빛 없이 '듣고 있어요' 창 — 할 수 있는 말 목록, 명령 · Esc 까지 떠 있다
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, wait: true, name: '맥북' }); 1`);
 T.eq('듣고 있어요 창', await until(() => ev(`document.querySelector('.vc-wait.on')?.textContent.includes('맥북 듣고 있어요')`), 2000), true);
-T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","확대","축소"');
+T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게","작게"');
+await ev(`vcLevel(0.6); 1`);
+T.eq('소리 크기 막대가 커짐', await ev(`Math.max(...[...document.querySelectorAll('.vc-wait .vw-meter i')].map((b) => parseFloat(b.style.height) || 0)) > 8`), true);
+await ev(`vcLevel(0); 1`);
+T.eq('조용하면 막대 낮음', await ev(`Math.max(...[...document.querySelectorAll('.vc-wait .vw-meter i')].map((b) => parseFloat(b.style.height) || 0)) <= 3`), true);
+await ev(`vcLevel(0.5); 1`);
 T.eq('받아쓰기 띠 · 빛 없음', await ev(`document.querySelector('.cv-dict').hidden && !document.body.classList.contains('vc-rec')`), true);
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-wait.png`);
 await sleep(2500);
