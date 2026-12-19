@@ -4337,7 +4337,7 @@ function renderKeysPop() {
     const on = k.id === keySet;
     return `<button class="lang-item keys-item${on ? ' on' : ''}" role="menuitemradio" aria-checked="${on}" data-keys="${k.id}">
       <span class="lang-check" aria-hidden="true">${on ? '✓' : ''}</span><span class="keys-desc"><span>${_t('전송')} <kbd>${k.send}</kbd></span><span>${_t('개행')} <kbd>${k.newline}</kbd></span></span></button>`;
-  }).join('') + voiceEndHtml() + `<div id="vc-box">${vcHtml()}</div>` + (TOUCH ? '' : keysGuideHtml());
+  }).join('') + `<div id="vc-box">${vcHtml()}</div>` + (TOUCH ? '' : keysGuideHtml());
 }
 // ---------- 음성 호출 ("헤이 이름 리슨") — 서버 voicecall/ ----------
 // 처음 켤 때 사전 점검 결과와 내려받을 용량 · 모델 출처를 보여 주고, 확인을 받은 뒤에만 설치한다
@@ -4374,17 +4374,25 @@ function vcHtml() {
     return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(vcNameWord(first))).replace('{listen}', esc(vcListenWord()))}</p>${err}
       <div class="vc-acts"><button type="button" class="btn" data-vc="check">${esc(_t('설치하고 켜기'))}</button></div></div>`;
   }
+  // 설치된 뒤: 제목 줄(상태 · 켜기 스위치)만 늘 보이고, 입력칸은 켜져 있을 때만 — 꺼져 있으면 의미가 없다
   const on = vc.enabled;
   const status = on ? (vc.running ? `${_t('듣는 중')}${vc.device ? ` · ${vc.device}` : ''}` : _t('시작하는 중…')) : _t('꺼짐');
-  return `${h}<div class="vc"><p class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</p>${err}
-    <label class="voice-end"><input type="text" id="vc-name" value="${esc(name)}" maxlength="80" spellcheck="false"><small>${esc(_t('이 PC 를 부를 이름. 쉼표로 다른 표기(영문)도 넣어요 — 예: 맥북, macbook'))}</small></label>
-    <label class="voice-end"><input type="text" id="vc-listen" value="${esc(vcListenWords().join(', '))}" maxlength="120" spellcheck="false"><small>${esc(_t('녹음 단어 — 부른 뒤 이 말을 하면 받아쓰기를 시작해요. 두 글자 이상, 쉼표로 여러 개'))}</small></label>
-    <label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>
-    <div class="vc-acts"><button type="button" class="btn${on ? ' ghost' : ''}" data-vc="${on ? 'disable' : 'enable'}">${esc(_t(on ? '끄기' : '켜기'))}</button><button type="button" class="btn ghost" data-vc="uninstall">${esc(_t('지우기'))}</button></div></div>`;
+  const field = (label, html) => `<span class="vc-l">${esc(_t(label))}</span>${html}`;
+  const input = (id, value, max, ph = '') => `<input type="text" id="${id}" value="${esc(value)}" maxlength="${max}" spellcheck="false" placeholder="${esc(ph)}">`;
+  const form = on ? `<div class="vc-form">
+      ${field('이름', input('vc-name', name, 80))}
+      ${field('녹음 단어', input('vc-listen', vcListenWords().join(', '), 120))}
+      ${field('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}
+      ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>`)}
+    </div>
+    <div class="vc-foot"><small>${esc(_t('쉼표로 여러 개 · 영문 표기도 함께 넣으면 더 잘 알아들어요'))}</small><button type="button" class="vc-link" data-vc="uninstall">${esc(_t('지우기'))}</button></div>` : '';
+  return `<div class="pop-h vc-head"><span>${_t('음성 호출')}</span><span class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</span>
+      <button type="button" class="vc-switch" role="switch" aria-checked="${on}" aria-label="${esc(_t('음성 호출'))}" data-vc="${on ? 'disable' : 'enable'}"><i></i></button></div>
+    <div class="vc">${err}${form}</div>`;
 }
 function vcPaint() {
   const box = keysPop.hidden ? null : keysPop.querySelector('#vc-box');
-  if (!box || (['vc-name', 'vc-listen'].includes(document.activeElement?.id) && box.contains(document.activeElement))) return; // 고치는 중이면 그대로 둔다
+  if (!box || (['vc-name', 'vc-listen', 'voice-end'].includes(document.activeElement?.id) && box.contains(document.activeElement))) return; // 고치는 중이면 그대로 둔다
   box.innerHTML = vcHtml();
 }
 async function vcAct(op) {
@@ -4516,10 +4524,6 @@ function onVoiceCall(m) {
   }
   if (m.rec) window.dictation?.follow(m.id);
   else if (m.error) toast(_t('음성 호출을 받았지만 녹음을 시작하지 못했어요'), 4000);
-}
-function voiceEndHtml() {
-  const words = (state.voice?.endWords || []).join(', ');
-  return `<div class="pop-h">${_t('음성 입력 끝 단어')}</div><label class="voice-end"><input type="text" id="voice-end" value="${esc(words)}" maxlength="120" spellcheck="false" placeholder="${esc(_t('비우면 끔'))}"><small>${esc(_t('받아 적은 글이 이 말로 끝나면 이 말을 빼고 전송해요. 쉼표로 여러 개'))}</small></label>`;
 }
 async function saveVoiceEnd(input) {
   const endWords = input.value.split(',').map((x) => x.trim()).filter(Boolean);

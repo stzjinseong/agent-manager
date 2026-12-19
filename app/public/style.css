@@ -1798,10 +1798,6 @@ html.i18n-pending body { visibility: hidden; }
 .keys-pop { gap: 4px; }
 /* 전송·개행 키 창 아래 단축키 안내 — 읽을거리라 버튼처럼 보이지 않게 작고 흐리게 */
 .keys-pop:has(.keys-guide) { width: min(480px, calc(100vw - 16px)); }
-.voice-end { display: grid; gap: 4px; padding: 2px 10px 8px; }
-.voice-end input { font: inherit; font-size: 12.5px; padding: 5px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface-2); color: var(--text); }
-.voice-end input:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
-.voice-end small { font-size: 11px; color: var(--dim); }
 .vc { display: grid; gap: 6px; padding: 2px 10px 8px; font-size: 12px; color: var(--text-2); }
 .vc p { margin: 0; line-height: 1.5; }
 .vc code { font-size: 11px; word-break: break-all; }
@@ -1809,7 +1805,6 @@ html.i18n-pending body { visibility: hidden; }
 .vc-lic { font-size: 11px; color: var(--dim); }
 .vc-lic a { color: inherit; text-decoration: underline; }
 .vc-acts { display: flex; gap: 6px; }
-.vc .voice-end { padding: 0; }
 .vc-acts .btn { font-size: 12px; padding: 4px 10px; }
 .vc-checks { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .vc-checks li.no { color: var(--danger, #e5484d); }
@@ -1817,6 +1812,21 @@ html.i18n-pending body { visibility: hidden; }
 .vc-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; }
 .vc-bar i { display: block; height: 100%; background: var(--accent); transition: width .3s; }
 .vc-st { display: flex; align-items: center; gap: 6px; }
+.vc-head { display: flex; align-items: center; gap: 8px; }
+.vc-head .vc-st { margin-left: auto; font-weight: 400; letter-spacing: 0; text-transform: none; }
+.vc-switch { position: relative; width: 30px; height: 17px; flex: none; border: 0; border-radius: 999px; background: var(--surface-3); cursor: pointer; transition: background .15s; }
+.vc-switch i { position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: var(--dim); transition: transform .15s, background .15s; }
+.vc-switch[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+.vc-switch[aria-checked="true"] i { transform: translateX(13px); background: var(--accent); }
+.vc-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.vc-form { display: grid; grid-template-columns: max-content 1fr; gap: 6px 10px; align-items: center; }
+.vc-form .vc-l { color: var(--dim); font-size: 11.5px; }
+.vc-form input[type="text"] { width: 100%; font: inherit; font-size: 12.5px; padding: 4px 8px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--surface-2); color: var(--text); }
+.vc-form input[type="text"]:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.vc-foot { display: flex; align-items: center; gap: 8px; }
+.vc-foot small { color: var(--dim); font-size: 11px; }
+.vc-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; font-size: 11.5px; text-decoration: underline; cursor: pointer; }
+.vc-link:hover { color: var(--danger, #e5484d); }
 .vc-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }
 .vc-st.on i { background: #3fb950; box-shadow: 0 0 0 3px rgb(63 185 80 / .2); }
 .keys-guide { display: grid; grid-template-columns: max-content 1fr; column-gap: 14px; row-gap: 5px; align-items: baseline; padding: 2px 10px 8px; font-size: 11.5px; color: var(--text-2); }
@@ -3242,7 +3252,8 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; pointer-events: none; border-radius: 6px;
   box-shadow: inset 0 0 0 3px rgb(217 119 87 / .95), inset 0 0 38px 10px rgb(217 119 87 / .55); animation: vc-breathe 1.6s ease-in-out infinite; }
 @keyframes vc-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-.vc-sound { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.vc-sound { display: flex; align-items: center; gap: 6px; justify-self: start; font-size: 12px; cursor: pointer; }
+.vc-sound input { flex: none; width: auto; margin: 0; }
 @media (prefers-reduced-motion: reduce) { body.vc-rec::after { animation: none; } }
 /* 이름만 불렀을 때의 '듣고 있어요' 창 — 할 수 있는 말을 보여 주고 명령 · Esc 까지 떠 있다 */
 .vc-wait { position: fixed; left: 50%; top: 66px; z-index: 9999; min-width: 300px; display: grid; gap: 10px;

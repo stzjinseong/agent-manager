@@ -35,11 +35,11 @@ T.eq('취소 뒤 아무것도 설치 안 됨', fs.readdirSync(empty).length, 0);
 
 // 설치된 상태의 칸(이름 · 켜기)
 // 서버 상태가 오면 다시 그려지므로 그리기 · 포커스를 한 번에 한다(포커스가 칸 안에 있으면 다시 그리지 않는다)
-T.eq('이름 칸', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: false }; vcPaint(); const i = document.querySelector('#vc-name'); i.focus(); const v = i.value; i.value = '맥북, macbook'; return v; })()`), '클로드, claude');
+T.eq('이름 칸', await until(async () => (await ev(`(() => { document.activeElement?.blur(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); const i = document.querySelector('#vc-name'); i.focus(); const v = i.value; i.value = '맥북, macbook'; return v; })()`)) === '클로드, claude' ? '클로드, claude' : null, 3000), '클로드, claude');
 await b.key('Enter');
 T.eq('Enter 로 이름 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.name === '맥북, macbook', 3000)), true);
 await until(() => ev(`state.voice?.call?.name === '맥북, macbook'`), 3000);
-T.eq('녹음 단어 칸 기본값', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true }; vcPaint(); const i = document.querySelector('#vc-listen'); i.focus(); const v = i.value; i.value = '받아써, 리슨'; return v; })()`), '리슨, listen');
+T.eq('녹음 단어 칸 기본값', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); const i = document.querySelector('#vc-listen'); i.focus(); const v = i.value; i.value = '받아써, 리슨'; return v; })()`), '리슨, listen');
 await b.key('Enter');
 T.eq('Enter 로 녹음 단어 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.listen?.join(',') === '받아써,리슨', 3000)), true);
 await until(() => ev(`state.voice?.call?.listen?.[0] === '받아써'`), 3000);
@@ -47,6 +47,10 @@ T.eq('저장한 이름이 칸에 보임', await ev(`(() => { state.voiceCall = {
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-installed.png`);
 await ev(`document.querySelector('#btn-keys').click(); 1`);
 
+// 꺼져 있으면 입력칸 없이 제목 · 상태 · 스위치만
+T.eq('꺼짐: 입력칸 없음, 스위치만', await ev(`(() => { if (keysPop.hidden) setKeysPop(true); document.activeElement?.blur(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: false }; vcPaint(); const b = document.querySelector('#vc-box'); return [!b.querySelector('input'), b.querySelector('.vc-switch')?.getAttribute('aria-checked')]; })()`), [true, 'false']);
+T.eq('켜짐: 이름 · 녹음 단어 · 끝 단어 · 알림음', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true, running: true }; vcPaint(); return ['#vc-name', '#vc-listen', '#voice-end', '#vc-sound'].every((q) => document.querySelector('#vc-box ' + q)); })()`), true);
+await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-settings.png`);
 // 호출 알림을 받은 화면
 await ev(`setChatOpen(false); 1`);
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, listen: true }); 1`);
@@ -116,7 +120,7 @@ T.eq('영어 화면: 서버의 인식 언어도 영어', !!(await until(async ()
 await ev(`vcWait(false); setLang('ko'); 1`);
 T.eq('한국어로 되돌리면 서버도 한국어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'ko', 3000)), true);
 // 띵 소리 켜기/끄기
-await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
+await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
 T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);
 await ev(`document.querySelector('#btn-keys').click(); 1`);
 T.eq('콘솔 오류 없음', b.logs, []);

@@ -103,13 +103,16 @@ await ev(`document.querySelector('.mf-mic').click(); 1`);
 T.eq('띠에 끝 단어 안내', await until(() => ev(`document.querySelector('.cv-dict .dc-end')?.textContent.includes('오버')`), 3000), true);
 await key('Escape');
 await until(off, 3000);
+// 끝 단어 칸은 음성 호출 칸 안에 있고 켜져 있을 때만 보인다 — 켜진 상태로 그려 확인한다(서버 상태가 와도 고치는 중인 칸은 그대로)
 await ev(`document.querySelector('#btn-keys').click(); 1`);
-T.eq('메뉴에 끝 단어 칸', await ev(`document.querySelector('#voice-end')?.value`), '오버, over');
+T.eq('음성 호출이 꺼져 있으면 끝 단어 칸 없음', await ev(`!document.querySelector('#voice-end')`), true);
+T.eq('메뉴에 끝 단어 칸', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); const i = document.querySelector('#voice-end'); i.focus(); return i.value; })()`), '오버, over');
 await b.shot(`${OUT}/voice-${MAC ? 'mac' : 'win'}-endword.png`);
-await ev(`const i = document.querySelector('#voice-end'); i.focus(); i.value = '출동, 레디 액션'; 1`);
+await sleep(600); await ev(`const i = document.querySelector('#voice-end'); i.focus(); i.value = '출동, 레디 액션'; 1`); // 앞의 Esc 취소가 늦게 채팅 입력칸으로 커서를 옮겨 간다 — 다시 이 칸에
 await key('Enter');
+await sleep(300);
 T.eq('Enter 로 저장', !!(await until(async () => (await (await fetch(app.base + "/api/state")).json()).voice?.endWords?.join('|') === '출동|레디 액션', 3000)), true);
-await ev(`document.querySelector('#voice-end').value = ''; document.querySelector('#btn-keys').click(); 1`);
+await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); const i = document.querySelector('#voice-end'); i.focus(); i.value = ''; document.querySelector('#btn-keys').click(); })(); 1`);
 T.eq('비우고 닫으면 끔', !!(await until(async () => (await (await fetch(app.base + "/api/state")).json()).voice?.endWords?.length === 0, 3000)), true);
 await ev(`document.querySelector('.mf-mic').click(); 1`);
 T.eq('끄면 띠 안내 숨김', await until(() => ev(`document.querySelector('.cv-dict .dc-end')?.hidden === true`), 3000), true);
