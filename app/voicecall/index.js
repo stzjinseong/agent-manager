@@ -122,12 +122,12 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
   const listenCfg = () => ({ type: 'config', names: [parseName(cfg.name)], listen: cfg.listen || LISTEN_DEFAULT, cueMs: cfg.sound === false ? 0 : CUE_MS });
   function startListen() {
     if (child || !installed()) return;
-    child = spawn(process.execPath, [path.join(HERE, 'listener.mjs'), DIR], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+    child = spawn(process.execPath, [path.join(HERE, 'listener.mjs'), DIR], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'], env: { ...process.env, AM_VOICE_LANG: cfg.lang === 'en' ? 'en' : 'ko' } });
     child.stderr.on('data', (d) => log(`[voicecall] ${String(d).trim().slice(0, 300)}`));
     child.send(listenCfg());
     if (pausedBy.size) child.send({ type: 'pause' });
     child.on('message', (m) => {
-      if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 이름: ${parseName(cfg.name).join(', ')} · 녹음 단어: ${(cfg.listen || LISTEN_DEFAULT).join(', ')}`); }
+      if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 언어: ${cfg.lang || 'ko'} · 이름: ${parseName(cfg.name).join(', ')} · 녹음 단어: ${(cfg.listen || LISTEN_DEFAULT).join(', ')}`); }
       if (m.type === 'call') {
         const what = m.fail ? '이동할 워커를 못 찾음' : [m.goto && `${m.goto}번으로 이동`, m.then === 'listen' ? '받아쓰기' : m.then && `명령 ${m.then}`].filter(Boolean).join(' → ') || '명령 기다림';
         log(`[voicecall] ${m.follow ? '이어서 한 말' : '호출'}: ${m.name} · ${what} · "${m.text}"`);
@@ -135,6 +135,7 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
       }
       if (m.type === 'error') set({ error: 'listen' });
       if (m.type === 'near') log(`[voicecall] 이름은 들렸지만 호출로 보지 않음: "${m.text}"`);
+      if (m.type === 'miss') log(`[voicecall] 기다리는 중 알아듣지 못함: "${m.text}"`);
     });
     child.on('exit', (code) => {
       child = null;
@@ -160,7 +161,9 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
 
   function cancelWait() { child?.send({ type: 'cancelWait' }); }
   function configure(next) {
+    const relang = child && next.lang && next.lang !== cfg.lang; // 인식 언어는 모델을 띄울 때 정해져 다시 띄운다
     cfg = { ...cfg, ...next };
+    if (relang) stopListen();
     child?.send(listenCfg());
     if (cfg.enabled && installed()) startListen(); else stopListen();
   }

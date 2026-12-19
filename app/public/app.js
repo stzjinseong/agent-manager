@@ -1175,6 +1175,7 @@ function connect() {
       render();
       vcPaint();
       vcWaitRefresh();
+      vcSyncLang();
     }
     else if (msg.type === 'voiceCall') onVoiceCall(msg);
     else if (msg.type === 'fx') mgrOnFx(msg);
@@ -4370,7 +4371,7 @@ function vcHtml() {
     return `${h}<div class="vc"><ul class="vc-checks">${rows}</ul>${body}</div>`;
   }
   if (!vc.installed) {
-    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(first)).replace('{listen}', esc(vcListenWords()[0]))}</p>${err}
+    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(vcNameWord(first))).replace('{listen}', esc(vcListenWord()))}</p>${err}
       <div class="vc-acts"><button type="button" class="btn" data-vc="check">${esc(_t('설치하고 켜기'))}</button></div></div>`;
   }
   const on = vc.enabled;
@@ -4419,9 +4420,24 @@ async function saveVcName(input) {
 }
 // 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
 // 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고, 명령을 말하거나 Esc · ✕ 로 닫을 때까지 기다린다
-const VC_SAY = [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['크게 보자', '터미널 크게 보기'], ['작게 보자', '원래 크기로']]; // null: 녹음 단어(설정)
+// 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
+const VC_SAY = { ko: [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['확대', '터미널 크게 보기'], ['축소', '원래 크기로']], en: [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로']] };
+// 여러 표기 중 화면 언어에 맞는 것(영어 화면이면 영문 표기)
+const vcPick = (ws) => (LANG === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
+const vcListenWord = () => vcPick(vcListenWords());
+const vcEndWord = () => vcPick(state.voice?.endWords || []);
+const vcNameWord = (fallback = '') => vcPick(String(state.voice?.call?.name || '').split(',').map((x) => x.trim()).filter(Boolean)) || fallback;
+// 화면 언어를 서버에 알린다 — 음성 호출이 그 언어로 알아듣게(바뀌면 듣기 프로세스를 다시 띄운다)
+function vcSyncLang() {
+  if (!state.voice?.call || state.voice.call.lang === LANG) return;
+  state.voice.call.lang = LANG;
+  api('/api/voicecall', { op: 'lang', lang: LANG });
+}
+document.addEventListener('langchange', vcSyncLang);
+let vcWaitSeq = 0;
 function vcWait(on, name = '') {
   let el = document.querySelector('.vc-wait');
+  const seq = ++vcWaitSeq; // 띄우자마자(같은 프레임에) 닫으라는 신호가 오면 다음 프레임에 다시 띄우지 않게
   if (!on) { el?.classList.remove('on'); return; }
   if (!el) {
     el = document.createElement('div');
@@ -4430,13 +4446,13 @@ function vcWait(on, name = '') {
     el.addEventListener('click', (e) => { if (e.target.closest('[data-vcw="close"]')) vcWaitCancel(); });
     document.body.append(el);
   }
-  const end = state.voice?.endWords?.[0] || '';
-  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(_t('{name} 듣고 있어요').replace('{name}', name))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
-    <ul class="vw-say">${VC_SAY.map(([say, does]) => `<li><b>"${esc(say ?? vcListenWords()[0])}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
+  const end = vcEndWord();
+  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(_t('{name} 듣고 있어요').replace('{name}', vcNameWord(name)))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
+    <ul class="vw-say">${VC_SAY[LANG === 'en' ? 'en' : 'ko'].map(([say, does]) => `<li><b>"${esc(say ?? vcListenWord())}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
     <div class="vw-sub">${esc(_t('워커로 이동 — "○번"'))}</div>
     <ol class="vw-workers">${vcWorkersHtml()}</ol>
     <small>${esc(_t('명령을 말할 때까지 기다려요 · Esc 로 닫기'))}</small>`;
-  requestAnimationFrame(() => el.classList.add('on'));
+  requestAnimationFrame(() => { if (seq === vcWaitSeq) el.classList.add('on'); });
 }
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
 // 끝났는데 아직 확인하지 않은 워커는 이름이 깜빡인다(카드의 확인 안 한 완료 표시와 같은 기준)

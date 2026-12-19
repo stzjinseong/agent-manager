@@ -66,7 +66,7 @@ T.eq('녹음이 아니면(서버 확인) 표시가 꺼짐', await until(() => ev
 // 이름만 불렀을 때: 받아쓰기 띠 · 가장자리 빛 없이 '듣고 있어요' 창 — 할 수 있는 말 목록, 명령 · Esc 까지 떠 있다
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, wait: true, name: '맥북' }); 1`);
 T.eq('듣고 있어요 창', await until(() => ev(`document.querySelector('.vc-wait.on')?.textContent.includes('맥북 듣고 있어요')`), 2000), true);
-T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게 보자","작게 보자"');
+T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","확대","축소"');
 T.eq('받아쓰기 띠 · 빛 없음', await ev(`document.querySelector('.cv-dict').hidden && !document.body.classList.contains('vc-rec')`), true);
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-wait.png`);
 await sleep(2500);
@@ -106,6 +106,15 @@ await ev(`setTermFull(false); onVoiceCall({ wait: true, name: '맥북' }); onVoi
 T.eq('이동 실패: 알림만 하고 창은 그대로', await until(() => ev(`!!document.querySelector('.vc-wait.on') && selected === ${JSON.stringify(id)}`), 2000), true);
 await ev(`onVoiceCall({ error: 'notarget' }); 1`);
 T.eq('열린 워커 없음: 창 닫고 알림', await ev(`!document.querySelector('.vc-wait.on')`), true);
+// 영어 화면: 창의 말이 영어로, 인식 언어도 영어로 바뀐다(서버에 알림)
+await ev(`setLang('en'); 1`);
+await ev(`onVoiceCall({ wait: true, name: '맥북' }); 1`);
+await until(() => ev(`!!document.querySelector('.vc-wait.on')`), 2000);
+T.eq('영어 화면: 창의 말', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","bigger","smaller"'); // 녹음 단어에 영문 표기가 없으면 첫 단어
+T.eq('영어 화면: 이름은 영문 표기', await ev(`document.querySelector('.vc-wait .vw-h b').textContent`), 'macbook is listening');
+T.eq('영어 화면: 서버의 인식 언어도 영어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'en', 3000)), true);
+await ev(`vcWait(false); setLang('ko'); 1`);
+T.eq('한국어로 되돌리면 서버도 한국어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'ko', 3000)), true);
 // 띵 소리 켜기/끄기
 await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
 T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);

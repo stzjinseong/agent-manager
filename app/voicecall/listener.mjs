@@ -16,11 +16,18 @@ const send = (m) => (process.send ? process.send(m) : console.log(JSON.stringify
 function recognizer() {
   return new sherpa.OfflineRecognizer({
     featConfig: { sampleRate: 16000, featureDim: 80 },
-    modelConfig: { senseVoice: { model: path.join(M, 'model.int8.onnx'), language: '', useInverseTextNormalization: 1 }, tokens: path.join(M, 'tokens.txt'), numThreads: 1 },
+    // 한국어로 고정 — 자동이면 짧은 말('확대', '들어 봐')을 일본어로 알아듣는 일이 잦았다. 영어로 말한 이름도 한글로 적혀(헤이맥 리슨) 비교는 같다
+    modelConfig: { senseVoice: { model: path.join(M, 'model.int8.onnx'), language: process.env.AM_VOICE_LANG || 'ko', useInverseTextNormalization: 1 }, tokens: path.join(M, 'tokens.txt'), numThreads: 1 },
   });
 }
 const vadOf = () => new sherpa.Vad({ sileroVad: { model: path.join(M, 'silero_vad.onnx'), threshold: 0.4, minSilenceDuration: 0.3, minSpeechDuration: 0.2, maxSpeechDuration: 15, windowSize: 512 }, sampleRate: 16000 }, 30);
-const decode = (rec, samples) => { const s = rec.createStream(); s.acceptWaveform({ samples, sampleRate: 16000 }); rec.decode(s); return rec.getResult(s).text.trim(); };
+// 말소리 조각은 앞뒤 쉼이 잘려 있어 짧은 말을 잘못 알아들었다 — 앞뒤에 무음을 조금 붙여 인식한다
+const PAD = new Float32Array(Math.round(0.25 * 16000));
+const decode = (rec, samples) => {
+  const x = new Float32Array(samples.length + 2 * PAD.length);
+  x.set(samples, PAD.length);
+  const s = rec.createStream(); s.acceptWaveform({ samples: x, sampleRate: 16000 }); rec.decode(s); return rec.getResult(s).text.trim();
+};
 
 async function selftest() {
   const out = { ok: false };
@@ -72,7 +79,7 @@ async function listen() {
   const follow = (text, extra = {}) => {
     const r = parseFollow(text, COMMANDS, listen, { anywhere: true });
     if (r.fail) { send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra }); return false; }
-    if (!r.goto && !r.then) return false;
+    if (!r.goto && !r.then) { send({ type: 'miss', text }); return false; } // 부른 뒤 한 말인데 못 알아들음 — 로그로만
     send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra });
     waiting = '';
     return true;

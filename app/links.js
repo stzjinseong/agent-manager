@@ -62,3 +62,23 @@ export function unlink(a, b) {
   b.links = (b.links || []).filter((x) => x !== a.id);
   hops.delete(pairKey(a.id, b.id));
 }
+
+// 연결은 역할 이름 쌍으로도 기억한다(config.links) — 워커를 끄고 다시 띄우면 번호(W..)가 바뀌어 번호로만 걸린 연결이 사라졌다
+const samePair = (p, a, b) => (p[0] === a && p[1] === b) || (p[0] === b && p[1] === a);
+export function rememberPair(pairs, a, b, on) {
+  const rest = pairs.filter((p) => !samePair(p, a, b));
+  return on && a !== b ? [...rest, [a, b].sort()] : rest;
+}
+// w 와 짝인 역할의 살아 있는 워커에 다시 건다. 상대에 남아 있던 같은 역할의 꺼진 워커 연결은 새 워커로 바꾼다
+export function relink(w, workers, pairs) {
+  if (w.status === 'exited') return;
+  for (const p of pairs) {
+    const other = p[0] === w.name ? p[1] : p[1] === w.name ? p[0] : null;
+    if (!other) continue;
+    for (const x of workers.values()) {
+      if (x === w || x.name !== other || x.status === 'exited') continue;
+      x.links = (x.links || []).filter((id) => { const y = workers.get(id); return !(y && y !== w && y.name === w.name && y.status === 'exited'); });
+      link(w, x);
+    }
+  }
+}

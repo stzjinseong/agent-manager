@@ -183,8 +183,8 @@ function usageReporters() {
 function loadConfig() {
   try {
     const c = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
-    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []), voice: cleanVoice(c.voice) };
-  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, manualQueue: {}, schedules: [], directives: [], voice: cleanVoice() }; }
+    return { profiles: c.profiles || [], recentCwds: c.recentCwds || [], order: c.order || [], memos: c.memos || {}, colors: c.colors || {}, sessions: c.sessions || {}, manualQueue: c.manualQueue || {}, schedules: c.schedules || [], directives: directives.dedupe(c.directives || []), voice: cleanVoice(c.voice), links: Array.isArray(c.links) ? c.links : null };
+  } catch { return { profiles: [], recentCwds: [], order: [], memos: {}, colors: {}, sessions: {}, manualQueue: {}, schedules: [], directives: [], voice: cleanVoice(), links: null }; }
 }
 
 function saveConfig() {
@@ -585,6 +585,7 @@ function spawnWorker({ name, cwd, args = '', permissionMode = 'default', resume 
     term,
   };
   workers.set(id, w);
+  links.relink(w, workers, config.links || []);
   pushLog(w, 'spawn', `claude 실행 · ${permissionMode}${extra.length ? ` · ${extra.join(' ')}` : ''}`);
   // 같은 역할의 종료된 워커에 남은 대기열을 이어받는다(대기실 카드 ▶ 투입·서버 재시작 뒤 다시 띄울 때 사라지지 않게).
   // 세션이 뜨면(SessionStart) 이어서 투입한다
@@ -2032,6 +2033,13 @@ function onHostHello({ ptys }) {
   const before = JSON.stringify(config.sessions);
   for (const w of [...workers.values()].sort((a, b) => (a.updatedAt || 0) - (b.updatedAt || 0))) noteWorkerSession(w, false);
   if (JSON.stringify(config.sessions) !== before) saveConfig();
+  // 역할 쌍 연결 — 처음 한 번은 지금 걸려 있는 연결에서 만든다. 그 뒤로는 살아 있는 워커마다 다시 건다
+  if (!config.links) {
+    config.links = [];
+    for (const w of workers.values()) for (const id of w.links || []) { const x = workers.get(id); if (x && x.name !== w.name) config.links = links.rememberPair(config.links, w.name, x.name, true); }
+    saveConfig();
+  }
+  for (const w of workers.values()) links.relink(w, workers, config.links);
   restoreWorkers();
   emitState();
 }
@@ -2980,6 +2988,7 @@ const server = http.createServer(async (req, res) => {
     if (body.op === 'name') { save({ name: String(body.name || '') }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'cancelWait') { voiceCall.cancelWait(); broadcast({ type: 'voiceCall', waitEnd: true }); return json(res, 200, { ok: true }); }
     if (body.op === 'listen') { save({ listen: String(body.words || '').split(',').map((x) => x.trim()).filter(Boolean) }); return json(res, 200, { ...voiceCall.public(), listen: config.voice.call.listen }); }
+    if (body.op === 'lang') { if ((body.lang === 'en' ? 'en' : 'ko') !== config.voice.call.lang) save({ lang: body.lang }); return json(res, 200, { lang: config.voice.call.lang }); } // 화면 언어를 따라 인식한다
     if (body.op === 'sound') { save({ sound: Boolean(body.on) }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'uninstall') { voiceCall.uninstall(); save({ enabled: false }); return json(res, 200, voiceCall.public()); }
     return json(res, 400, { error: 'op' });
@@ -3125,6 +3134,8 @@ const server = http.createServer(async (req, res) => {
     const b = workers.get(String(body.to || ''));
     if (!a || !b || a === b) return json(res, 404, { error: 'no worker' });
     if (body.on) links.link(a, b); else links.unlink(a, b);
+    config.links = links.rememberPair(config.links || [], a.name, b.name, Boolean(body.on));
+    saveConfig();
     const verb = body.on ? '연결' : '연결 끊음';
     pushLog(a, 'status', `🔗 ${b.id}(${b.name}) ${verb}`); pushLog(b, 'status', `🔗 ${a.id}(${a.name}) ${verb}`);
     emitState();

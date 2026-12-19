@@ -17,8 +17,9 @@ function romanWord(w) {
     else if (/[a-z0-9]/.test(c)) out += c;
     else if (kana) out += kana;
   }
-  return out.replace(/ck|c|q/g, 'k').replace(/oo/g, 'u').replace(/au/g, 'o').replace(/y/g, 'i').replace(/eo/g, 'o').replace(/eu/g, 'u')
-    .replace(/r/g, 'l').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/([a-z])\1+/g, '$1').replace(/^(.{3,}[^aeiou])e$/, '$1').replace(/h$/, '');
+  // ㅊ · ㅈ · ㅅ 은 서로 바꿔 적히기 쉬워(축소 → 숙소) 한 소리로 본다
+  return out.replace(/ch|j/g, 's').replace(/ck|c|q/g, 'k').replace(/oo/g, 'u').replace(/au/g, 'o').replace(/y/g, 'i').replace(/eo/g, 'o').replace(/eu/g, 'u')
+    .replace(/r/g, 'l').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/([a-z])\1+/g, '$1').replace(/^(.{3,}[^aeiou])e$/, /[a-z]/i.test(w) ? '$1' : '$&').replace(/h$/, '');
 }
 export const roman = (s) => String(s).split(/[^a-z0-9가-힣ぁ-ゖァ-ヶー]+/i).flatMap((w) => w.match(/[a-z0-9]+|[가-힣]+|[ぁ-ゖァ-ヶー]+/gi) || []).map(romanWord);
 
@@ -28,9 +29,10 @@ const HEY_GLUED = ['hei', 'kei', 'hai', 'ei'];
 export const LISTEN_DEFAULT = ['리슨', 'listen'];
 const NAME_MAX = 0.34, CMD_MAX = 0.25;
 
+// [id, 말 …] — 앞의 말이 대표(창에 보이는 말), 나머지는 예전 말 · 비슷한 표현. '확대해 줘' 처럼 뒤에 붙은 말은 앞부분만 견준다
 export const COMMANDS = [
-  ['full', '크게 보기', '크게보자', '크게보기', '크게해줘', '화면크게'],
-  ['unfull', '원래 크기', '작게보자', '작게보기', '작게해줘', '원래크기'],
+  ['full', '확대', '크게 보기', '화면 크게', 'expand', 'zoom in', 'bigger'],
+  ['unfull', '축소', '작게 보기', '원래 크기', 'shrink', 'zoom out', 'smaller'],
 ];
 
 const dist = (a, b) => {
@@ -47,14 +49,22 @@ const near = (s, k, max) => headDist(s, k) <= max;
 export const parseName = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6);
 
 const cmdKeysOf = (commands) => commands.map(([id, ...ps]) => ({ id, ks: ps.map((p) => roman(p).join('')) }));
-const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => headDist(rest, k))) })).filter((c) => c.d <= CMD_MAX).sort((a, b) => a.d - b.d)[0]?.id || null;
+// 짧은 말(로마자 5글자 이하 — 축소)은 한 글자만 달라도 다른 말(수고했어 · 숙제해)이 걸려 정확히 같을 때만
+const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => (headDist(rest, k) <= (k.length <= 5 ? 0 : CMD_MAX) ? headDist(rest, k) : 9))) })).filter((c) => c.d <= CMD_MAX).sort((a, b) => a.d - b.d)[0]?.id || null;
 // 워커 번호 — "2번", "이번", "두 번" (받아쓰기가 숫자를 한글로 적기도 해서 한자어 · 고유어 수도 받는다). 숫자만("2")이어도 받는다
 const NUM_WORDS = Object.entries({ 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 })
   .map(([k, n]) => [romanWord(`${k}번`), n]).sort((a, b) => b[0].length - a[0].length);
 const PON = romanWord('번');
+// 영어: "number two" · "two" · "number 2"
+const NUM_EN = Object.entries({ one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 })
+  .map(([k, n]) => [romanWord(k), n]).sort((a, b) => b[0].length - a[0].length);
+const NUMBER = new RegExp(`^(?:${['number', 'num', 'no'].map(romanWord).join('|')})(?=\\d|${NUM_EN.map(([w]) => w).join('|')})`);
 function numAt(r) {
-  const d = new RegExp(`^(\\d{1,2})(${PON}|$)`).exec(r);
+  const en = NUMBER.exec(r);
+  if (en) r = r.slice(en[0].length);
+  const d = new RegExp(`^(\\d{1,2})(${PON}|$)`).exec(r) || (en && /^(\d{1,2})/.exec(r));
   if (d) return Number(d[1]) || null;
+  for (const [w, n] of NUM_EN) if (r.startsWith(w) && (en || r.length === w.length)) return n; // 'two' 만 있거나 number 뒤일 때만(one more … 은 아니게)
   const t = r.replace(/([a-z])\1+/g, '$1'); // '일곱 번' 처럼 띄어 적히면 단어 사이 겹글자가 남는다
   for (const [w, n] of NUM_WORDS) if (t.startsWith(w)) return n;
   return null;

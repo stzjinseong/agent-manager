@@ -6,7 +6,7 @@ export function cleanVoice(v) {
   const c = v?.call || {};
   const name = String(c.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
   const listen = (Array.isArray(c.listen) ? c.listen : VOICE_LISTEN_DEFAULT).map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean).slice(0, 6);
-  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME, sound: c.sound !== false, listen: listen.length ? listen : VOICE_LISTEN_DEFAULT } };
+  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME, sound: c.sound !== false, listen: listen.length ? listen : VOICE_LISTEN_DEFAULT, lang: c.lang === 'en' ? 'en' : 'ko' } };
 }
 const VOICE_TAIL = /[\s.,!?~…。、'"”’)]+$/u;
 export function voiceEndCut(text, words) {
