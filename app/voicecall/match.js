@@ -65,10 +65,27 @@ const listenKeysOf = (words) => words.map((x) => roman(x).join('')).filter((k) =
 const listenAt = (rest, keys) => keys.some((l) => near(rest, l, NAME_MAX));
 
 // 호출만 하고 멈춘 뒤 이어서 한 말 — 명령이면 그 id, 녹음 단어면 'listen', 워커 번호면 'goto:N', 아니면 null
-export function findFollow(text, commands = COMMANDS, listen = LISTEN_DEFAULT) {
-  const t = roman(text).join(''), n = numAt(t);
-  if (n) return `goto:${n}`;
-  return cmdAt(t, cmdKeysOf(commands)) || (listenAt(t, listenKeysOf(listen)) ? 'listen' : null);
+// 이동하라는 말 — 번호를 못 찾았는데 이 말이 있으면 다른 동작(받아쓰기 등)도 하지 않는다. 엉뚱한 워커에서 녹음이 켜졌다
+const MOVE_RE = /이동|옮겨|넘어가|가\s?줘|워커로|\bmove\b|\bgo to\b/i;
+// 이어서 한 말 풀기 → { goto: 워커 번호 | null, then: 'listen' | 명령 id | null, fail: 'nomove' | null }
+// "2번 들어봐" 처럼 이동 뒤 동작이 이어지면 둘 다 담는다. anywhere: 단어마다 그 자리부터 본다(알림음이 'Yeah' 로 앞에 섞여 적혀도)
+function analyze(w, raw, commands, listen, anywhere) {
+  const cmdKeys = cmdKeysOf(commands), listenKeys = listenKeysOf(listen);
+  let goto = null, then = null;
+  for (let i = 0; i < (anywhere ? w.length : Math.min(1, w.length)); i++) {
+    const t = w.slice(i).join('');
+    if (goto == null) { const n = numAt(t); if (n) { goto = n; if (!anywhere) i = -1, anywhere = true; continue; } }
+    if (then == null) then = cmdAt(t, cmdKeys) || (listenAt(t, listenKeys) ? 'listen' : null);
+    if (then && !anywhere) break;
+  }
+  if (goto == null && MOVE_RE.test(raw)) return { goto: null, then: null, fail: 'nomove' };
+  return { goto, then, fail: null };
+}
+export const parseFollow = (text, commands = COMMANDS, listen = LISTEN_DEFAULT, { anywhere = false } = {}) => analyze(roman(text), String(text), commands, listen, anywhere);
+// 한 동작만 글로 — 'goto:2' · 'listen' · 'full' · null (테스트 · 로그용)
+export function findFollow(text, commands = COMMANDS, listen = LISTEN_DEFAULT, opts = {}) {
+  const r = parseFollow(text, commands, listen, opts);
+  return r.goto ? `goto:${r.goto}` : r.then;
 }
 
 // names: [['맥북', 'macbook'], …] · 돌려주는 것: [{ name, cmd: 'full' | null, listen, score }] — cmd 도 listen 도 아니면 이름만 부른 것
@@ -94,11 +111,14 @@ export function findCalls(text, names, commands = COMMANDS, listen = LISTEN_DEFA
       }
     }
     if (!best) continue;
-    const n = numAt(best.rest), cmd = n ? `goto:${n}` : cmdAt(best.rest, cmdKeys), lis = !cmd && listenAt(best.rest, listenKeys);
-    if (best.bare && !cmd && !lis) continue;
-    hits.push({ name: best.n, cmd, listen: lis, score: +(1 - best.d).toFixed(2) });
     let j = best.at, len = 0;
-    while (j < w.length && len + w[j].length <= best.used) len += w[j++].length; // 이름이 끝난 단어까지 건너뛴다
+    while (j < w.length && len + w[j].length <= best.used) len += w[j++].length; // 이름이 다 들어간 단어까지
+    const part = j < w.length && len < best.used ? w[j].slice(best.used - len) : ''; // 이름이 단어 중간에서 끝나면 그 뒤 글자(ケイメプリッスン → 리슨)
+    if (part) j++;
+    const after = w.slice(j);
+    const r = analyze(part ? [part, ...after] : after, text, commands, listen, true);
+    if (best.bare && !r.goto && !r.then) continue;
+    hits.push({ name: best.n, ...r, cmd: r.goto ? `goto:${r.goto}` : r.then !== 'listen' ? r.then : null, listen: !r.goto && r.then === 'listen', score: +(1 - best.d).toFixed(2) });
     i = Math.max(i, j - 1);
   }
   return hits;

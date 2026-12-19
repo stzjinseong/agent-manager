@@ -3,7 +3,7 @@
 // node listener.mjs <설치 폴더> --selftest : 시험 음성 인식 · 속도 · 마이크를 확인하고 결과 JSON 한 줄을 출력한다
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { COMMANDS, findCalls, findFollow, roman } from './match.js';
+import { COMMANDS, findCalls, parseFollow, roman } from './match.js';
 const mentions = (text, names) => { const t = roman(text).join(''); return names.flat().some((n) => { const k = roman(n).join(''); return k.length >= 2 && t.includes(k); }); };
 
 const [dir, mode] = process.argv.slice(2);
@@ -56,7 +56,7 @@ function wavMic(file) {
 
 async function listen() {
   const rec = recognizer(), vad = vadOf(), mic = process.env.AM_VOICE_TEST_WAV ? wavMic(process.env.AM_VOICE_TEST_WAV) : new PvRecorder(512, -1);
-  // waiting: 이름만 부르고 멈췄다 — 명령 · 리슨이 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다
+  // waiting: 이름만 부르고 멈췄다 — 명령 · 녹음 단어 · 번호가 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다
   let names = [], listen, cueMs = 0, paused = false, stop = false, waiting = '', muteUntil = 0;
   process.on('message', (m) => {
     if (m?.type === 'config') { names = m.names; listen = m.listen; cueMs = m.cueMs; } // cueMs: 알림음이 마이크로 다시 들어와 'Yeah.' 로 받아 적혔다 — 그동안은 듣지 않는다
@@ -68,6 +68,22 @@ async function listen() {
   process.on('disconnect', () => { stop = true; });
   mic.start();
   send({ type: 'ready', device: mic.getSelectedDevice() });
+  // 기다리는 중 이어서 한 말 — 이동할 번호를 못 찾았으면(fail) 알리기만 하고 계속 기다린다
+  const follow = (text, extra = {}) => {
+    const r = parseFollow(text, COMMANDS, listen, { anywhere: true });
+    if (r.fail) { send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra }); return false; }
+    if (!r.goto && !r.then) return false;
+    send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra });
+    waiting = '';
+    return true;
+  };
+  // 말하는 도중 미리 인식: 말이 끝나길 기다리지 않고 '헤이 + 이름' 이 들리면 바로 창을 띄운다.
+  // 부르는 말은 보통 말 첫머리라 한 구간의 앞 3초만, 최근 1.5초를 본다. 간격은 인식에 걸린 시간의 5배 이상(느린 PC 에서 CPU 를 묶어 둔다)
+  // 놓쳐도 말이 끝난 뒤의 인식이 그대로 잡는다
+  const RATE = 16000, PRE = 0.3 * RATE, WIN = 1.5 * RATE, HEAD = 3 * RATE;
+  const ring = new Float32Array(4 * RATE);
+  let total = 0, speechAt = -1, nextEarly = 0, earlyMs = 400, early = false;
+  const tail = (n) => { const out = new Float32Array(n), at = total - n; for (let i = 0; i < n; i++) out[i] = ring[(at + i) % ring.length]; return out; };
   // 자동 음량 조절: 배경 소음과 최근 말소리 크기를 따라가며 말소리가 0.5 근처가 되게 1~8배로 키운다
   let noise = 0.01, speech = 0.15;
   while (!stop) {
@@ -79,29 +95,48 @@ async function listen() {
     if (p < noise * 2) noise = noise * 0.99 + p * 0.01;
     else if (p > noise * 4) speech = Math.max(p, speech * 0.998);
     const gain = Math.min(8, Math.max(1, 0.5 / speech));
-    for (let i = 0; i < x.length; i++) x[i] = Math.max(-1, Math.min(1, x[i] * gain));
+    for (let i = 0; i < x.length; i++) { x[i] = Math.max(-1, Math.min(1, x[i] * gain)); ring[(total + i) % ring.length] = x[i]; }
+    total += x.length;
     vad.acceptWaveform(x);
+
+    const talking = vad.isDetected();
+    if (talking && speechAt < 0) { speechAt = Math.max(0, total - PRE); nextEarly = Date.now() + earlyMs; }
+    if (talking && !early && !waiting && Date.now() >= nextEarly && total - speechAt <= HEAD) {
+      const t0 = performance.now(), text = decode(rec, tail(Math.min(WIN, total - speechAt)));
+      earlyMs = Math.max(400, 5 * (performance.now() - t0));
+      nextEarly = Date.now() + earlyMs;
+      const h = findCalls(text, names, COMMANDS, listen)[0];
+      if (h) { early = true; waiting = h.name; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
+    }
+
     while (!vad.isEmpty()) {
       const seg = vad.front(); vad.pop();
-      const text = decode(rec, seg.samples);
+      speechAt = -1;
+      const text = decode(rec, seg.samples), wasEarly = early;
+      early = false;
       if (!text) continue;
-      const hits = findCalls(text, names, COMMANDS, listen);
-      for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
-        const wait = !h.cmd && !h.listen;
-        waiting = wait ? h.name : '';
-        send({ type: 'call', ...h, wait, text });
-      }
-      if (hits.length) { muteUntil = Date.now() + cueMs; vad.reset(); continue; }
-      if (waiting) {
-        const f = findFollow(text, COMMANDS, listen);
-        if (!f) continue; // 명령이 아닌 말은 넘기고 계속 기다린다
-        send({ type: 'call', name: waiting, cmd: f === 'listen' ? null : f, listen: f === 'listen', wait: false, follow: true, text });
-        waiting = '';
-        muteUntil = Date.now() + cueMs; vad.reset();
+      // 미리 띄운 구간의 끝 — 부른 말은 이미 처리했다. 같은 구간에 이어 말한 명령 · 녹음 단어 · 번호만 본다(알림음과 섞여 적혀도 찾게 중간까지)
+      if (wasEarly) {
+        if (!waiting) continue;
+        // 이름과 붙어 적힌 뒷말(맥プリッス)은 호출 찾기가 글자 단위로 떼어 준다. 부른 말이 안 적혔으면 이어서 한 말로 본다
+        const h = findCalls(text, names, COMMANDS, listen)[0];
+        if (h && (h.goto || h.then || h.fail)) {
+          send({ type: 'call', name: waiting, goto: h.goto, then: h.then, fail: h.fail, follow: true, early: true, text });
+          if (!h.fail) waiting = '';
+        } else follow(text, { early: true });
         continue;
       }
-      if (!hits.length && mentions(text, names)) send({ type: 'near', text }); // 놓친 호출을 살피려고 — 이름이 든 문장만 남긴다
+      const hits = findCalls(text, names, COMMANDS, listen);
+      for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
+        const wait = !h.goto && !h.then;
+        waiting = wait ? h.name : '';
+        send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, text });
+      }
+      if (hits.length) { muteUntil = Date.now() + cueMs; vad.reset(); speechAt = -1; continue; }
+      if (waiting) { if (follow(text)) { muteUntil = Date.now() + cueMs; vad.reset(); } continue; } // 명령이 아닌 말은 넘기고 계속 기다린다
+      if (mentions(text, names)) send({ type: 'near', text }); // 놓친 호출을 살피려고 — 이름이 든 문장만 남긴다
     }
+    if (!talking && vad.isEmpty() && speechAt >= 0 && total - speechAt > 20 * RATE) speechAt = -1;
   }
   mic.stop(); mic.release();
   process.exit(0);

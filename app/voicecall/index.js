@@ -129,7 +129,7 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
     child.on('message', (m) => {
       if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 이름: ${parseName(cfg.name).join(', ')} · 녹음 단어: ${(cfg.listen || LISTEN_DEFAULT).join(', ')}`); }
       if (m.type === 'call') {
-        const what = m.cmd ? `명령 ${m.cmd}` : m.listen ? '받아쓰기' : '명령 기다림';
+        const what = m.fail ? '이동할 워커를 못 찾음' : [m.goto && `${m.goto}번으로 이동`, m.then === 'listen' ? '받아쓰기' : m.then && `명령 ${m.then}`].filter(Boolean).join(' → ') || '명령 기다림';
         log(`[voicecall] ${m.follow ? '이어서 한 말' : '호출'}: ${m.name} · ${what} · "${m.text}"`);
         onCall?.(m);
       }

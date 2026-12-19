@@ -838,19 +838,22 @@ async function voiceEndWatch(w) {
 // 이름은 이 PC 하나에 붙는다. 부르면 지금 열어 둔 워커(가장 최근에 고른 탭 기준)에 녹음을 켜거나 화면 명령을 보낸다
 const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState() });
 voiceCall.configure(config.voice.call);
+// 화면에서 열어 둔 워커만 — 아무 탭에서도 열려 있지 않으면 받아쓰기를 켜지 않는다(어느 워커인지 보이지 않는다)
 function voiceTarget() {
-  const open = [...sockets].filter((ws) => ws.readyState === 1 && workers.get(ws.sel)?.status !== 'exited' && workers.has(ws.sel)).sort((a, b) => (b.selAt || 0) - (a.selAt || 0));
-  if (open.length) return workers.get(open[0].sel);
-  return [...workers.values()].find((w) => w.status !== 'exited') || null;
+  const open = [...sockets].filter((ws) => ws.readyState === 1 && workers.has(ws.sel) && workers.get(ws.sel).status !== 'exited').sort((a, b) => (b.selAt || 0) - (a.selAt || 0));
+  return open.length ? workers.get(open[0].sel) : null;
 }
 let voiceCallChain = Promise.resolve();
 function onVoiceCall(m) { voiceCallChain = voiceCallChain.then(() => runVoiceCall(m)).catch(() => {}); } // 붙어 온 호출을 차례로
 async function runVoiceCall(m) {
+  if (m.fail) return broadcast({ type: 'voiceCall', fail: m.fail });
+  // 이름만 불렀다 — 받아쓰기는 켜지 않고, 듣고 있다는 표시만 하며 다음 말(명령 · 녹음 단어 · 번호)을 기다린다
+  if (m.wait) { if (config.voice.call.sound) playCue(); return broadcast({ type: 'voiceCall', wait: true, name: m.name }); }
+  // 번호 이동은 화면이 카드 순서로 워커를 찾는다 — 이어진 동작(받아쓰기 · 크게 보기)도 화면이 그 워커에서 한다
+  if (m.goto) return broadcast({ type: 'voiceCall', goto: m.goto, then: m.then || null });
   const w = voiceTarget();
-  if (!w) return;
-  if (m.cmd) return broadcast({ type: 'voiceCall', id: w.id, cmd: m.cmd });
-  // 이름만 불렀다 — 받아쓰기는 켜지 않고, 듣고 있다는 표시만 하며 다음 말(명령 · 리슨)을 기다린다
-  if (m.wait) { if (config.voice.call.sound) playCue(); return broadcast({ type: 'voiceCall', id: w.id, wait: true, name: m.name }); }
+  if (!w) return broadcast({ type: 'voiceCall', error: 'notarget' });
+  if (m.then && m.then !== 'listen') return broadcast({ type: 'voiceCall', id: w.id, cmd: m.then });
   if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
   broadcast({ type: 'voiceCall', id: w.id, listen: true });
   const r = await voiceToggle(w);
@@ -3001,6 +3004,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { rec: false, text: v.text });
     }
     const r = await voiceToggle(w);
+    if (r.rec && body.cue && config.voice.call.sound) playCue(); // 말로 번호 이동 뒤 받아쓰기를 켤 때(화면이 부른다)
     return json(res, r.error ? 409 : 200, r);
   }
   if (req.method === 'POST' && p === '/api/themes') {
@@ -3240,6 +3244,7 @@ wss.on('connection', (ws) => {
   ws.send(JSON.stringify({ type: 'state', state: publicState() }));
   ws.on('message', (raw) => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.type === 'detach') { ws.sel = null; return; } // 상세를 닫았다 — 음성 호출이 이 탭을 '연 워커'로 보지 않게
     const w = workers.get(msg.id);
     if (!w) return;
     if (msg.type === 'input' && w.status !== 'exited') w.term.write(msg.data);

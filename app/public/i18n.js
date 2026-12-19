@@ -707,6 +707,8 @@ const EN = {
   '녹음 단어를 저장했어요': 'Dictation word saved',
   '워커로 이동 — "○번"': 'Go to a worker — say its number',
   '{n}번 워커가 없어요': 'There is no worker {n}',
+  '이동할 워커를 못 알아들었어요 — 번호로 말해 주세요 (예: 2번)': 'Could not tell which worker to go to — say its number (e.g. 2)',
+  '열어 둔 워커가 없어요 — 워커를 연 뒤 다시 불러 주세요': 'No worker is open — open one and call again',
   '지금': 'now',
   '"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요': 'Say "Hey {name}", then "{listen}", and the open worker starts dictation. The microphone is processed only on this PC',
   '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송': 'Start dictation — say "{w}" at the end to send',

@@ -3697,7 +3697,7 @@ async function removeCard(n, confirm = true) {
     const body = _t('"{name}" 역할을 목록에서 지울까요?', { name }) + (past.length ? `\n${_t('지난 기록(종료된 워커 {n}개: {ids})도 함께 지웁니다. 대화 기록은 남아 claude --resume 으로 이어받을 수 있어요.', { n: past.length, ids: past.map((w) => w.id).join(', ') })}` : '');
     if (confirm && !(await ask({ title: _t('저장된 역할 삭제'), body, ok: _t('삭제'), danger: true }))) return;
     await api('/api/profiles/delete', { name });
-    if (past.some((w) => w.id === selected)) { selected = null; render(); }
+    if (past.some((w) => w.id === selected)) { selected = null; send({ type: 'detach' }); render(); }
     return;
   }
   const w = state.workers.find((x) => x.id === n.dataset.id);
@@ -3707,7 +3707,7 @@ async function removeCard(n, confirm = true) {
   await api(`/api/workers/${w.id}/remove`);
   // 워커만 지우면 같은 이름의 저장된 역할이 곧바로 대기실 카드로 다시 그려졌다 → 카드 제거는 역할까지(같은 이름의 다른 워커가 떠 있으면 남김)
   if (state.profiles.some((p) => p.name === w.name) && !state.workers.some((x) => x.id !== w.id && x.name === w.name && x.status !== 'exited')) await api('/api/profiles/delete', { name: w.name });
-  if (selected === w.id) { selected = null; render(); }
+  if (selected === w.id) { selected = null; send({ type: 'detach' }); render(); }
 }
 
 // ---------- 역할 이름 변경: 칩의 이름을 더블클릭 → Enter 저장 / Esc 취소 ----------
@@ -4450,23 +4450,33 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   vcWaitCancel();
 }, true);
+const vcCmd = (cmd) => { if (cmd === 'full' || cmd === 'unfull') setTermFull(cmd === 'full'); toast(`🎙 ${_t(cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800); };
+// 번호로 옮긴 워커에서 받아쓰기 — 서버는 화면의 카드 순서를 모르므로 화면이 그 워커를 골라 켠다(🎤 와 같은 길)
+async function vcListenOn(id) {
+  if (!chatOpen) setChatOpen(true);
+  const r = await api('/api/voice', { id, action: 'toggle', cue: true });
+  if (r?.rec) window.dictation?.follow(id);
+  else toast(_t('음성 호출을 받았지만 녹음을 시작하지 못했어요'), 4000);
+}
 function onVoiceCall(m) {
   if (m.waitEnd) return vcWait(false);
-  if (!state.workers.some((w) => w.id === m.id)) return;
   if (m.wait) return vcWait(true, m.name);
+  if (m.fail === 'nomove') return toast(`🎙 ${_t('이동할 워커를 못 알아들었어요 — 번호로 말해 주세요 (예: 2번)')}`, 4000); // 창은 그대로 — 다시 말하면 된다
   vcWait(false);
-  if (m.cmd?.startsWith('goto:')) {
-    const n = Number(m.cmd.slice(5)), w = vcWorkers()[n - 1];
-    if (!w) return toast(`🎙 ${_t('{n}번 워커가 없어요').replace('{n}', n)}`, 2500);
+  if (m.error === 'notarget') return toast(`🎙 ${_t('열어 둔 워커가 없어요 — 워커를 연 뒤 다시 불러 주세요')}`, 4000);
+  if (m.goto) {
+    const w = vcWorkers()[m.goto - 1];
+    if (!w) return toast(`🎙 ${_t('{n}번 워커가 없어요').replace('{n}', m.goto)}`, 2500);
     if (selected !== w.id) select(w.id);
-    toast(`🎙 ${n}. ${w.name || w.id}`, 1800);
+    toast(`🎙 ${m.goto}. ${w.name || w.id}`, 1800);
+    if (m.then === 'listen') vcListenOn(w.id);
+    else if (m.then) vcCmd(m.then);
     return;
   }
+  if (!state.workers.some((w) => w.id === m.id)) return;
   if (m.cmd) {
     if (selected !== m.id) select(m.id);
-    if (m.cmd === 'full' || m.cmd === 'unfull') setTermFull(m.cmd === 'full');
-    toast(`🎙 ${_t(m.cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800);
-    return;
+    return vcCmd(m.cmd);
   }
   if (m.listen) {
     if (selected !== m.id) select(m.id);
@@ -7978,7 +7988,7 @@ window.addEventListener('keydown', (e) => {
 }, true);
 $('#btn-full-exit').onclick = () => setTermFull(false);
 // 상세 닫기 — 선택된 워커 카드(또는 칩)를 다시 누르면 (닫기 버튼 대신: 버튼줄이 좁은 화면·영어에서 넘치지 않게)
-function closeDetail() { if (selected) saveTermScroll(selected); selected = null; render(); }
+function closeDetail() { if (selected) saveTermScroll(selected); selected = null; send({ type: 'detach' }); render(); }
 
 connect();
 
