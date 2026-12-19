@@ -856,6 +856,10 @@ async function runVoiceCall(m) {
   if (m.goto) return broadcast({ type: 'voiceCall', goto: m.goto, then: m.then || null });
   const w = voiceTarget();
   if (!w) return broadcast({ type: 'voiceCall', error: 'notarget' });
+  if (m.then === 'clear') { // 세션 클리어 — 채팅에서 /clear 를 보낸 것과 같다
+    const r = await sendNow(w, '/clear', { fromChat: true });
+    return broadcast({ type: 'voiceCall', id: w.id, cmd: 'clear', error: r.rejected || null });
+  }
   if (m.then && m.then !== 'listen') return broadcast({ type: 'voiceCall', id: w.id, cmd: m.then });
   if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
   broadcast({ type: 'voiceCall', id: w.id, listen: true });

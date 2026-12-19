@@ -4436,7 +4436,10 @@ async function saveVcName(input) {
 // 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
 // 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고, 명령을 말하거나 Esc · ✕ 로 닫을 때까지 기다린다
 // 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
-const VC_SAY = { ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로']], en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로']] };
+const VC_SAY = {
+  ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)']],
+  en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로'], ['clear session', '지금 워커의 대화를 비우기 (/clear)']],
+};
 // 여러 표기 중 화면 언어에 맞는 것(영어 화면이면 영문 표기)
 const vcPick = (ws) => (LANG === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
 const vcListenWord = () => vcPick(vcListenWords());
@@ -4505,7 +4508,17 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault(); e.stopImmediatePropagation();
   vcWaitCancel();
 }, true);
-const vcCmd = (cmd) => { if (cmd === 'full' || cmd === 'unfull') setTermFull(cmd === 'full'); toast(`🎙 ${_t(cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800); };
+// 화면 명령. 세션 클리어는 서버가 보낸 뒤 알려 준다(cmd: 'clear') — 번호로 옮긴 뒤 이어서면 여기서 채팅처럼 보낸다(id)
+const VC_CLEAR_FAIL = '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없는 상태예요';
+function vcCmd(cmd, id = null, error = null) {
+  if (cmd === 'clear') {
+    if (id) api(`/api/workers/${id}/task`, { text: '/clear', mode: 'now' }).then((r) => toast(`🎙 ${_t(r?.rejected ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)')}`, 3000));
+    else toast(`🎙 ${_t(error ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)')}`, 3000);
+    return;
+  }
+  if (cmd === 'full' || cmd === 'unfull') setTermFull(cmd === 'full');
+  toast(`🎙 ${_t(cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800);
+}
 // 번호로 옮긴 워커에서 받아쓰기 — 서버는 화면의 카드 순서를 모르므로 화면이 그 워커를 골라 켠다(🎤 와 같은 길)
 async function vcListenOn(id) {
   if (!chatOpen) setChatOpen(true);
@@ -4525,13 +4538,13 @@ function onVoiceCall(m) {
     if (selected !== w.id) select(w.id);
     toast(`🎙 ${m.goto}. ${w.name || w.id}`, 1800);
     if (m.then === 'listen') vcListenOn(w.id);
-    else if (m.then) vcCmd(m.then);
+    else if (m.then) vcCmd(m.then, m.then === 'clear' ? w.id : null);
     return;
   }
   if (!state.workers.some((w) => w.id === m.id)) return;
   if (m.cmd) {
     if (selected !== m.id) select(m.id);
-    return vcCmd(m.cmd);
+    return vcCmd(m.cmd, null, m.error);
   }
   if (m.listen) {
     if (selected !== m.id) select(m.id);

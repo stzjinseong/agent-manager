@@ -34,6 +34,7 @@ const NAME_MAX = 0.34, CMD_MAX = 0.25;
 export const COMMANDS = [
   ['full', '크게', '크게 보기', '화면 크게', '확대', 'expand', 'zoom in', 'bigger'],
   ['unfull', '작게', '작게 보기', '원래 크기', '축소', 'shrink', 'zoom out', 'smaller'],
+  ['clear', '세션 클리어', '세션 초기화', 'clear session', 'new session'],
 ];
 
 const dist = (a, b) => {
@@ -54,7 +55,9 @@ const cmdKeysOf = (commands) => commands.map(([id, ...ps]) => ({ id, ks: ps.map(
 // 한 글자만 달라도 다른 말(수고했어)이 걸리고, '그게 아니라' 처럼 소리가 같은 말도 많다
 const SHORT_TAIL = ['해', '해줘', '해주세요', '보자', '보기', '봐', '하자', '좀'].map((x) => romanWord(x));
 const shortOk = (rest, k) => rest.startsWith(k) && (rest.length === k.length || SHORT_TAIL.some((t) => rest.startsWith(t, k.length)));
-const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => (k.length <= 5 ? (shortOk(rest, k) ? 0 : 9) : headDist(rest, k)))) })).filter((c) => c.d <= CMD_MAX).sort((a, b) => a.d - b.d)[0]?.id || null;
+// 되돌리기 어려운 명령은 더 비슷해야 한다('세션이 뭐였지' 가 세션 클리어로 잡혔다)
+const CMD_STRICT = { clear: 0.15 };
+const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => (k.length <= 5 ? (shortOk(rest, k) ? 0 : 9) : headDist(rest, k)))) })).filter((c) => c.d <= (CMD_STRICT[c.id] ?? CMD_MAX)).sort((a, b) => a.d - b.d)[0]?.id || null;
 // 워커 번호 — "2번", "이번", "두 번" (받아쓰기가 숫자를 한글로 적기도 해서 한자어 · 고유어 수도 받는다). 숫자만("2")이어도 받는다
 const NUM_WORDS = Object.entries({ 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 })
   .map(([k, n]) => [romanWord(`${k}번`), n]).sort((a, b) => b[0].length - a[0].length);
