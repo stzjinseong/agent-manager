@@ -525,8 +525,8 @@ body.card-drag .node-add { opacity: .25; transition: opacity .2s; }
 :root[data-theme="light"] { --m-ctx: #b9522d; --m-5h: #cc7350; --m-wk: #d99a7d; }
 /* 초기화까지 남은 시간(↻ 32분) — 이름 옆에 흐리고 작게 */
 .mt-r { color: var(--dim); font-size: 11px; font-variant-numeric: tabular-nums; min-width: 34px; }
-.mt-cache { min-width: 64px; text-align: right; align-self: center; font-size: 15px; line-height: 1.1; font-weight: 700; color: var(--m-ctx); } /* 숫자(%)와 같은 크기 · 미터와 같은 주황. 최소 폭: '⏱ 59:44' ↔ '캐시 만료' 가 바뀌어도 폭이 같게 */
-.mt-cache.soon { animation: mt-blink 1.2s ease-in-out infinite; } /* 캐시 만료까지 10분 미만 — 같은 주황으로 깜빡임 */
+.mt-cache { min-width: 64px; text-align: right; align-self: center; font-size: 15px; line-height: 1.1; font-weight: 700; color: var(--text-2); } /* 숫자(%)와 같은 크기 · 회색(미터 주황과 구분). 최소 폭: '⏱ 59:44' ↔ '캐시 만료' 가 바뀌어도 폭이 같게 */
+.mt-cache.soon { animation: mt-blink 1.2s ease-in-out infinite; } /* 캐시 만료까지 10분 미만 — 같은 회색으로 깜빡임 */
 .mt-cache.gone { color: var(--decision); } /* 캐시가 만료됨 — 다음 요청은 캐시를 새로 쓴다 */
 /* 보통 화면: 오른쪽 끝을 터미널(CLI) 오른쪽 가장자리에, 높이는 역할 이름 줄에 맞춘다 — 위치는 app.js placeMeters 가 잰다 */
 .detail-head .meters { position: absolute; right: var(--mt-right, 0px); top: calc(var(--mt-top, 0px) + var(--mt-h, 20px) / 2); transform: translateY(-50%); padding: 1px 0; }

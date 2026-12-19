@@ -39,7 +39,7 @@ T.eq('캐시 정보가 오면 보임', await ev(`(() => { const c = document.que
 // 캐시 — 만료까지 10분 미만이면 깜빡이고, 매초 고쳐도 같은 요소(깜빡임이 처음부터 다시 시작하지 않게)
 await ev(`(() => { const w = state.workers.find((x) => x.id === selected); w.profile.cache = { at: Date.now() - 55 * 60000, ttl: 3600000 }; renderUsage(); return 1; })()`); await sleep(200);
 T.eq('캐시 5분 남음 → 깜빡임', await ev(`document.querySelector('#meters .mt-cache').classList.contains('soon')`), true);
-T.eq('캐시는 미터와 같은 주황으로 깜빡임', await ev(`(() => { const c = document.querySelector('#meters .mt-cache'), p = document.createElement('i'); p.style.color = 'var(--m-ctx)'; document.body.append(p); const want = getComputedStyle(p).color; p.remove(); return [getComputedStyle(c).color === want, getComputedStyle(c).animationName]; })()`), [true, 'mt-blink']);
+T.eq('캐시는 회색으로 깜빡임', await ev(`(() => { const c = document.querySelector('#meters .mt-cache'), p = document.createElement('i'); p.style.color = 'var(--text-2)'; document.body.append(p); const want = getComputedStyle(p).color; p.remove(); return [getComputedStyle(c).color === want, getComputedStyle(c).animationName]; })()`), [true, 'mt-blink']);
 T.eq('캐시 글자 크기 = % 크기', await ev(`getComputedStyle(document.querySelector('#meters .mt-cache')).fontSize === getComputedStyle(document.querySelector('#meters .mt-pc')).fontSize`), true);
 await ev(`window.__cacheEl = document.querySelector('#meters .mt-cache'); 1`); await sleep(1300); await ev(`renderUsage(); 1`);
 T.eq('매초 고쳐도 같은 요소', await ev(`window.__cacheEl === document.querySelector('#meters .mt-cache') && window.__cacheEl.isConnected`), true);
