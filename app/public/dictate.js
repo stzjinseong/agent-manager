@@ -55,6 +55,7 @@
   function setRec(id) {
     if (id !== rec) { heard = ''; band.innerHTML = ''; }
     rec = id;
+    window.setRecIndicator?.(id !== null);
     clearInterval(poll);
     if (id) poll = setInterval(check, 600); // 받아 적는 글 · 말이 없어 끝남 · CLI 에서 직접 멈춤을 따라간다
     paint();

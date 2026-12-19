@@ -852,7 +852,13 @@ async function runVoiceCall(m) {
   if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
   broadcast({ type: 'voiceCall', id: w.id, listen: true });
   const r = await voiceToggle(w);
+  if (r.rec && config.voice.call.sound) playCue();
   broadcast({ type: 'voiceCall', id: w.id, rec: Boolean(r.rec), error: r.error || null });
+}
+// 녹음이 켜졌다는 알림음 — 브라우저는 클릭 전엔 소리를 막고 탭이 없을 수도 있어 이 PC 에서 직접 낸다
+function playCue() {
+  if (process.platform === 'darwin') execFile('afplay', ['/System/Library/Sounds/Glass.aiff'], () => {});
+  else if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[System.Media.SystemSounds]::Asterisk.Play(); Start-Sleep -Milliseconds 700'], { windowsHide: true }, () => {});
 }
 async function waitVoice(w, want, ms) {
   for (const until = Date.now() + ms; Date.now() < until;) {
@@ -2970,6 +2976,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (body.op === 'enable' || body.op === 'disable') { save({ enabled: body.op === 'enable' }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'name') { save({ name: String(body.name || '') }); return json(res, 200, voiceCall.public()); }
+    if (body.op === 'sound') { save({ sound: Boolean(body.on) }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'uninstall') { voiceCall.uninstall(); save({ enabled: false }); return json(res, 200, voiceCall.public()); }
     return json(res, 400, { error: 'op' });
   }

@@ -701,6 +701,7 @@ const EN = {
   '음성 호출을 켰어요': 'Voice call is on',
   '음성 호출을 끄고 내려받은 엔진 · 모델을 지울까요?': 'Turn off voice call and delete the downloaded engine and model?',
   '호출 이름을 저장했어요': 'Call name saved',
+  '녹음이 켜지면 띵 소리': 'Chime when recording starts',
   '음성 호출을 받았지만 녹음을 시작하지 못했어요': 'Heard the call but could not start recording',
   '음성 입력': 'Voice input',
   '눌러서 이름 변경': 'Click to rename',

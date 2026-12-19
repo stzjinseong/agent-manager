@@ -49,6 +49,18 @@ await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'full' }); 1`);
 T.eq('full: 크게 보기', await ev(`document.querySelector('#term-wrap').classList.contains('full')`), true);
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'unfull' }); 1`);
 T.eq('unfull: 원래 크기', await ev(`document.querySelector('#term-wrap').classList.contains('full')`), false);
+// 녹음이 켜졌다는 알림: 화면 가장자리 빛 · 탭 제목 🔴 · 탭 아이콘
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, rec: true }); 1`);
+T.eq('가장자리 빛', await ev(`document.body.classList.contains('vc-rec')`), true);
+T.eq('탭 제목 🔴', await ev(`document.title.startsWith('🔴 ')`), true);
+T.eq('탭 아이콘', await ev(`decodeURIComponent(document.querySelector('#favicon').href).includes('#e5484d')`), true);
+T.eq('가운데 알림 없음', await ev(`!document.querySelector('.vc-flash')`), true);
+await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-recglow.png`);
+T.eq('녹음이 아니면(서버 확인) 표시가 꺼짐', await until(() => ev(`!document.body.classList.contains('vc-rec') && !document.title.startsWith('🔴')`), 4000), true);
+// 띵 소리 켜기/끄기
+await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
+T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);
+await ev(`document.querySelector('#btn-keys').click(); 1`);
 T.eq('콘솔 오류 없음', b.logs, []);
 b.close();
 await app.close();

@@ -3238,3 +3238,10 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
 .cv-dict .dc-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #e0655a; animation: dc-blink 1s ease-in-out infinite; }
 @keyframes dc-blink { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .cv-fmt .mf-mic.on, .cv-dict .dc-dot { animation: none; } }
+
+/* 녹음 중: 화면 가장자리가 숨 쉬듯 빛난다 */
+body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; pointer-events: none; border-radius: 6px;
+  box-shadow: inset 0 0 0 3px rgb(217 119 87 / .95), inset 0 0 38px 10px rgb(217 119 87 / .55); animation: vc-breathe 1.6s ease-in-out infinite; }
+@keyframes vc-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.vc-sound { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { body.vc-rec::after { animation: none; } }

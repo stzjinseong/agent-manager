@@ -187,12 +187,23 @@ setInterval(() => {
 }, 30_000);
 
 // 브라우저 탭 아이콘 = 지금 캐릭터 (서버 재시작 없이 바뀌도록 파일 대신 data URI 로 넣는다). 결정 대기가 있으면 주황 점
-let faviconAlert = null;
+let faviconAlert = null, recIndicator = false;
+const REC_FAVICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="13" fill="#e5484d"/><rect x="12.5" y="7" width="7" height="12" rx="3.5" fill="#fff"/><path d="M9.5 15.5a6.5 6.5 0 0 0 13 0M16 22v3" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>';
 function setFavicon(alert, force) {
   if (alert === faviconAlert && !force) return;
   faviconAlert = alert;
-  $('#favicon').href = 'data:image/svg+xml,' + encodeURIComponent(faviconSVG(alert));
+  $('#favicon').href = 'data:image/svg+xml,' + encodeURIComponent(recIndicator ? REC_FAVICON : faviconSVG(alert));
 }
+// 녹음 중 표시: 화면 가장자리 빛(body.vc-rec) · 탭 제목 앞 🔴 · 탭 아이콘 — 다른 창을 보고 있거나 멀리 있어도 알 수 있게
+const REC_TITLE = '🔴 ';
+function setRecIndicator(on) {
+  if (on === recIndicator) return;
+  recIndicator = on;
+  document.body.classList.toggle('vc-rec', on);
+  document.title = (on ? REC_TITLE : '') + document.title.replace(REC_TITLE, '');
+  setFavicon(faviconAlert, true);
+}
+window.setRecIndicator = setRecIndicator;
 setFavicon(false);
 
 // ---------- 터미널 ----------
@@ -1333,7 +1344,7 @@ function renderStats() {
   dot.classList.toggle('alert', pend > 0);
   const shown = mgrStageSync();
   dot.title = `${_t('매니저 · {busy}명 작업 중', { busy })}${pend ? _t(' · 결정 대기 {n}건', { n: pend }) : ''}${state.progress ? ` · Lv.${shown + 1} · ${_t(NEAR_TEXT[shown < state.progress.stage ? 'near' : state.progress.near])}` : ''}`;
-  document.title = pend ? `(${pend}) ${_t('클로드 키우기')}` : _t('클로드 키우기');
+  document.title = (recIndicator ? REC_TITLE : '') + (pend ? `(${pend}) ${_t('클로드 키우기')}` : _t('클로드 키우기'));
   setFavicon(pend > 0);
 }
 
@@ -4362,6 +4373,7 @@ function vcHtml() {
   const status = on ? (vc.running ? `${_t('듣는 중')}${vc.device ? ` · ${vc.device}` : ''}` : _t('시작하는 중…')) : _t('꺼짐');
   return `${h}<div class="vc"><p class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</p>${err}
     <label class="voice-end"><input type="text" id="vc-name" value="${esc(name)}" maxlength="80" spellcheck="false"><small>${esc(_t('이 PC 를 부를 이름. 쉼표로 다른 표기(영문)도 넣어요 — 예: 맥북, macbook'))}</small></label>
+    <label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>
     <div class="vc-acts"><button type="button" class="btn${on ? ' ghost' : ''}" data-vc="${on ? 'disable' : 'enable'}">${esc(_t(on ? '끄기' : '켜기'))}</button><button type="button" class="btn ghost" data-vc="uninstall">${esc(_t('지우기'))}</button></div></div>`;
 }
 function vcPaint() {
@@ -4448,6 +4460,11 @@ function setKeysPop(open) {
   if (open) { setLangPop(false); setCharPop(false); setPowerPop(false); if (!updPop.hidden) setUpdPop(false); renderKeysPop(); keysPop.querySelector('.keys-item.on')?.focus(); }
 }
 keysBtn.addEventListener('click', () => setKeysPop(keysPop.hidden));
+keysPop.addEventListener('change', async (e) => {
+  if (e.target.id !== 'vc-sound') return;
+  const r = await api('/api/voicecall', { op: 'sound', on: e.target.checked });
+  if (r && !r.error) state.voice = { ...state.voice, call: { ...state.voice?.call, sound: e.target.checked } };
+});
 keysPop.addEventListener('focusout', (e) => {
   if (e.target.id === 'voice-end') saveVoiceEnd(e.target);
   if (e.target.id === 'vc-name') saveVcName(e.target);

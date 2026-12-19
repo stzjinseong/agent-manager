@@ -5,7 +5,7 @@ export function cleanVoice(v) {
   const endWords = [...new Set(raw.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 30)).filter(Boolean))].slice(0, VOICE_END_MAX);
   const c = v?.call || {};
   const name = String(c.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
-  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME } };
+  return { endWords, call: { enabled: Boolean(c.enabled), name: name || VOICE_CALL_NAME, sound: c.sound !== false } };
 }
 const VOICE_TAIL = /[\s.,!?~…。、'"”’)]+$/u;
 export function voiceEndCut(text, words) {
