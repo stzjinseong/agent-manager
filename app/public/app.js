@@ -1172,6 +1172,7 @@ function connect() {
       if (!selected && h && state.workers.some((w) => w.id === h)) { select(h); return; }
       render();
       vcPaint();
+      vcWaitRefresh();
     }
     else if (msg.type === 'voiceCall') onVoiceCall(msg);
     else if (msg.type === 'fx') mgrOnFx(msg);
@@ -4431,11 +4432,23 @@ function vcWait(on, name = '') {
   el.innerHTML = `<div class="vw-h"><i></i><b>${esc(_t('{name} 듣고 있어요').replace('{name}', name))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
     <ul class="vw-say">${VC_SAY.map(([say, does]) => `<li><b>"${esc(say ?? vcListenWords()[0])}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
     <div class="vw-sub">${esc(_t('워커로 이동 — "○번"'))}</div>
-    <ol class="vw-workers">${vcWorkers().map((w, i) => `<li class="${w.id === selected ? 'on' : ''}"><b>${i + 1}</b><span>${esc(w.name || w.id)}</span>${w.id === selected ? `<small>${esc(_t('지금'))}</small>` : ''}</li>`).join('')}</ol>
+    <ol class="vw-workers">${vcWorkersHtml()}</ol>
     <small>${esc(_t('명령을 말할 때까지 기다려요 · Esc 로 닫기'))}</small>`;
   requestAnimationFrame(() => el.classList.add('on'));
 }
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
+// 끝났는데 아직 확인하지 않은 워커는 이름이 깜빡인다(카드의 확인 안 한 완료 표시와 같은 기준)
+const vcWorkersHtml = () => vcWorkers().map((w, i) => {
+  const attn = unseenOnCard(w);
+  return `<li class="${w.id === selected ? 'on' : ''}${attn ? ' attn' : ''}"><b>${i + 1}</b><span>${esc(w.name || w.id)}</span>${w.id === selected ? `<small>${esc(_t('지금'))}</small>` : attn ? `<small>${esc(_t('완료 · 확인 전'))}</small>` : ''}</li>`;
+}).join('');
+// 창이 떠 있는 동안 워커 상태가 바뀌면 목록만 다시 그린다(바뀐 게 없으면 그대로 — 깜빡임이 처음부터 다시 시작하지 않게)
+function vcWaitRefresh() {
+  const ol = vcWaiting() && document.querySelector('.vc-wait .vw-workers');
+  if (!ol) return;
+  const html = vcWorkersHtml();
+  if (ol._html !== html) { ol.innerHTML = html; ol._html = html; }
+}
 // 말로 고르는 워커 번호 — 화면의 워커 카드 순서(종료된 워커 제외)
 function vcWorkers() {
   const live = new Map(state.workers.filter((w) => w.status !== 'exited').map((w) => [w.id, w]));

@@ -20,6 +20,8 @@ await ev(`select(${JSON.stringify(id)}); 1`);
 await sleep(800);
 
 await ev(`document.querySelector('#btn-keys').click(); 1`);
+await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-keys.png`);
+T.eq('키 안내: 키 칸과 설명이 겹치지 않음', await ev(`[...document.querySelectorAll('.keys-guide .kg-k')].every((k) => { const t = k.nextElementSibling; return !t || k.getBoundingClientRect().right <= t.getBoundingClientRect().left + 0.5; })`), true);
 T.eq('메뉴에 음성 호출 칸', await ev(`document.querySelector('#vc-box .pop-h')?.textContent`), '음성 호출');
 T.eq('기본 이름 · 녹음 단어로 안내', await ev(`(() => { const t = document.querySelector('#vc-box').textContent; return t.includes('"헤이 클로드"') && t.includes('"리슨"'); })()`), true);
 await ev(`document.querySelector('[data-vc="check"]').click(); 1`);
@@ -89,6 +91,8 @@ await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, wait: true, name: '맥북' })
 await until(() => ev(`!!document.querySelector('.vc-wait.on')`), 2000);
 T.eq('창에 워커 번호 목록', await ev(`[...document.querySelectorAll('.vw-workers li')].map((l) => l.querySelector('b').textContent + ':' + l.querySelector('span').textContent).join(',')`), '1:vc-ui,2:vc-ui-2');
 T.eq('지금 워커 표시', await ev(`document.querySelector('.vw-workers li.on span')?.textContent`), 'vc-ui');
+await ev(`(() => { const w = state.workers.find((x) => x.id === ${JSON.stringify(id2)}); w.status = 'done'; w.doneAt = Date.now(); vcWaitRefresh(); })(); 1`);
+T.eq('끝났는데 확인 안 한 워커는 깜빡임', await until(() => ev(`document.querySelector('.vw-workers li.attn span')?.textContent`), 2000), 'vc-ui-2');
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-wait.png`);
 await ev(`setTermFull(true); onVoiceCall({ goto: 2 }); 1`);
 T.eq('2번 → 그 워커로 이동', await until(() => ev(`selected === ${JSON.stringify(id2)}`), 2000), true);
