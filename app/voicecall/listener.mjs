@@ -3,7 +3,7 @@
 // node listener.mjs <설치 폴더> --selftest : 시험 음성 인식 · 속도 · 마이크를 확인하고 결과 JSON 한 줄을 출력한다
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { findCalls, roman } from './match.js';
+import { COMMANDS, findCalls, findFollow, roman } from './match.js';
 const mentions = (text, names) => { const t = roman(text).join(''); return names.flat().some((n) => { const k = roman(n).join(''); return k.length >= 2 && t.includes(k); }); };
 
 const [dir, mode] = process.argv.slice(2);
@@ -56,9 +56,11 @@ function wavMic(file) {
 
 async function listen() {
   const rec = recognizer(), vad = vadOf(), mic = process.env.AM_VOICE_TEST_WAV ? wavMic(process.env.AM_VOICE_TEST_WAV) : new PvRecorder(512, -1);
-  let names = [], paused = false, stop = false;
+  // waiting: 이름만 부르고 멈췄다 — 명령 · 리슨이 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다
+  let names = [], listen, cueMs = 0, paused = false, stop = false, waiting = '', muteUntil = 0;
   process.on('message', (m) => {
-    if (m?.type === 'names') names = m.names;
+    if (m?.type === 'config') { names = m.names; listen = m.listen; cueMs = m.cueMs; } // cueMs: 알림음이 마이크로 다시 들어와 'Yeah.' 로 받아 적혔다 — 그동안은 듣지 않는다
+    if (m?.type === 'cancelWait') waiting = '';
     if (m?.type === 'pause') { paused = true; vad.reset(); }
     if (m?.type === 'resume') paused = false;
     if (m?.type === 'stop') stop = true;
@@ -70,7 +72,7 @@ async function listen() {
   let noise = 0.01, speech = 0.15;
   while (!stop) {
     const f = await mic.read();
-    if (paused) continue;
+    if (paused || Date.now() < muteUntil) continue;
     const x = new Float32Array(f.length);
     let p = 0;
     for (let i = 0; i < f.length; i++) { x[i] = f[i] / 32768; p = Math.max(p, Math.abs(x[i])); }
@@ -83,8 +85,21 @@ async function listen() {
       const seg = vad.front(); vad.pop();
       const text = decode(rec, seg.samples);
       if (!text) continue;
-      const hits = findCalls(text, names);
-      for (const h of hits) send({ type: 'call', ...h, text }); // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
+      const hits = findCalls(text, names, COMMANDS, listen);
+      for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
+        const wait = !h.cmd && !h.listen;
+        waiting = wait ? h.name : '';
+        send({ type: 'call', ...h, wait, text });
+      }
+      if (hits.length) { muteUntil = Date.now() + cueMs; vad.reset(); continue; }
+      if (waiting) {
+        const f = findFollow(text, COMMANDS, listen);
+        if (!f) continue; // 명령이 아닌 말은 넘기고 계속 기다린다
+        send({ type: 'call', name: waiting, cmd: f === 'listen' ? null : f, listen: f === 'listen', wait: false, follow: true, text });
+        waiting = '';
+        muteUntil = Date.now() + cueMs; vad.reset();
+        continue;
+      }
       if (!hits.length && mentions(text, names)) send({ type: 'near', text }); // 놓친 호출을 살피려고 — 이름이 든 문장만 남긴다
     }
   }

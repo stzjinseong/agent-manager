@@ -4,22 +4,28 @@ const CHO = ['g', 'kk', 'n', 'd', 'tt', 'r', 'm', 'b', 'pp', 's', 'ss', '', 'j',
 const JUNG = ['a', 'e', 'ya', 'ye', 'eo', 'e', 'yeo', 'ye', 'o', 'wa', 'we', 'oe', 'yo', 'u', 'wo', 'we', 'wi', 'yu', 'eu', 'ui', 'i'];
 const JONG = ['', 'k', 'k', 'k', 'n', 'n', 'n', 't', 'l', 'k', 'm', 'l', 'l', 'l', 'p', 'l', 'm', 'p', 'p', 't', 't', 'ng', 't', 't', 'k', 't', 'p', 't'];
 
+// 짧은 한국어를 일본어로 착각해 가나로 적기도 한다(テイ 맥북 → 헤이 맥북) — 가나도 로마자로 바꿔 견준다
+const KANA_H = 'あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽゃゅょぁぃぅぇぉ';
+const KANA_R = 'a i u e o ka ki ku ke ko sa si su se so ta ti tu te to na ni nu ne no ha hi hu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa o n ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po ya yu yo a i u e o'.split(' ');
+const KANA = Object.fromEntries([...KANA_H].map((c, i) => [c, KANA_R[i]]));
+const kanaOf = (c) => { let k = c.charCodeAt(0); if (k >= 0x30a1 && k <= 0x30f6) k -= 0x60; return KANA[String.fromCharCode(k)]; };
 function romanWord(w) {
   let out = '';
   for (const c of w.toLowerCase()) {
-    const k = c.charCodeAt(0) - 0xac00;
+    const k = c.charCodeAt(0) - 0xac00, kana = kanaOf(c);
     if (k >= 0 && k <= 11171) out += CHO[k / 588 | 0] + JUNG[(k % 588) / 28 | 0] + JONG[k % 28];
-    else if (/[a-z]/.test(c)) out += c;
+    else if (/[a-z0-9]/.test(c)) out += c;
+    else if (kana) out += kana;
   }
   return out.replace(/ck|c|q/g, 'k').replace(/oo/g, 'u').replace(/au/g, 'o').replace(/y/g, 'i').replace(/eo/g, 'o').replace(/eu/g, 'u')
-    .replace(/r/g, 'l').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/(.)\1+/g, '$1').replace(/^(.{3,}[^aeiou])e$/, '$1').replace(/h$/, '');
+    .replace(/r/g, 'l').replace(/g/g, 'k').replace(/d/g, 't').replace(/b/g, 'p').replace(/([a-z])\1+/g, '$1').replace(/^(.{3,}[^aeiou])e$/, '$1').replace(/h$/, '');
 }
-export const roman = (s) => String(s).split(/[^a-z0-9가-힣]+/i).flatMap((w) => w.match(/[a-z0-9]+|[가-힣]+/gi) || []).map(romanWord);
+export const roman = (s) => String(s).split(/[^a-z0-9가-힣ぁ-ゖァ-ヶー]+/i).flatMap((w) => w.match(/[a-z0-9]+|[가-힣]+|[ぁ-ゖァ-ヶー]+/gi) || []).map(romanWord);
 
 // 헤이는 정해 둔 변형만 받는다 — 비슷하면 받게 하면 '회의 하나', '해야 하나' 에도 반응했다
-const HEY = new Set(['hei', 'he', 'hai', 'ei', 'kei', 'ke', 'k', 'ha']);
-const HEY_GLUED = ['hei', 'kei', 'hai'];
-const LISTEN = ['lisun', 'lisen', 'listen', 'lis'];
+const HEY = new Set(['hei', 'he', 'hai', 'ei', 'kei', 'ke', 'k', 'ha', 'tei', 'te']);
+const HEY_GLUED = ['hei', 'kei', 'hai', 'ei'];
+export const LISTEN_DEFAULT = ['리슨', 'listen'];
 const NAME_MAX = 0.34, CMD_MAX = 0.25;
 
 export const COMMANDS = [
@@ -40,27 +46,60 @@ const near = (s, k, max) => headDist(s, k) <= max;
 // '맥북, macbook' → ['맥북', 'macbook'] (첫 항목이 보이는 이름)
 export const parseName = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 6);
 
-// names: [['맥북', 'macbook'], …] · 돌려주는 것: [{ name, cmd: 'full' | null, score }]
-export function findCalls(text, names, commands = COMMANDS) {
-  const w = roman(text), hits = [];
+const cmdKeysOf = (commands) => commands.map(([id, ...ps]) => ({ id, ks: ps.map((p) => roman(p).join('')) }));
+const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => headDist(rest, k))) })).filter((c) => c.d <= CMD_MAX).sort((a, b) => a.d - b.d)[0]?.id || null;
+// 워커 번호 — "2번", "이번", "두 번" (받아쓰기가 숫자를 한글로 적기도 해서 한자어 · 고유어 수도 받는다). 숫자만("2")이어도 받는다
+const NUM_WORDS = Object.entries({ 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 })
+  .map(([k, n]) => [romanWord(`${k}번`), n]).sort((a, b) => b[0].length - a[0].length);
+const PON = romanWord('번');
+function numAt(r) {
+  const d = new RegExp(`^(\\d{1,2})(${PON}|$)`).exec(r);
+  if (d) return Number(d[1]) || null;
+  const t = r.replace(/([a-z])\1+/g, '$1'); // '일곱 번' 처럼 띄어 적히면 단어 사이 겹글자가 남는다
+  for (const [w, n] of NUM_WORDS) if (t.startsWith(w)) return n;
+  return null;
+}
+
+// 녹음 단어(설정) — 받아쓰기를 켜는 말
+const listenKeysOf = (words) => words.map((x) => roman(x).join('')).filter((k) => k.length >= 2);
+const listenAt = (rest, keys) => keys.some((l) => near(rest, l, NAME_MAX));
+
+// 호출만 하고 멈춘 뒤 이어서 한 말 — 명령이면 그 id, 녹음 단어면 'listen', 워커 번호면 'goto:N', 아니면 null
+export function findFollow(text, commands = COMMANDS, listen = LISTEN_DEFAULT) {
+  const t = roman(text).join(''), n = numAt(t);
+  if (n) return `goto:${n}`;
+  return cmdAt(t, cmdKeysOf(commands)) || (listenAt(t, listenKeysOf(listen)) ? 'listen' : null);
+}
+
+// names: [['맥북', 'macbook'], …] · 돌려주는 것: [{ name, cmd: 'full' | null, listen, score }] — cmd 도 listen 도 아니면 이름만 부른 것
+export function findCalls(text, names, commands = COMMANDS, listen = LISTEN_DEFAULT) {
+  const w = roman(text), hits = [], listenKeys = listenKeysOf(listen);
   const keys = names.filter((a) => a.length).map((alts) => ({ n: alts[0], ks: alts.map((a) => roman(a).join('')).filter((k) => k.length >= 2) }));
-  const cmdKeys = commands.map(([id, ...ps]) => ({ id, ks: ps.map((p) => roman(p).join('')) }));
+  const cmdKeys = cmdKeysOf(commands);
   for (let i = 0; i < w.length; i++) {
+    // 후보: 헤이 다음 단어부터 · 문장 맨 앞(헤이가 안 들린 경우) · 헤이와 붙어 적힌 단어(헤이맥북)
     const cands = [];
-    if (HEY.has(w[i])) cands.push({ name: w.slice(i + 1, i + 3), at: i + 1 });
-    if (i === 0) cands.push({ name: w.slice(0, 2), at: 0, bare: true }); // 문장 맨 앞은 헤이가 안 들려도 뒤에 명령 · 리슨이 오면 받는다
-    for (const h of HEY_GLUED) if (w[i].startsWith(h) && w[i].length > h.length + 1) cands.push({ name: [w[i].slice(h.length), ...w.slice(i + 1, i + 2)], at: i });
+    if (HEY.has(w[i])) cands.push({ at: i + 1, skip: 0 });
+    if (i === 0) cands.push({ at: 0, skip: 0, bare: true });
+    for (const h of HEY_GLUED) if (w[i].startsWith(h) && w[i].length > h.length + 1) cands.push({ at: i, skip: h.length });
     let best = null;
-    for (const c of cands) for (const { n, ks } of keys) for (const k of ks) for (let take = 1; take <= c.name.length; take++) {
-      const d = dist(c.name.slice(0, take).join(''), k) / k.length;
-      if (d <= NAME_MAX && (!best || d < best.d)) best = { n, d, next: c.at + take, bare: c.bare };
+    for (const c of cands) {
+      // 이름이 뒷말과 붙어 적히기도 해서(맥プ리스) 단어가 아니라 글자 앞부분으로 견준다
+      const tail = w.slice(c.at).join('').slice(c.skip);
+      for (const { n, ks } of keys) for (const k of ks) for (const e of [-1, 0, 1, 2]) {
+        const L = k.length + e;
+        if (L < 2 || L > tail.length) continue;
+        const d = dist(tail.slice(0, L), k) / k.length;
+        if (d <= NAME_MAX && (!best || d < best.d)) best = { n, d, rest: tail.slice(L), at: c.at, used: c.skip + L, bare: c.bare };
+      }
     }
     if (!best) continue;
-    const rest = w.slice(best.next).join('');
-    const cmd = cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => headDist(rest, k))) })).filter((c) => c.d <= CMD_MAX).sort((a, b) => a.d - b.d)[0];
-    if (best.bare && !cmd && !LISTEN.some((l) => near(rest, l, NAME_MAX))) continue;
-    hits.push({ name: best.n, cmd: cmd?.id || null, score: +(1 - best.d).toFixed(2) });
-    i = best.next - 1;
+    const n = numAt(best.rest), cmd = n ? `goto:${n}` : cmdAt(best.rest, cmdKeys), lis = !cmd && listenAt(best.rest, listenKeys);
+    if (best.bare && !cmd && !lis) continue;
+    hits.push({ name: best.n, cmd, listen: lis, score: +(1 - best.d).toFixed(2) });
+    let j = best.at, len = 0;
+    while (j < w.length && len + w[j].length <= best.used) len += w[j++].length; // 이름이 끝난 단어까지 건너뛴다
+    i = Math.max(i, j - 1);
   }
   return hits;
 }

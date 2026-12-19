@@ -6,7 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { parseName } from './match.js';
+import { parseName, LISTEN_DEFAULT } from './match.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DIR = process.env.AM_VOICE_DIR || path.join(os.homedir(), '.agent-manager', 'voice');
@@ -118,16 +118,21 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
   }
 
   // ---------- 듣기 ----------
-  const names = () => [parseName(cfg.name)];
+  const CUE_MS = 700; // 알림음(맥 Tink 0.56초) 길이 + 여유
+  const listenCfg = () => ({ type: 'config', names: [parseName(cfg.name)], listen: cfg.listen || LISTEN_DEFAULT, cueMs: cfg.sound === false ? 0 : CUE_MS });
   function startListen() {
     if (child || !installed()) return;
     child = spawn(process.execPath, [path.join(HERE, 'listener.mjs'), DIR], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
     child.stderr.on('data', (d) => log(`[voicecall] ${String(d).trim().slice(0, 300)}`));
-    child.send({ type: 'names', names: names() });
+    child.send(listenCfg());
     if (pausedBy.size) child.send({ type: 'pause' });
     child.on('message', (m) => {
-      if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 이름: ${parseName(cfg.name).join(', ')}`); }
-      if (m.type === 'call') { st.lastHeard = { text: m.text, at: Date.now() }; log(`[voicecall] 호출: ${m.name}${m.cmd ? ` · 명령 ${m.cmd}` : ''} · "${m.text}"`); onCall?.(m); }
+      if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 이름: ${parseName(cfg.name).join(', ')} · 녹음 단어: ${(cfg.listen || LISTEN_DEFAULT).join(', ')}`); }
+      if (m.type === 'call') {
+        const what = m.cmd ? `명령 ${m.cmd}` : m.listen ? '받아쓰기' : '명령 기다림';
+        log(`[voicecall] ${m.follow ? '이어서 한 말' : '호출'}: ${m.name} · ${what} · "${m.text}"`);
+        onCall?.(m);
+      }
       if (m.type === 'error') set({ error: 'listen' });
       if (m.type === 'near') log(`[voicecall] 이름은 들렸지만 호출로 보지 않음: "${m.text}"`);
     });
@@ -153,14 +158,15 @@ export function createVoiceCall({ onCall, onChange, log = console.log }) {
   function pause(id) { pausedBy.add(id); child?.send({ type: 'pause' }); }
   function resume(id) { pausedBy.delete(id); if (!pausedBy.size) child?.send({ type: 'resume' }); }
 
+  function cancelWait() { child?.send({ type: 'cancelWait' }); }
   function configure(next) {
     cfg = { ...cfg, ...next };
-    child?.send({ type: 'names', names: names() });
+    child?.send(listenCfg());
     if (cfg.enabled && installed()) startListen(); else stopListen();
   }
 
   return {
-    check, install, uninstall, configure, pause, resume, stopListen,
+    check, install, uninstall, configure, pause, resume, stopListen, cancelWait,
     public: () => ({ installed: installed(), enabled: cfg.enabled, name: cfg.name, running: st.running, device: st.device, phase: st.phase, pct: st.pct, msg: st.msg, error: st.error, checks: st.checks, downloadMb: DOWNLOAD_MB, dir: DIR }),
   };
 }

@@ -849,6 +849,8 @@ async function runVoiceCall(m) {
   const w = voiceTarget();
   if (!w) return;
   if (m.cmd) return broadcast({ type: 'voiceCall', id: w.id, cmd: m.cmd });
+  // 이름만 불렀다 — 받아쓰기는 켜지 않고, 듣고 있다는 표시만 하며 다음 말(명령 · 리슨)을 기다린다
+  if (m.wait) { if (config.voice.call.sound) playCue(); return broadcast({ type: 'voiceCall', id: w.id, wait: true, name: m.name }); }
   if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
   broadcast({ type: 'voiceCall', id: w.id, listen: true });
   const r = await voiceToggle(w);
@@ -857,7 +859,7 @@ async function runVoiceCall(m) {
 }
 // 녹음이 켜졌다는 알림음 — 브라우저는 클릭 전엔 소리를 막고 탭이 없을 수도 있어 이 PC 에서 직접 낸다
 function playCue() {
-  if (process.platform === 'darwin') execFile('afplay', ['/System/Library/Sounds/Glass.aiff'], () => {});
+  if (process.platform === 'darwin') execFile('afplay', ['/System/Library/Sounds/Tink.aiff'], () => {});
   else if (process.platform === 'win32') execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[System.Media.SystemSounds]::Asterisk.Play(); Start-Sleep -Milliseconds 700'], { windowsHide: true }, () => {});
 }
 async function waitVoice(w, want, ms) {
@@ -2976,6 +2978,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (body.op === 'enable' || body.op === 'disable') { save({ enabled: body.op === 'enable' }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'name') { save({ name: String(body.name || '') }); return json(res, 200, voiceCall.public()); }
+    if (body.op === 'cancelWait') { voiceCall.cancelWait(); broadcast({ type: 'voiceCall', waitEnd: true }); return json(res, 200, { ok: true }); }
+    if (body.op === 'listen') { save({ listen: String(body.words || '').split(',').map((x) => x.trim()).filter(Boolean) }); return json(res, 200, { ...voiceCall.public(), listen: config.voice.call.listen }); }
     if (body.op === 'sound') { save({ sound: Boolean(body.on) }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'uninstall') { voiceCall.uninstall(); save({ enabled: false }); return json(res, 200, voiceCall.public()); }
     return json(res, 400, { error: 'op' });

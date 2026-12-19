@@ -4347,6 +4347,7 @@ const VC_ERR = {
   listen: '듣기를 시작하지 못했어요', crash: '듣기 프로세스가 계속 멈춰 껐어요',
 };
 const VC_LICENSE = 'https://github.com/modelscope/FunASR/blob/main/MODEL_LICENSE';
+const vcListenWords = () => state.voice?.call?.listen?.length ? state.voice.call.listen : ['리슨', 'listen'];
 function vcHtml() {
   const vc = state.voiceCall || {}, name = state.voice?.call?.name || '';
   const first = name.split(',')[0].trim() || '클로드';
@@ -4366,19 +4367,20 @@ function vcHtml() {
     return `${h}<div class="vc"><ul class="vc-checks">${rows}</ul>${body}</div>`;
   }
   if (!vc.installed) {
-    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name} 리슨" 으로 부르면 지금 연 워커가 듣기 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(first))}</p>${err}
+    return `${h}<div class="vc"><p>${esc(_t('"헤이 {name}" 하고 "{listen}" 이라고 하면 지금 연 워커가 받아쓰기를 시작해요. 마이크는 이 PC 안에서만 처리해요')).replace('{name}', esc(first)).replace('{listen}', esc(vcListenWords()[0]))}</p>${err}
       <div class="vc-acts"><button type="button" class="btn" data-vc="check">${esc(_t('설치하고 켜기'))}</button></div></div>`;
   }
   const on = vc.enabled;
   const status = on ? (vc.running ? `${_t('듣는 중')}${vc.device ? ` · ${vc.device}` : ''}` : _t('시작하는 중…')) : _t('꺼짐');
   return `${h}<div class="vc"><p class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</p>${err}
     <label class="voice-end"><input type="text" id="vc-name" value="${esc(name)}" maxlength="80" spellcheck="false"><small>${esc(_t('이 PC 를 부를 이름. 쉼표로 다른 표기(영문)도 넣어요 — 예: 맥북, macbook'))}</small></label>
+    <label class="voice-end"><input type="text" id="vc-listen" value="${esc(vcListenWords().join(', '))}" maxlength="120" spellcheck="false"><small>${esc(_t('녹음 단어 — 부른 뒤 이 말을 하면 받아쓰기를 시작해요. 두 글자 이상, 쉼표로 여러 개'))}</small></label>
     <label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>
     <div class="vc-acts"><button type="button" class="btn${on ? ' ghost' : ''}" data-vc="${on ? 'disable' : 'enable'}">${esc(_t(on ? '끄기' : '켜기'))}</button><button type="button" class="btn ghost" data-vc="uninstall">${esc(_t('지우기'))}</button></div></div>`;
 }
 function vcPaint() {
   const box = keysPop.hidden ? null : keysPop.querySelector('#vc-box');
-  if (!box || (document.activeElement?.id === 'vc-name' && box.contains(document.activeElement))) return; // 이름을 고치는 중이면 그대로 둔다
+  if (!box || (['vc-name', 'vc-listen'].includes(document.activeElement?.id) && box.contains(document.activeElement))) return; // 고치는 중이면 그대로 둔다
   box.innerHTML = vcHtml();
 }
 async function vcAct(op) {
@@ -4401,14 +4403,65 @@ async function vcAct(op) {
   const r = await api('/api/voicecall', { op });
   if (r && !r.error) { state.voiceCall = r; vcPaint(); }
 }
+async function saveVcListen(input) {
+  const words = input.value.split(',').map((x) => x.trim()).filter(Boolean);
+  if (words.join(',') === vcListenWords().join(',')) return;
+  const r = await api('/api/voicecall', { op: 'listen', words: input.value });
+  if (r?.listen) { state.voice = { ...state.voice, call: { ...state.voice?.call, listen: r.listen } }; input.value = r.listen.join(', '); toast(_t('녹음 단어를 저장했어요'), 2500); }
+}
 async function saveVcName(input) {
   if (input.value.trim() === (state.voice?.call?.name || '')) return;
   const r = await api('/api/voicecall', { op: 'name', name: input.value });
   if (r && !r.error) { state.voice = { ...state.voice, call: { ...state.voice?.call, name: r.name } }; state.voiceCall = r; toast(_t('호출 이름을 저장했어요'), 2500); }
 }
 // 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
+// 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고, 명령을 말하거나 Esc · ✕ 로 닫을 때까지 기다린다
+const VC_SAY = [[null, '받아쓰기 시작 — 끝에 "{w}" 라고 말하면 전송'], ['크게 보자', '터미널 크게 보기'], ['작게 보자', '원래 크기로']]; // null: 녹음 단어(설정)
+function vcWait(on, name = '') {
+  let el = document.querySelector('.vc-wait');
+  if (!on) { el?.classList.remove('on'); return; }
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'vc-wait';
+    el.setAttribute('role', 'status');
+    el.addEventListener('click', (e) => { if (e.target.closest('[data-vcw="close"]')) vcWaitCancel(); });
+    document.body.append(el);
+  }
+  const end = state.voice?.endWords?.[0] || '';
+  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(_t('{name} 듣고 있어요').replace('{name}', name))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
+    <ul class="vw-say">${VC_SAY.map(([say, does]) => `<li><b>"${esc(say ?? vcListenWords()[0])}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
+    <div class="vw-sub">${esc(_t('워커로 이동 — "○번"'))}</div>
+    <ol class="vw-workers">${vcWorkers().map((w, i) => `<li class="${w.id === selected ? 'on' : ''}"><b>${i + 1}</b><span>${esc(w.name || w.id)}</span>${w.id === selected ? `<small>${esc(_t('지금'))}</small>` : ''}</li>`).join('')}</ol>
+    <small>${esc(_t('명령을 말할 때까지 기다려요 · Esc 로 닫기'))}</small>`;
+  requestAnimationFrame(() => el.classList.add('on'));
+}
+const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
+// 말로 고르는 워커 번호 — 화면의 워커 카드 순서(종료된 워커 제외)
+function vcWorkers() {
+  const live = new Map(state.workers.filter((w) => w.status !== 'exited').map((w) => [w.id, w]));
+  const ids = [...document.querySelectorAll('#nodes .node[data-id]')].map((n) => n.dataset.id).filter((id) => live.has(id));
+  for (const id of live.keys()) if (!ids.includes(id)) ids.push(id);
+  return ids.map((id) => live.get(id));
+}
+function vcWaitCancel() { vcWait(false); api('/api/voicecall', { op: 'cancelWait' }); }
+// 기다리는 창이 떠 있으면 Esc 는 그 창만 닫는다(채팅의 Esc 는 작업 중단이라 먼저 받는다)
+window.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.isComposing || !vcWaiting()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  vcWaitCancel();
+}, true);
 function onVoiceCall(m) {
+  if (m.waitEnd) return vcWait(false);
   if (!state.workers.some((w) => w.id === m.id)) return;
+  if (m.wait) return vcWait(true, m.name);
+  vcWait(false);
+  if (m.cmd?.startsWith('goto:')) {
+    const n = Number(m.cmd.slice(5)), w = vcWorkers()[n - 1];
+    if (!w) return toast(`🎙 ${_t('{n}번 워커가 없어요').replace('{n}', n)}`, 2500);
+    if (selected !== w.id) select(w.id);
+    toast(`🎙 ${n}. ${w.name || w.id}`, 1800);
+    return;
+  }
   if (m.cmd) {
     if (selected !== m.id) select(m.id);
     if (m.cmd === 'full' || m.cmd === 'unfull') setTermFull(m.cmd === 'full');
@@ -4453,9 +4506,10 @@ function keysGuideHtml() {
 function setKeysPop(open) {
   keysPop.hidden = !open;
   keysBtn.setAttribute('aria-expanded', String(open));
-  const ve = keysPop.querySelector('#voice-end'), vn = keysPop.querySelector('#vc-name');
+  const ve = keysPop.querySelector('#voice-end'), vn = keysPop.querySelector('#vc-name'), vl = keysPop.querySelector('#vc-listen');
   if (!open && ve) saveVoiceEnd(ve);
   if (!open && vn) saveVcName(vn);
+  if (!open && vl) saveVcListen(vl);
   if (!open) vcConfirm = null;
   if (open) { setLangPop(false); setCharPop(false); setPowerPop(false); if (!updPop.hidden) setUpdPop(false); renderKeysPop(); keysPop.querySelector('.keys-item.on')?.focus(); }
 }
@@ -4468,9 +4522,10 @@ keysPop.addEventListener('change', async (e) => {
 keysPop.addEventListener('focusout', (e) => {
   if (e.target.id === 'voice-end') saveVoiceEnd(e.target);
   if (e.target.id === 'vc-name') saveVcName(e.target);
+  if (e.target.id === 'vc-listen') saveVcListen(e.target);
 });
 keysPop.addEventListener('keydown', (e) => {
-  if (!['voice-end', 'vc-name'].includes(e.target.id) || e.key !== 'Enter' || e.isComposing) return;
+  if (!['voice-end', 'vc-name', 'vc-listen'].includes(e.target.id) || e.key !== 'Enter' || e.isComposing) return;
   e.preventDefault();
   e.target.blur();
 });
