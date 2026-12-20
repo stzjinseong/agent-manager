@@ -48,7 +48,7 @@ if (!DIR || !fs.existsSync(path.join(DIR, 'installed.json'))) {
 const wav = path.join(os.tmpdir(), 'am-voicecall-test.wav');
 if (process.platform === 'darwin') {
   const a = path.join(os.tmpdir(), 'am-vc.aiff');
-  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 4000]] 헤이. [[slnc 8000]] 헤이, 백로그. [[slnc 3000]] 1번. [[slnc 4000]]']);
+  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 4000]] 헤이. [[slnc 8000]] 헤이, 백로그. [[slnc 3000]] 1번. [[slnc 7000]] 헤이, 크게 해. [[slnc 2500]] 작게 해. [[slnc 2500]] 1번. [[slnc 8000]]']);
   execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', a, wav]);
 }
 const app = await startApp({ port: 7798, ptyPort: 7797, env: { AM_VOICE_DIR: DIR, AM_VOICE_TEST_WAV: wav } });
@@ -85,7 +85,7 @@ await t.run('VC03 녹음 중엔 호출을 듣지 않고, 끝나면 다시 들음
   ok('녹음 중 두 번째 호출로 녹음이 끊기지 않음', (await app.post('/api/voice', { id, action: 'state' })).rec === true);
   await app.post('/api/voice', { id, action: 'cancel' });
   ok('명령 알림(full)', !!(await until(() => seen.find((m) => m.cmd === 'full' && m.id === id), 20_000)), seen);
-  ok('탭을 보고 있으면 OS 알림 안 띄움', !!(await until(() => /결과\(ok\): .*크게 보기 \(탭을 보고 있어 OS 알림 안 띄움\)/.test(app.output()), 3000)), app.output().split('\n').filter((l) => l.includes('결과(')).slice(-2));
+  ok('탭을 보고 있으면 OS 알림 안 띄움', !!(await until(() => /결과\(ok\): .*크게 보기 \(탭을 보고 있어 OS 알림 안 띄움/.test(app.output()), 3000)), app.output().split('\n').filter((l) => l.includes('결과(')).slice(-2));
   await app.post('/api/voicecall', { op: 'notify', on: false });
   ws.send(JSON.stringify({ type: 'active', on: false }));
 });
@@ -146,11 +146,22 @@ await t.run('VC11 "백로그" → 백로그 창 · 번호를 말하면 그 항�
   const memos = (await (await fetch(app.base + '/api/state')).json()).memos?.[role] || [];
   ok('백로그에서 빠지고 2번만 남음', memos.length === 1 && memos[0].text.includes('backlogtwo'), memos);
 });
+await t.run('VC12 명령 뒤에도 5초 더 듣는다: "헤이, 크게 해" → "작게 해" → "1번" 을 한 번 부르고 이어 말한다', async (ok) => {
+  const from = seen.length, after = () => seen.slice(from);
+  const full = await until(() => after().find((m) => m.cmd === 'full'), 25_000);
+  ok('크게(full) · 듣기 이어짐(keep)', full?.keep === true, after());
+  const unfull = await until(() => after().find((m) => m.cmd === 'unfull'), 10_000);
+  ok('다시 부르지 않고 작게(unfull) · keep', unfull?.keep === true, after());
+  const go = await until(() => after().find((m) => m.goto === 1), 10_000);
+  ok('다시 부르지 않고 1번 이동 · keep', go?.keep === true, after());
+  ok('마지막 명령 5초 뒤 닫힘(waitEnd)', !!(await until(() => after().find((m) => m.waitEnd), 10_000)), after());
+  ok('사이에 다시 부르지 않음(wait 는 처음 한 번까지)', after().filter((m) => m.wait).length <= 1, after().map((m) => JSON.stringify(m)));
+});
 await t.run('VC04 끄면 듣기 프로세스 종료', async (ok) => {
   await app.post('/api/voicecall', { op: 'disable' });
   ok('멈춤', !!(await until(async () => !(await (await fetch(app.base + '/api/state')).json()).voiceCall?.running, 5000)));
 });
-console.log('--- server log ---\n' + app.output().split('\n').filter((l) => /voice|Error|error/.test(l)).slice(-20).join('\n'));
+fs.writeFileSync(path.join(os.tmpdir(), 'am-vc-server.log'), app.output()); console.log('--- server log ---\n' + app.output().split('\n').filter((l) => /voice|Error|error/.test(l)).slice(-45).join('\n'));
 ws.close();
 await app.close();
 process.exit(t.done() ? 1 : 0);

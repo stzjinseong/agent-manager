@@ -1148,7 +1148,7 @@ body.thumb-drag :is(#term-wrap, .memo-form textarea):not(.dropping) { outline: 1
 /* 말로 연 백로그(음성 호출) — 항목에 번호를 붙인다. 번호를 말하면 그 항목을 보낸다 */
 #cv-memo-pop.vc-num .memos { counter-reset: vcn; }
 #cv-memo-pop.vc-num .memos li[data-id] { padding-left: 34px; }
-#cv-memo-pop.vc-num .memos li[data-id]::before { counter-increment: vcn; content: counter(vcn); position: absolute; left: 8px; top: 7px; min-width: 18px; height: 18px; border-radius: 6px; background: #d97757; color: #1a0f0a; font: 700 12px/18px inherit; text-align: center; }
+#cv-memo-pop.vc-num .memos li[data-id]::before { counter-increment: vcn; content: counter(vcn); position: absolute; left: 8px; top: 7px; transform: none; opacity: 1; padding: 0; min-width: 18px; height: 18px; border-radius: 6px; background: #d97757; color: #1a0f0a; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
 .memos li[data-id] { position: relative; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .memos li[draggable="true"]:hover { border-color: rgb(var(--ink) / .45); box-shadow: 0 0 0 1px rgb(var(--ink) / .12), 0 4px 14px rgb(0 0 0 / calc(.35 * var(--shade))); transform: translateY(-1px); }
 .memos li[draggable="true"]::before {
@@ -1830,6 +1830,10 @@ html.i18n-pending body { visibility: hidden; }
 .vc-form input[type="text"]:focus { outline: none; border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
 .vc-foot { display: flex; align-items: center; gap: 8px; }
 .vc-foot small { color: var(--dim); font-size: 11px; }
+.vc-ntf { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vc-ntf small { flex-basis: 100%; color: var(--dim); font-size: 11px; }
+.vc-btn { padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-2); color: inherit; font: inherit; font-size: 11.5px; cursor: pointer; }
+.vc-btn:hover { border-color: rgb(var(--ink) / .45); }
 .vc-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--dim); font: inherit; font-size: 11.5px; text-decoration: underline; cursor: pointer; }
 .vc-link:hover { color: var(--danger, #e5484d); }
 .vc-st i { width: 8px; height: 8px; border-radius: 50%; background: var(--dim); }

@@ -71,7 +71,7 @@ async function listen() {
   process.on('message', (m) => {
     if (m?.type === 'config') { names = m.names; listen = m.listen; }
     if (m?.type === 'cancelWait') { waiting = null; waitMode = null; }
-    if (m?.type === 'waitFor') { waiting = m.name ?? ''; waitMode = m.mode; misses = 0; waitUntil = Date.now() + m.ms; }
+    if (m?.type === 'waitFor') { waiting = m.name ?? waiting ?? ''; waitMode = m.mode; misses = 0; waitUntil = Date.now() + m.ms; }
     if (m?.type === 'pause') { paused = true; vad.reset(); }
     if (m?.type === 'resume') paused = false;
     if (m?.type === 'stop') stop = true;
@@ -79,20 +79,27 @@ async function listen() {
   process.on('disconnect', () => { stop = true; });
   mic.start();
   send({ type: 'ready', device: mic.getSelectedDevice() });
+  // 명령을 마친 뒤에도 5초 더 듣는다(이동 → 크게 → 들어봐 처럼 이어 말하게). 받아쓰기 · 백로그는 그 일이 끝난 뒤 서버가 다시 연다
+  const keepAfter = (name, r) => {
+    const keep = !r.fail && r.then !== 'listen' && r.then !== 'backlog';
+    waiting = keep || r.fail ? name : null; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS;
+    return keep;
+  };
   // 기다리는 중 이어서 한 말 — 이동할 번호를 못 찾았으면(fail) 알리기만 하고 계속 기다린다
   const follow = (text, extra = {}) => {
     const r = parseFollow(text, COMMANDS, listen, { anywhere: true });
     if (waitMode === 'backlog') { // 번호만 받는다
       if (!r.goto) { if (misses++ < 3) send({ type: 'miss', text: text.slice(0, 40) }); return false; }
-      send({ type: 'call', name: waiting, pick: r.goto, follow: true, text, ...extra });
-      waiting = null; waitMode = null;
+      const name = waiting;
+      keepAfter(name, {});
+      send({ type: 'call', name, pick: r.goto, keep: true, follow: true, text, ...extra });
       return true;
     }
-    if (r.fail) { send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra }); return false; }
+    if (r.fail) { send({ type: 'call', name: waiting, ...r, keep: keepAfter(waiting, r), follow: true, text, ...extra }); return false; }
     // 부른 뒤 한 말인데 못 알아들음 — 로그로만. 창이 오래 떠 있으면 평소 대화가 쌓여 한 번에 3줄 · 40자까지
     if (!r.goto && !r.then) { if (misses++ < 3) send({ type: 'miss', text: text.slice(0, 40) }); return false; }
-    send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra });
-    waiting = null;
+    const name = waiting;
+    send({ type: 'call', name, ...r, keep: keepAfter(name, r), follow: true, text, ...extra });
     return true;
   };
   // 말하는 도중 미리 인식: 말이 끝나길 기다리지 않고 '헤이 + 이름' 이 들리면 바로 창을 띄운다.
@@ -147,16 +154,16 @@ async function listen() {
         // 이름과 붙어 적힌 뒷말(맥プリッス)은 호출 찾기가 글자 단위로 떼어 준다. 부른 말이 안 적혔으면 이어서 한 말로 본다
         const h = findCalls(text, names, COMMANDS, listen)[0];
         if (h && (h.goto || h.then || h.fail)) {
-          send({ type: 'call', name: waiting, goto: h.goto, then: h.then, fail: h.fail, follow: true, early: true, text });
-          if (!h.fail) waiting = null;
+          const name = waiting;
+          send({ type: 'call', name, goto: h.goto, then: h.then, fail: h.fail, keep: keepAfter(name, h), follow: true, early: true, text });
         } else if (!h) follow(text, { early: true }); // 부른 말만 있는 조각은 이미 처리했다 — 못 알아들었다고 남기지 않는다
         continue;
       }
       const hits = findCalls(text, names, COMMANDS, listen);
       for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
-        const wait = !h.goto && !h.then;
-        waiting = wait ? h.name : null; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS;
-        send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, text });
+        const wait = !h.goto && !h.then && !h.fail;
+        const keep = wait ? (waiting = h.name, waitMode = null, misses = 0, waitUntil = Date.now() + WAIT_MS, false) : keepAfter(h.name, h);
+        send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, keep, text });
       }
       if (hits.length) continue;
       if (waiting !== null) { follow(text); continue; } // 명령이 아닌 말은 넘기고 계속 기다린다

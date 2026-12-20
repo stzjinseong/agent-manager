@@ -161,7 +161,7 @@ export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }
   function resume(id) { pausedBy.delete(id); if (!pausedBy.size) child?.send({ type: 'resume' }); }
 
   function cancelWait() { child?.send({ type: 'cancelWait' }); }
-  function waitFor(mode, ms) { child?.send({ type: 'waitFor', mode, ms }); }
+  function waitFor(mode, ms, name) { child?.send({ type: 'waitFor', mode, ms, name }); }
   function configure(next) {
     const relang = child && next.lang && next.lang !== cfg.lang; // 인식 언어는 모델을 띄울 때 정해져 다시 띄운다
     cfg = { ...cfg, ...next };

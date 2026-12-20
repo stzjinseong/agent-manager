@@ -4404,6 +4404,7 @@ function vcHtml() {
       ${field('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}
       ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('듣는 중 · 실행 · 실패를 소리로'))}</label>`)}
       ${field('OS 알림', `<label class="vc-sound"><input type="checkbox" id="vc-notify"${state.voice?.call?.notify !== false ? ' checked' : ''}> ${esc(_t('다른 앱을 보고 있어도 결과를 알림으로'))}</label>`)}
+      ${state.voice?.call?.notify !== false ? `<span></span><div class="vc-ntf"><button type="button" class="vc-btn" data-vc="notifyTest">${esc(_t('알림 시험'))}</button><button type="button" class="vc-btn" data-vc="notifySettings">${esc(_t('알림 설정 열기'))}</button><small>${esc(_t(IS_MAC ? '안 뜨면 알림 설정에서 "Claude 키우기" 를 켜 주세요' : '안 뜨면 알림 설정에서 "Windows PowerShell" 을 켜 주세요'))}</small></div>` : ''}
     </div>
     <div class="vc-foot"><small>${esc(_t('쉼표로 여러 개 · 영문 표기도 함께 넣으면 더 잘 알아들어요'))}</small><button type="button" class="vc-link" data-vc="uninstall">${esc(_t('지우기'))}</button></div>` : '';
   return `<div class="pop-h vc-head"><span>${_t('음성 호출')}</span><span class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</span>
@@ -4431,6 +4432,7 @@ async function vcAct(op) {
     else if (r?.error) toast(_t(VC_ERR[r.error] || VC_ERR.install), 6000);
     return;
   }
+  if (op === 'notifyTest' || op === 'notifySettings') { api('/api/voicecall', { op }); return; }
   if (op === 'uninstall' && !confirm(_t('음성 호출을 끄고 내려받은 엔진 · 모델을 지울까요?'))) return;
   const r = await api('/api/voicecall', { op });
   if (r && !r.error) { state.voiceCall = r; vcPaint(); }
@@ -4547,24 +4549,29 @@ function vcCmd(cmd, id = null, error = null) {
   toast(`🎙 ${_t(cmd === 'full' ? '크게 보기' : '원래 크기로')}`, 1800);
 }
 // 번호로 옮긴 워커에서 받아쓰기 — 서버는 화면의 카드 순서를 모르므로 화면이 그 워커를 골라 켠다(🎤 와 같은 길)
-async function vcListenOn(id) {
+async function vcListenOn(id, name = '') {
   if (!chatOpen) setChatOpen(true);
-  const r = await api('/api/voice', { id, action: 'toggle', cue: true });
+  const r = await api('/api/voice', { id, action: 'toggle', cue: true, name });
   if (r?.rec) window.dictation?.follow(id);
   else toast(_t('음성 호출을 받았지만 녹음을 시작하지 못했어요'), 4000);
 }
+// keep: 명령을 마친 뒤에도 듣기가 이어진다(5초) — '듣고 있어요' 창을 닫지 않고, 닫혀 있었으면 연다
 function onVoiceCall(m) {
+  vcOnCall(m);
+  if (m.keep) vcWait(true, m.name);
+}
+function vcOnCall(m) {
   if (m.waitEnd) { vcBacklogOpen(false); return vcWait(false); }
   if (m.wait) return vcWait(true, m.name);
   if (m.fail === 'nomove') return toast(`🎙 ${_t('이동할 워커를 못 알아들었어요. 번호로 말해 주세요 (예: 2번)')}`, 4000); // 창은 그대로 — 다시 말하면 된다
-  vcWait(false);
+  if (!m.keep) vcWait(false);
   if (m.error === 'notarget') return toast(`🎙 ${_t('열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요')}`, 4000);
   if (m.goto) {
     const w = vcWorkers()[m.goto - 1];
     if (!w) { const t = _t('{n}번 워커가 없어요').replace('{n}', m.goto); vcFeedback(false, t); return toast(`🎙 ${t}`, 2500); }
     if (selected !== w.id) select(w.id);
     toast(`🎙 ${m.goto}. ${w.name || w.id}`, 1800);
-    if (m.then === 'listen') vcListenOn(w.id); // 녹음이 켜지면 서버가 알린다
+    if (m.then === 'listen') vcListenOn(w.id, m.name); // 녹음이 켜지면 서버가 알린다
     else if (m.then === 'clear') vcCmd('clear', w.id);
     else if (m.then === 'backlog') vcCmd('backlog', w.id);
     else { if (m.then) vcCmd(m.then); vcFeedback(true, `${m.goto}. ${w.name || w.id}${m.then ? ` · ${_t(m.then === 'full' ? '크게 보기' : '원래 크기로')}` : ''}`); }
@@ -4633,6 +4640,7 @@ keysPop.addEventListener('change', async (e) => {
   if (!key) return;
   const r = await api('/api/voicecall', { op: key, on: e.target.checked });
   if (r && !r.error) state.voice = { ...state.voice, call: { ...state.voice?.call, [key]: e.target.checked } };
+  if (key === 'notify') vcPaint(); // 알림 시험 · 설정 열기 줄을 켜고 끈다
 });
 keysPop.addEventListener('focusout', (e) => {
   if (e.target.id === 'voice-end') saveVoiceEnd(e.target);

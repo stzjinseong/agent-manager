@@ -59,7 +59,10 @@ await until(() => ev(`state.voice?.call?.name === '맥북, macbook'`), 3000);
 // 꺼져 있으면 입력칸 없이 제목 · 상태 · 스위치만
 T.eq('꺼짐: 입력칸 없음, 스위치만', await ev(`(() => { if (keysPop.hidden) setKeysPop(true); document.activeElement?.blur(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: false }; vcPaint(); const b = document.querySelector('#vc-box'); return [!b.querySelector('input'), b.querySelector('.vc-switch')?.getAttribute('aria-checked')]; })()`), [true, 'false']);
 T.eq('켜짐: 이름 · 녹음 단어 · 끝 단어 · 알림음 · OS 알림', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true, running: true }; vcPaint(); return ['#vc-name', '#vc-listen', '#voice-end', '#vc-sound', '#vc-notify'].every((q) => document.querySelector('#vc-box ' + q)); })()`), true);
+T.eq('OS 알림 켜짐: 알림 시험 · 알림 설정 열기 · 안내', await ev(`(() => { const n = document.querySelector('#vc-box .vc-ntf'); return n ? [...n.querySelectorAll('[data-vc]')].map((x) => x.dataset.vc).join(',') + '|' + n.querySelector('small').textContent.includes(IS_MAC ? 'Claude 키우기' : 'Windows PowerShell') : null; })()`), 'notifyTest,notifySettings|true');
+await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-settings-notify.png`);
 await ev(`document.querySelector('#vc-notify').click(); 1`);
+T.eq('OS 알림 끄면 그 줄 숨김', await until(() => ev(`!document.querySelector('#vc-box .vc-ntf')`), 2000), true);
 T.eq('OS 알림 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.notify === false, 3000)), true);
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-settings.png`);
 // 호출 알림을 받은 화면
@@ -146,12 +149,32 @@ await ev(`select(${JSON.stringify(id)}); 1`);
 await sleep(400);
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlog', n: 2, ms: 4000 }); 1`);
 T.eq('백로그 창 열림', await until(() => ev(`!document.querySelector('#cv-memo-pop').hidden`), 2000), true);
+T.eq('번호가 보임(끌기 손잡이처럼 투명하지 않음)', await ev(`[...document.querySelectorAll('#cv-memo-pop .memos li[data-id]')].map((li) => { const b = getComputedStyle(li, '::before'); return b.opacity + '/' + b.transform; }).join(',')`), '1/none,1/none');
 T.eq('항목에 번호', await ev(`[...document.querySelectorAll('#cv-memo-pop .memos li[data-id]')].map((li) => getComputedStyle(li, '::before').content).join(',') + (document.querySelector('#cv-memo-pop').classList.contains('vc-num') ? ' on' : '')`), 'counter(vcn),counter(vcn) on'); // 크롬은 counter() 를 숫자로 풀어 주지 않는다
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-backlog.png`);
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlogSent', n: 1 }); 1`);
 T.eq('보낸 뒤 창 닫힘 · 번호 없앰', await ev(`document.querySelector('#cv-memo-pop').hidden && !document.querySelector('#cv-memo-pop').classList.contains('vc-num')`), true);
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlog', empty: true }); 1`);
 T.eq('비어 있으면 창을 열지 않음', await ev(`document.querySelector('#cv-memo-pop').hidden`), true);
+// 명령 뒤에도 듣기가 이어지면(keep) '듣고 있어요' 창을 닫지 않는다
+await ev(`vcWait(false); onVoiceCall({ wait: true, name: '' }); 1`);
+await until(() => ev(`vcWaiting()`), 2000);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'full', keep: true, name: '' }); 1`);
+await sleep(100);
+T.eq('keep: 크게 뒤에도 창 유지', await ev(`vcWaiting() && document.querySelector('#term-wrap').classList.contains('full')`), true);
+await ev(`onVoiceCall({ goto: 1, then: null, keep: true, name: '' }); 1`);
+await sleep(100);
+T.eq('keep: 번호 이동 뒤에도 창 유지', await ev(`vcWaiting()`), true);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'unfull' }); 1`);
+T.eq('keep 이 없으면 닫힘', await ev(`vcWaiting()`), false);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlog', n: 1, ms: 4000 }); 1`);
+await until(() => ev(`!document.querySelector('#cv-memo-pop').hidden`), 2000);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlogSent', n: 1, keep: true, name: '' }); 1`);
+T.eq('백로그를 보낸 뒤 듣기 창이 다시 열림', await until(() => ev(`vcWaiting() && document.querySelector('#cv-memo-pop').hidden`), 2000), true);
+await ev(`onVoiceCall({ wait: true, again: true, name: '' }); 1`);
+T.eq('받아쓰기 · 백로그가 끝난 뒤(again) 창 열림', await until(() => ev(`vcWaiting()`), 2000), true);
+await ev(`onVoiceCall({ waitEnd: true }); 1`);
+T.eq('5초가 지나면(waitEnd) 닫힘', await ev(`vcWaiting()`), false);
 // 띵 소리 켜기/끄기
 await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
 T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);

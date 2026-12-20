@@ -92,6 +92,11 @@ function macNotifier() {
     return (notifierReady = true);
   } catch { return (notifierReady = false); }
 }
+// 알림이 안 뜰 때 바로 고치게 OS 의 알림 설정 화면을 연다(맥: 'Claude 키우기', 윈도우: 'Windows PowerShell' 항목)
+export function openNotifySettings() {
+  if (process.platform === 'darwin') execFile('open', ['x-apple.systempreferences:com.apple.Notifications-Settings.extension'], () => {});
+  else if (process.platform === 'win32') execFile('explorer.exe', ['ms-settings:notifications'], () => {});
+}
 let seq = 0;
 export function notify(text, title = TITLE) {
   if (process.platform === 'darwin') {
