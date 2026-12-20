@@ -715,6 +715,8 @@ const EN = {
   '듣는 중 · 실행 · 실패를 소리로': 'Sounds for listening, done and failed',
   '다른 앱을 보고 있어도 결과를 알림으로': 'Show results as notifications even in other apps',
   '알림 시험': 'Test notification',
+  '쓰는 법': 'How to use',
+  '창이 떠 있을 때 아래 말을 해요': 'While it is open, say one of these',
   '알림 설정 열기': 'Open notification settings',
   '안 뜨면 알림 설정에서 "Claude 키우기" 를 켜 주세요': 'Not showing? Turn on "Claude 키우기" in notification settings',
   '안 뜨면 알림 설정에서 "Windows PowerShell" 을 켜 주세요': 'Not showing? Turn on "Windows PowerShell" in notification settings',

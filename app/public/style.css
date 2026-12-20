@@ -1802,7 +1802,15 @@ html.i18n-pending body { visibility: hidden; }
 /* 전송·개행 키 항목: 서버 종료 창 버튼(.power-act)처럼 테두리·바탕으로 창 배경과 구분 */
 .keys-pop { gap: 4px; }
 /* 전송·개행 키 창 아래 단축키 안내 — 읽을거리라 버튼처럼 보이지 않게 작고 흐리게 */
-.keys-pop:has(.keys-guide) { width: min(480px, calc(100vw - 16px)); }
+.keys-pop:has(.keys-guide), .keys-pop:has(.vc-how) { width: min(600px, calc(100vw - 16px)); }
+.vc-words { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.vc-w { display: grid; gap: 3px; }
+.vc-how { display: grid; gap: 4px; margin-top: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); line-height: 1.5; }
+.vc-how-h { color: var(--text); font-weight: 600; font-size: 12px; }
+.vc-how b { color: var(--text); font-weight: 600; }
+.vc-how-rows { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; padding-left: 14px; }
+.vc-how-rows span:first-child, .vc-how-rows span:nth-child(odd) { white-space: nowrap; }
+.vc-how-note { color: var(--dim); font-size: 11.5px; }
 .vc { display: grid; gap: 6px; padding: 2px 10px 8px; font-size: 12px; color: var(--text-2); }
 .vc p { margin: 0; line-height: 1.5; }
 .vc code { font-size: 11px; word-break: break-all; }

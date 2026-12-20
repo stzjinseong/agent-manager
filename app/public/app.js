@@ -4398,18 +4398,41 @@ function vcHtml() {
   const status = on ? (vc.running ? `${_t('듣는 중')}${vc.device ? ` · ${vc.device}` : ''}` : _t('시작하는 중…')) : _t('꺼짐');
   const field = (label, html) => `<span class="vc-l">${esc(_t(label))}</span>${html}`;
   const input = (id, value, max, ph = '') => `<input type="text" id="${id}" value="${esc(value)}" maxlength="${max}" spellcheck="false" placeholder="${esc(ph)}">`;
+  const word = (label, html) => `<label class="vc-w"><span class="vc-l">${esc(_t(label))}</span>${html}</label>`;
   const form = on ? `<div class="vc-form">
-      ${field('이름', input('vc-name', name, 80, _t('비우면 "헤이" 만으로 불러요')))}
-      ${field('녹음 단어', input('vc-listen', vcListenWords().join(', '), 120))}
-      ${field('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}
+      <div class="vc-words">${word('이름', input('vc-name', name, 80, _t('비우면 "헤이" 만으로 불러요')))}${word('녹음 단어', input('vc-listen', vcListenWords().join(', '), 120))}${word('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}</div>
       ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('듣는 중 · 실행 · 실패를 소리로'))}</label>`)}
       ${field('OS 알림', `<label class="vc-sound"><input type="checkbox" id="vc-notify"${state.voice?.call?.notify !== false ? ' checked' : ''}> ${esc(_t('다른 앱을 보고 있어도 결과를 알림으로'))}</label>`)}
       ${state.voice?.call?.notify !== false ? `<span></span><div class="vc-ntf"><button type="button" class="vc-btn" data-vc="notifyTest">${esc(_t('알림 시험'))}</button><button type="button" class="vc-btn" data-vc="notifySettings">${esc(_t('알림 설정 열기'))}</button><small>${esc(_t(IS_MAC ? '안 뜨면 알림 설정에서 "Claude 키우기" 를 켜 주세요' : '안 뜨면 알림 설정에서 "Windows PowerShell" 을 켜 주세요'))}</small></div>` : ''}
     </div>
     <div class="vc-foot"><small>${esc(_t('쉼표로 여러 개 · 영문 표기도 함께 넣으면 더 잘 알아들어요'))}</small><button type="button" class="vc-link" data-vc="uninstall">${esc(_t('지우기'))}</button></div>` : '';
+  const howTo = on ? vcHowToHtml() : '';
   return `<div class="pop-h vc-head"><span>${_t('음성 호출')}</span><span class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</span>
       <button type="button" class="vc-switch" role="switch" aria-checked="${on}" aria-label="${esc(_t('음성 호출'))}" data-vc="${on ? 'disable' : 'enable'}"><i></i></button></div>
-    <div class="vc">${err}${form}</div>`;
+    <div class="vc">${err}${form}${howTo}</div>`;
+}
+// 쓰는 법 — 지금 설정한 이름 · 녹음 단어 · 끝 단어로 보여 준다
+function vcHowToHtml() {
+  const en = LANG === 'en', name = vcNameWord(), call = `${en ? 'Hey' : '헤이'}${name ? `, ${name}` : ''}`, listen = vcListenWord(), end = vcEndWord();
+  const q = (s) => `<b>"${esc(s)}"</b>`;
+  const rows = en ? [
+    [q(listen), `Type by voice. Say ${q(end)} at the end to send, or ${q('backlog')} to save it to Backlog instead`],
+    [`${q('bigger')} / ${q('smaller')}`, 'Make the screen big / normal'],
+    [q('number 2'), 'Open worker 2'],
+    [q('backlog'), 'Show the Backlog. Say a number to send that item'],
+    [q('clear session'), 'Start a fresh conversation (/clear)'],
+  ] : [
+    [q(listen), `말로 받아 적어요. 끝에 ${q(end)} 하면 보내고, ${q('백로그')} 하면 Backlog 에 넣어요`],
+    [`${q('크게')} / ${q('작게')}`, '화면을 크게 / 원래대로'],
+    [q('2번'), '2번 워커를 열어요'],
+    [q('백로그'), 'Backlog 를 보여 줘요. 번호를 말하면 그 글을 보내요'],
+    [q('세션 클리어'), '대화를 새로 시작해요 (/clear)'],
+  ];
+  return `<div class="vc-how"><div class="vc-how-h">${esc(_t('쓰는 법'))}</div>
+    <p>1. ${en ? `Say ${q(call)}, a "Listening" box appears` : `${q(call)} 라고 부르면 "듣고 있어요" 창이 떠요`}</p>
+    <p>2. ${esc(_t('창이 떠 있을 때 아래 말을 해요'))}</p>
+    <div class="vc-how-rows">${rows.map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('')}</div>
+    <p class="vc-how-note">${en ? `After a command you can keep talking for 5 seconds without calling again. You can also say it all at once: ${q(`${call}, number 1, ${listen}`)}` : `명령 뒤 5초 동안은 다시 부르지 않고 이어서 말해도 돼요. 한 번에 ${q(`${call}, 1번 ${listen}`)} 처럼 말해도 돼요`}</p></div>`;
 }
 function vcPaint() {
   const box = keysPop.hidden ? null : keysPop.querySelector('#vc-box');

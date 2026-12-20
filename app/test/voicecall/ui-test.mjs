@@ -61,6 +61,9 @@ T.eq('꺼짐: 입력칸 없음, 스위치만', await ev(`(() => { if (keysPop.hi
 T.eq('켜짐: 이름 · 녹음 단어 · 끝 단어 · 알림음 · OS 알림', await ev(`(() => { state.voiceCall = { ...state.voiceCall, installed: true, enabled: true, running: true }; vcPaint(); return ['#vc-name', '#vc-listen', '#voice-end', '#vc-sound', '#vc-notify'].every((q) => document.querySelector('#vc-box ' + q)); })()`), true);
 T.eq('OS 알림 켜짐: 알림 시험 · 알림 설정 열기 · 안내', await ev(`(() => { const n = document.querySelector('#vc-box .vc-ntf'); return n ? [...n.querySelectorAll('[data-vc]')].map((x) => x.dataset.vc).join(',') + '|' + n.querySelector('small').textContent.includes(IS_MAC ? 'Claude 키우기' : 'Windows PowerShell') : null; })()`), 'notifyTest,notifySettings|true');
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-settings-notify.png`);
+T.eq('이름 · 녹음 단어 · 끝 단어가 한 줄', await ev(`new Set(['#vc-name', '#vc-listen', '#voice-end'].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().top))).size`), 1);
+T.eq('쓰는 법: 지금 이름 · 녹음 단어 · 끝 단어로', await ev(`(() => { const t = document.querySelector('#vc-box .vc-how')?.textContent || ''; return t.includes('"헤이, 맥북" 라고 부르면') && t.includes('"받아써"') && t.includes('끝에 "오버" 하면 보내고') && t.includes('"세션 클리어"'); })()`), true);
+T.eq('메뉴가 넓어짐(600px)', await ev(`Math.round(keysPop.getBoundingClientRect().width)`), 600);
 await ev(`document.querySelector('#vc-notify').click(); 1`);
 T.eq('OS 알림 끄면 그 줄 숨김', await until(() => ev(`!document.querySelector('#vc-box .vc-ntf')`), 2000), true);
 T.eq('OS 알림 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.notify === false, 3000)), true);
