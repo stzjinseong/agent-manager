@@ -135,6 +135,7 @@ export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }
       if (m.type === 'error') set({ error: 'listen' });
       if (m.type === 'near') log(`[voicecall] 이름은 들렸지만 호출로 보지 않음: "${m.text}"`);
       if (m.type === 'level') return onLevel?.(m.v);
+      if (m.type === 'waitEnd') { log('[voicecall] 5초 동안 명령이 없어 듣기를 닫음'); return onCall?.({ waitEnd: true }); }
       if (m.type === 'miss') log(`[voicecall] 기다리는 중 알아듣지 못함: "${m.text}"`);
     });
     child.on('exit', (code) => {

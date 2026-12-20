@@ -21,7 +21,7 @@ import { createScheduler, cleanSchedule, nextRunOf } from './schedule.js';
 import * as directives from './directives.js';
 import { cleanVoice, voiceEndCut } from './voicewords.js';
 import { createVoiceCall } from './voicecall/index.js';
-import { playCue, warmCue } from './voicecall/cue.js';
+import { playCue, warmCue, notify } from './voicecall/cue.js';
 import * as links from './links.js';
 import { L } from './cli-lang.js';
 import { createUpdates } from './updates.js';
@@ -848,23 +848,45 @@ function voiceTarget() {
 }
 let voiceCallChain = Promise.resolve();
 function onVoiceCall(m) { voiceCallChain = voiceCallChain.then(() => runVoiceCall(m)).catch(() => {}); } // 붙어 온 호출을 차례로
+// 결과를 소리(듣는 중 · 됐음 · 못 함)와 OS 알림으로 — 다른 앱을 보고 있어도 알 수 있게
+const VC_MSG = {
+  ko: { wait: '듣고 있어요 · {say}', full: '크게 보기', unfull: '원래 크기로', rec: '녹음 시작 · 끝에 "{end}" 라고 말하면 전송', clear: '세션을 비웠어요 (/clear)', clearFail: '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없어요', notarget: '열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요', nomove: '이동할 워커를 못 알아들었어요. 번호로 말해 주세요', recFail: '녹음을 시작하지 못했어요', noscreen: '열린 화면이 없어 이동할 수 없어요' },
+  en: { wait: 'Listening · {say}', full: 'Bigger', unfull: 'Normal size', rec: 'Recording · say "{end}" at the end to send', clear: 'Session cleared (/clear)', clearFail: 'Could not clear the session. The CLI cannot take input', notarget: 'No worker is open. Open one and call again', nomove: 'Could not tell which worker. Say its number', recFail: 'Could not start recording', noscreen: 'No open screen to move' },
+};
+let voiceFbLast = { text: '', at: 0 };
+function voiceFeedback(kind, key, vars = {}, w = null) {
+  const c = config.voice.call, lang = c.lang === 'en' ? 'en' : 'ko';
+  if (c.sound) playCue(kind);
+  const pick = (ws) => (lang === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
+  const v = { end: pick(config.voice.endWords || []), say: [pick(c.listen || []), ...(lang === 'en' ? ['bigger', 'smaller', 'clear session'] : ['크게', '작게', '세션 클리어'])].join(' / '), ...vars };
+  const text = (VC_MSG[lang][key] || key).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
+  const who = pick(String(c.name || '').split(',').map((x) => x.trim()).filter(Boolean)), body = `${w ? `${w.name} · ` : ''}${text}`;
+  const watching = [...sockets].some((ws) => ws.readyState === 1 && ws.active); // 클로드 키우기 탭을 보고 있으면 화면 안에 이미 보인다
+  console.log(`[voicecall] 결과(${kind}): ${body}${c.notify && watching ? ' (탭을 보고 있어 OS 알림 안 띄움)' : ''}`);
+  if (c.notify && !watching) notify(body, `🎙 ${who || 'Claude 키우기'}`);
+}
 async function runVoiceCall(m) {
-  if (m.fail) return broadcast({ type: 'voiceCall', fail: m.fail });
+  if (m.waitEnd) return broadcast({ type: 'voiceCall', waitEnd: true });
+  if (m.fail) { voiceFeedback('fail', 'nomove'); return broadcast({ type: 'voiceCall', fail: m.fail }); }
   // 이름만 불렀다 — 받아쓰기는 켜지 않고, 듣고 있다는 표시만 하며 다음 말(명령 · 녹음 단어 · 번호)을 기다린다
-  if (m.wait) { if (config.voice.call.sound) playCue(); return broadcast({ type: 'voiceCall', wait: true, name: m.name }); }
-  // 번호 이동은 화면이 카드 순서로 워커를 찾는다 — 이어진 동작(받아쓰기 · 크게 보기)도 화면이 그 워커에서 한다
-  if (m.goto) return broadcast({ type: 'voiceCall', goto: m.goto, then: m.then || null });
+  if (m.wait) { voiceFeedback('call', 'wait'); return broadcast({ type: 'voiceCall', wait: true, name: m.name }); }
+  // 번호 이동은 화면이 카드 순서로 워커를 찾는다 — 이어진 동작(받아쓰기 · 크게 보기)도 화면이 그 워커에서 하고 결과를 알려 준다(op feedback)
+  if (m.goto) {
+    if (![...sockets].some((ws) => ws.readyState === 1)) return voiceFeedback('fail', 'noscreen');
+    return broadcast({ type: 'voiceCall', goto: m.goto, then: m.then || null });
+  }
   const w = voiceTarget();
-  if (!w) return broadcast({ type: 'voiceCall', error: 'notarget' });
+  if (!w) { voiceFeedback('fail', 'notarget'); return broadcast({ type: 'voiceCall', error: 'notarget' }); }
   if (m.then === 'clear') { // 세션 클리어 — 채팅에서 /clear 를 보낸 것과 같다
     const r = await sendNow(w, '/clear', { fromChat: true });
+    voiceFeedback(r.rejected ? 'fail' : 'ok', r.rejected ? 'clearFail' : 'clear', {}, w);
     return broadcast({ type: 'voiceCall', id: w.id, cmd: 'clear', error: r.rejected || null });
   }
-  if (m.then && m.then !== 'listen') return broadcast({ type: 'voiceCall', id: w.id, cmd: m.then });
+  if (m.then && m.then !== 'listen') { voiceFeedback('ok', m.then, {}, w); return broadcast({ type: 'voiceCall', id: w.id, cmd: m.then }); }
   if (voiceBusy.has(w.id) || (await voiceRecording(w))) return;
   broadcast({ type: 'voiceCall', id: w.id, listen: true });
   const r = await voiceToggle(w);
-  if (r.rec && config.voice.call.sound) playCue();
+  voiceFeedback(r.rec ? 'ok' : 'fail', r.rec ? 'rec' : 'recFail', {}, w);
   broadcast({ type: 'voiceCall', id: w.id, rec: Boolean(r.rec), error: r.error || null });
 }
 async function waitVoice(w, want, ms) {
@@ -2993,6 +3015,15 @@ const server = http.createServer(async (req, res) => {
     if (body.op === 'cancelWait') { voiceCall.cancelWait(); broadcast({ type: 'voiceCall', waitEnd: true }); return json(res, 200, { ok: true }); }
     if (body.op === 'listen') { save({ listen: String(body.words || '').split(',').map((x) => x.trim()).filter(Boolean) }); return json(res, 200, { ...voiceCall.public(), listen: config.voice.call.listen }); }
     if (body.op === 'lang') { if ((body.lang === 'en' ? 'en' : 'ko') !== config.voice.call.lang) save({ lang: body.lang }); return json(res, 200, { lang: config.voice.call.lang }); } // 화면 언어를 따라 인식한다
+    if (body.op === 'notify') { save({ notify: Boolean(body.on) }); return json(res, 200, voiceCall.public()); }
+    // 화면이 번호 이동 등 말로 시킨 일을 마치고 결과를 알린다 — 소리 · OS 알림은 서버가 낸다
+    // 탭이 여러 개면 탭마다 같은 결과를 알려 온다 — 2초 안의 같은 글은 한 번만
+    if (body.op === 'feedback') {
+      const text = String(body.text || '').slice(0, 120);
+      if (text !== voiceFbLast.text || Date.now() - voiceFbLast.at > 2000) voiceFeedback(body.ok ? 'ok' : 'fail', text);
+      voiceFbLast = { text, at: Date.now() };
+      return json(res, 200, { ok: true });
+    }
     if (body.op === 'sound') { save({ sound: Boolean(body.on) }); return json(res, 200, voiceCall.public()); }
     if (body.op === 'uninstall') { voiceCall.uninstall(); save({ enabled: false }); return json(res, 200, voiceCall.public()); }
     return json(res, 400, { error: 'op' });
@@ -3014,7 +3045,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { rec: false, text: v.text });
     }
     const r = await voiceToggle(w);
-    if (r.rec && body.cue && config.voice.call.sound) playCue(); // 말로 번호 이동 뒤 받아쓰기를 켤 때(화면이 부른다)
+    if (body.cue) voiceFeedback(r.rec ? 'ok' : 'fail', r.rec ? 'rec' : 'recFail', {}, w); // 말로 번호 이동 뒤 받아쓰기를 켤 때(화면이 부른다)
     return json(res, r.error ? 409 : 200, r);
   }
   if (req.method === 'POST' && p === '/api/themes') {
@@ -3257,6 +3288,7 @@ wss.on('connection', (ws) => {
   ws.on('message', (raw) => {
     let msg; try { msg = JSON.parse(raw); } catch { return; }
     if (msg.type === 'detach') { ws.sel = null; return; } // 상세를 닫았다 — 음성 호출이 이 탭을 '연 워커'로 보지 않게
+    if (msg.type === 'active') { ws.active = Boolean(msg.on); return; } // 이 탭을 보고 있나 — 보고 있으면 음성 호출 OS 알림을 띄우지 않는다
     const w = workers.get(msg.id);
     if (!w) return;
     if (msg.type === 'input' && w.status !== 'exited') w.term.write(msg.data);

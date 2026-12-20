@@ -47,7 +47,7 @@ if (!DIR || !fs.existsSync(path.join(DIR, 'installed.json'))) {
 const wav = path.join(os.tmpdir(), 'am-voicecall-test.wav');
 if (process.platform === 'darwin') {
   const a = path.join(os.tmpdir(), 'am-vc.aiff');
-  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 3000]]']);
+  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 4000]] 헤이. [[slnc 8000]]']);
   execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', a, wav]);
 }
 const app = await startApp({ port: 7798, ptyPort: 7797, env: { AM_VOICE_DIR: DIR, AM_VOICE_TEST_WAV: wav } });
@@ -63,6 +63,8 @@ ws.send(JSON.stringify({ type: 'attach', id, snap: false }));
 
 await t.run('VC02 켜면 듣기 시작 → "헤이 맥북 리슨" 에 녹음 시작', async (ok) => {
   await app.post('/api/voicecall', { op: 'name', name: '맥북, macbook' });
+  await app.post('/api/voicecall', { op: 'sound', on: false }); // 시험 중 이 PC 에 소리 · 알림을 내지 않는다 — 결과는 server.log 로 본다
+  await app.post('/api/voicecall', { op: 'notify', on: false });
   const r = await app.post('/api/voicecall', { op: 'enable' });
   ok('켜짐', r.enabled === true, r);
   ok('듣기 프로세스 준비', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voiceCall?.running, 20_000)));
@@ -72,12 +74,19 @@ await t.run('VC02 켜면 듣기 시작 → "헤이 맥북 리슨" 에 녹음 시
   ok('CLI 녹음 시작', !!(await until(async () => (await app.post('/api/voice', { id, action: 'state' })).rec, 8000)));
   ok('녹음 시작 알림(rec)', !!(await until(() => seen.find((m) => m.rec && m.id === id), 5000)), seen);
   ok('server.log 에 호출 기록', app.output().includes('[voicecall] 호출: 맥북'));
+  ok('결과 알림: 듣는 중(call) · 녹음 시작(ok)', !!(await until(() => /결과\(call\): 듣고 있어요/.test(app.output()) && /결과\(ok\): .*녹음 시작/.test(app.output()), 5000)), app.output().split('\n').filter((l) => l.includes('결과(')).slice(-3));
 });
 await t.run('VC03 녹음 중엔 호출을 듣지 않고, 끝나면 다시 들음 → "크게" 명령', async (ok) => {
-  await sleep(3000);
+  ws.send(JSON.stringify({ type: 'active', on: true })); // 탭을 보고 있다 — OS 알림을 켜도 띄우지 않는다(시험 중 실제 알림이 뜨지 않게 켜기 전에 보낸다)
+  await sleep(200);
+  await app.post('/api/voicecall', { op: 'notify', on: true });
+  await sleep(2800);
   ok('녹음 중 두 번째 호출로 녹음이 끊기지 않음', (await app.post('/api/voice', { id, action: 'state' })).rec === true);
   await app.post('/api/voice', { id, action: 'cancel' });
   ok('명령 알림(full)', !!(await until(() => seen.find((m) => m.cmd === 'full' && m.id === id), 20_000)), seen);
+  ok('탭을 보고 있으면 OS 알림 안 띄움', !!(await until(() => /결과\(ok\): .*크게 보기 \(탭을 보고 있어 OS 알림 안 띄움\)/.test(app.output()), 3000)), app.output().split('\n').filter((l) => l.includes('결과(')).slice(-2));
+  await app.post('/api/voicecall', { op: 'notify', on: false });
+  ws.send(JSON.stringify({ type: 'active', on: false }));
 });
 await t.run('VC05 이름만 부르면 받아쓰기 없이 명령 대기 → 이어서 "작게 해"', async (ok) => {
   const from = seen.length; // 앞 단계에서 받은 알림은 보지 않는다
@@ -94,6 +103,7 @@ await t.run('VC06 "헤이 맥북 2번으로" → 워커 번호 이동 명령', a
 await t.run('VC07 열어 둔 워커가 없으면 받아쓰기를 켜지 않음', async (ok) => {
   ws.send(JSON.stringify({ type: 'detach' }));
   ok('알림(notarget)', !!(await until(() => seen.find((m) => m.error === 'notarget'), 20_000)), seen.slice(-3));
+  ok('결과 알림: 실패(fail)', /결과\(fail\): 열어 둔 워커가 없어요/.test(app.output()), app.output().split('\n').filter((l) => l.includes('결과(')).slice(-2));
   ok('CLI 녹음 안 켜짐', (await app.post('/api/voice', { id, action: 'state' })).rec === false);
 });
 await t.run('VC08 이름을 비우면 "헤이" 만으로 부르고, 기다리는 동안 이어서 한 말 · 소리 크기를 받는다', async (ok) => {
@@ -109,7 +119,17 @@ await t.run('VC09 "세션 클리어" → 열어 둔 워커에 /clear', async (ok
   const c = await until(() => after().find((m) => m.cmd === 'clear' && m.id === id), 25_000);
   ok('세션 클리어 알림', !!c, after());
   ok('CLI 가 받음(거절 없음)', c && !c.error, c);
+  ok('결과 알림: 세션 클리어(ok)', !!(await until(() => /결과\(ok\): .*세션을 비웠어요/.test(app.output()), 5000)));
   ok('새 세션으로 바뀜(/clear 실행)', !!(await until(async () => { const n = (await app.worker(id)).sessionId; return n && n !== sid; }, 15_000)), [sid, (await app.worker(id)).sessionId]);
+});
+await t.run('VC10 부른 뒤 5초 동안 말이 없으면 듣기를 닫는다', async (ok) => {
+  const from = seen.length, after = () => seen.slice(from);
+  const w = await until(() => after().find((m) => m.wait), 20_000);
+  ok('명령 대기(wait)', !!w, after());
+  const t0 = Date.now(), end = await until(() => after().find((m) => m.waitEnd), 9000);
+  ok('닫힘 알림(waitEnd)', !!end, after());
+  ok('5초쯤 뒤에 닫힘', end && Date.now() - t0 >= 3500, Date.now() - t0);
+  ok('server.log 기록', app.output().includes('5초 동안 명령이 없어 듣기를 닫음'));
 });
 await t.run('VC04 끄면 듣기 프로세스 종료', async (ok) => {
   await app.post('/api/voicecall', { op: 'disable' });

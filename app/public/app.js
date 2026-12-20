@@ -1160,9 +1160,19 @@ addEventListener('focus', () => syncPtySize(true));
 
 // ---------- 통신 ----------
 function send(msg) { if (ws?.readyState === 1) ws.send(JSON.stringify(msg)); }
+// 이 탭을 지금 보고 있나(앞 탭 + 창 활성) — 보고 있으면 음성 호출 결과를 OS 알림으로 띄우지 않는다(화면 안에 이미 보인다)
+let activeSent = null;
+function sendActive(force = false) {
+  const on = document.visibilityState === 'visible' && document.hasFocus();
+  if (!force && on === activeSent) return;
+  activeSent = on;
+  send({ type: 'active', on });
+}
+for (const ev of ['focus', 'blur']) addEventListener(ev, () => sendActive());
+document.addEventListener('visibilitychange', () => sendActive());
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); // https 로 열었으면 wss 여야 브라우저가 막지 않는다
-  ws.onopen = () => { if (selected) { syncPtySize(true); send(attachMsg(selected)); } chatViewSent = ''; sendChatView(); cliAsked = 0; cliPeekCheck(); };
+  ws.onopen = () => { if (selected) { syncPtySize(true); send(attachMsg(selected)); } chatViewSent = ''; sendChatView(); cliAsked = 0; cliPeekCheck(); sendActive(true); };
   ws.onmessage = (e) => {
     const msg = JSON.parse(e.data);
     if (msg.type === 'state') {
@@ -4390,7 +4400,8 @@ function vcHtml() {
       ${field('이름', input('vc-name', name, 80, _t('비우면 "헤이" 만으로 불러요')))}
       ${field('녹음 단어', input('vc-listen', vcListenWords().join(', '), 120))}
       ${field('끝 단어', input('voice-end', (state.voice?.endWords || []).join(', '), 120, _t('비우면 끔')))}
-      ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('녹음이 켜지면 띵 소리'))}</label>`)}
+      ${field('알림음', `<label class="vc-sound"><input type="checkbox" id="vc-sound"${state.voice?.call?.sound !== false ? ' checked' : ''}> ${esc(_t('듣는 중 · 실행 · 실패를 소리로'))}</label>`)}
+      ${field('OS 알림', `<label class="vc-sound"><input type="checkbox" id="vc-notify"${state.voice?.call?.notify !== false ? ' checked' : ''}> ${esc(_t('다른 앱을 보고 있어도 결과를 알림으로'))}</label>`)}
     </div>
     <div class="vc-foot"><small>${esc(_t('쉼표로 여러 개 · 영문 표기도 함께 넣으면 더 잘 알아들어요'))}</small><button type="button" class="vc-link" data-vc="uninstall">${esc(_t('지우기'))}</button></div>` : '';
   return `<div class="pop-h vc-head"><span>${_t('음성 호출')}</span><span class="vc-st${on && vc.running ? ' on' : ''}"><i></i>${esc(status)}</span>
@@ -4434,7 +4445,7 @@ async function saveVcName(input) {
   if (r && !r.error) { state.voice = { ...state.voice, call: { ...state.voice?.call, name: r.name } }; state.voiceCall = r; toast(_t('호출 이름을 저장했어요'), 2500); }
 }
 // 호출이 들리면 서버가 알린다 — 녹음은 서버가 이미 켰다(탭이 없어도 된다). 여기서는 그 워커 화면을 열고 듣는 중 띠를 띄운다
-// 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고, 명령을 말하거나 Esc · ✕ 로 닫을 때까지 기다린다
+// 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고 기다린다. 명령 · Esc · ✕, 또는 5초 동안 말이 없으면(듣기 프로세스가 알림) 닫는다
 // 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
 const VC_SAY = {
   ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)']],
@@ -4470,7 +4481,7 @@ function vcWait(on, name = '') {
     <ul class="vw-say">${VC_SAY[LANG === 'en' ? 'en' : 'ko'].map(([say, does]) => `<li><b>"${esc(say ?? vcListenWord())}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
     <div class="vw-sub">${esc(_t('워커로 이동: "○번"'))}</div>
     <ol class="vw-workers">${vcWorkersHtml()}</ol>
-    <small>${esc(_t('명령을 말할 때까지 기다려요 · Esc 로 닫기'))}</small>`;
+    <small>${esc(_t('5초 안에 말해 주세요 · Esc 로 닫기'))}</small>`;
   requestAnimationFrame(() => { if (seq === vcWaitSeq) el.classList.add('on'); });
 }
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
@@ -4510,9 +4521,11 @@ window.addEventListener('keydown', (e) => {
 }, true);
 // 화면 명령. 세션 클리어는 서버가 보낸 뒤 알려 준다(cmd: 'clear') — 번호로 옮긴 뒤 이어서면 여기서 채팅처럼 보낸다(id)
 const VC_CLEAR_FAIL = '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없는 상태예요';
+// 말로 시킨 일을 화면이 마쳤을 때 — 소리 · OS 알림은 서버가 낸다(다른 앱을 보고 있어도 알게)
+const vcFeedback = (ok, text) => api('/api/voicecall', { op: 'feedback', ok, text });
 function vcCmd(cmd, id = null, error = null) {
   if (cmd === 'clear') {
-    if (id) api(`/api/workers/${id}/task`, { text: '/clear', mode: 'now' }).then((r) => toast(`🎙 ${_t(r?.rejected ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)')}`, 3000));
+    if (id) api(`/api/workers/${id}/task`, { text: '/clear', mode: 'now' }).then((r) => { const t = _t(r?.rejected ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)'); toast(`🎙 ${t}`, 3000); vcFeedback(!r?.rejected, t); });
     else toast(`🎙 ${_t(error ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)')}`, 3000);
     return;
   }
@@ -4534,11 +4547,12 @@ function onVoiceCall(m) {
   if (m.error === 'notarget') return toast(`🎙 ${_t('열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요')}`, 4000);
   if (m.goto) {
     const w = vcWorkers()[m.goto - 1];
-    if (!w) return toast(`🎙 ${_t('{n}번 워커가 없어요').replace('{n}', m.goto)}`, 2500);
+    if (!w) { const t = _t('{n}번 워커가 없어요').replace('{n}', m.goto); vcFeedback(false, t); return toast(`🎙 ${t}`, 2500); }
     if (selected !== w.id) select(w.id);
     toast(`🎙 ${m.goto}. ${w.name || w.id}`, 1800);
-    if (m.then === 'listen') vcListenOn(w.id);
-    else if (m.then) vcCmd(m.then, m.then === 'clear' ? w.id : null);
+    if (m.then === 'listen') vcListenOn(w.id); // 녹음이 켜지면 서버가 알린다
+    else if (m.then === 'clear') vcCmd('clear', w.id);
+    else { if (m.then) vcCmd(m.then); vcFeedback(true, `${m.goto}. ${w.name || w.id}${m.then ? ` · ${_t(m.then === 'full' ? '크게 보기' : '원래 크기로')}` : ''}`); }
     return;
   }
   if (!state.workers.some((w) => w.id === m.id)) return;
@@ -4589,9 +4603,10 @@ function setKeysPop(open) {
 }
 keysBtn.addEventListener('click', () => setKeysPop(keysPop.hidden));
 keysPop.addEventListener('change', async (e) => {
-  if (e.target.id !== 'vc-sound') return;
-  const r = await api('/api/voicecall', { op: 'sound', on: e.target.checked });
-  if (r && !r.error) state.voice = { ...state.voice, call: { ...state.voice?.call, sound: e.target.checked } };
+  const key = { 'vc-sound': 'sound', 'vc-notify': 'notify' }[e.target.id];
+  if (!key) return;
+  const r = await api('/api/voicecall', { op: key, on: e.target.checked });
+  if (r && !r.error) state.voice = { ...state.voice, call: { ...state.voice?.call, [key]: e.target.checked } };
 });
 keysPop.addEventListener('focusout', (e) => {
   if (e.target.id === 'voice-end') saveVoiceEnd(e.target);

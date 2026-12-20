@@ -65,7 +65,8 @@ async function listen() {
   const rec = recognizer(), vad = vadOf(), mic = process.env.AM_VOICE_TEST_WAV ? wavMic(process.env.AM_VOICE_TEST_WAV) : new PvRecorder(512, -1);
   // waiting: 이름만 부르고 멈췄다 — 명령 · 녹음 단어 · 번호가 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다.
   // 부른 이름을 담는다. 이름을 비워 두고 '헤이' 만으로 부르면 '' 이라 기다리지 않는 것(null)과 따로 본다
-  let names = [], listen, paused = false, stop = false, waiting = null, misses = 0;
+  let names = [], listen, paused = false, stop = false, waiting = null, misses = 0, waitUntil = 0;
+  const WAIT_MS = 5000; // 부른 뒤 이만큼 명령이 없으면 닫는다 — 그때 말하는 중이면 그 말이 끝날 때까지 기다린다
   process.on('message', (m) => {
     if (m?.type === 'config') { names = m.names; listen = m.listen; }
     if (m?.type === 'cancelWait') waiting = null;
@@ -116,13 +117,14 @@ async function listen() {
     vad.acceptWaveform(x);
 
     const talking = vad.isDetected();
+    if (waiting !== null && !talking && vad.isEmpty() && Date.now() > waitUntil) { waiting = null; send({ type: 'waitEnd' }); }
     if (talking && speechAt < 0) { speechAt = Math.max(0, total - PRE); nextEarly = Date.now() + earlyMs; }
     if (talking && !early && waiting === null && Date.now() >= nextEarly && total - speechAt <= HEAD) {
       const t0 = performance.now(), text = decode(rec, tail(Math.min(WIN, total - speechAt)));
       earlyMs = Math.max(400, 5 * (performance.now() - t0));
       nextEarly = Date.now() + earlyMs;
       const h = findCalls(text, names, COMMANDS, listen)[0];
-      if (h) { early = true; waiting = h.name; misses = 0; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
+      if (h) { early = true; waiting = h.name; misses = 0; waitUntil = Date.now() + WAIT_MS; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
     }
 
     while (!vad.isEmpty()) {
@@ -145,7 +147,7 @@ async function listen() {
       const hits = findCalls(text, names, COMMANDS, listen);
       for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
         const wait = !h.goto && !h.then;
-        waiting = wait ? h.name : null; misses = 0;
+        waiting = wait ? h.name : null; misses = 0; waitUntil = Date.now() + WAIT_MS;
         send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, text });
       }
       if (hits.length) continue;
