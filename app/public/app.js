@@ -1168,7 +1168,9 @@ function sendActive(force = false) {
   activeSent = on;
   send({ type: 'active', on });
 }
-for (const ev of ['focus', 'blur']) addEventListener(ev, () => sendActive());
+addEventListener('focus', () => sendActive());
+// 다른 앱으로 옮겨 갈 때 크롬은 blur 순간에도 hasFocus() 가 true 라 '보고 있음' 이 남아 알림을 건너뛰었다 — blur 면 바로 '안 봄'
+addEventListener('blur', () => { activeSent = false; send({ type: 'active', on: false }); });
 document.addEventListener('visibilitychange', () => sendActive());
 function connect() {
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`); // https 로 열었으면 wss 여야 브라우저가 막지 않는다
@@ -4448,8 +4450,8 @@ async function saveVcName(input) {
 // 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고 기다린다. 명령 · Esc · ✕, 또는 5초 동안 말이 없으면(듣기 프로세스가 알림) 닫는다
 // 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
 const VC_SAY = {
-  ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)']],
-  en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로'], ['clear session', '지금 워커의 대화를 비우기 (/clear)']],
+  ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['백로그', '백로그를 열고 번호를 말하면 바로 전송'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)']],
+  en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로'], ['backlog', '백로그를 열고 번호를 말하면 바로 전송'], ['clear session', '지금 워커의 대화를 비우기 (/clear)']],
 };
 // 여러 표기 중 화면 언어에 맞는 것(영어 화면이면 영문 표기)
 const vcPick = (ws) => (LANG === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
@@ -4523,7 +4525,19 @@ window.addEventListener('keydown', (e) => {
 const VC_CLEAR_FAIL = '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없는 상태예요';
 // 말로 시킨 일을 화면이 마쳤을 때 — 소리 · OS 알림은 서버가 낸다(다른 앱을 보고 있어도 알게)
 const vcFeedback = (ok, text) => api('/api/voicecall', { op: 'feedback', ok, text });
+// 말로 연 백로그 — 항목에 번호를 붙여 보여 주고, 번호를 말하면 서버가 보낸다(cmd backlogSent)
+let vcNumTimer = 0;
+function vcBacklogOpen(on, ms = 0) {
+  clearTimeout(vcNumTimer);
+  memoPop.classList.toggle('vc-num', on);
+  if (!on) return;
+  if (!chatOpen) setChatOpen(true);
+  placeMemoList();
+  setMemoPop(true);
+  vcNumTimer = setTimeout(() => memoPop.classList.remove('vc-num'), ms || 10_000);
+}
 function vcCmd(cmd, id = null, error = null) {
+  if (cmd === 'backlog') { if (id) api('/api/voicecall', { op: 'backlog', id }); return; } // 번호 이동 뒤 — 서버가 열어 준다
   if (cmd === 'clear') {
     if (id) api(`/api/workers/${id}/task`, { text: '/clear', mode: 'now' }).then((r) => { const t = _t(r?.rejected ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)'); toast(`🎙 ${t}`, 3000); vcFeedback(!r?.rejected, t); });
     else toast(`🎙 ${_t(error ? VC_CLEAR_FAIL : '세션을 비웠어요 (/clear)')}`, 3000);
@@ -4540,7 +4554,7 @@ async function vcListenOn(id) {
   else toast(_t('음성 호출을 받았지만 녹음을 시작하지 못했어요'), 4000);
 }
 function onVoiceCall(m) {
-  if (m.waitEnd) return vcWait(false);
+  if (m.waitEnd) { vcBacklogOpen(false); return vcWait(false); }
   if (m.wait) return vcWait(true, m.name);
   if (m.fail === 'nomove') return toast(`🎙 ${_t('이동할 워커를 못 알아들었어요. 번호로 말해 주세요 (예: 2번)')}`, 4000); // 창은 그대로 — 다시 말하면 된다
   vcWait(false);
@@ -4552,10 +4566,22 @@ function onVoiceCall(m) {
     toast(`🎙 ${m.goto}. ${w.name || w.id}`, 1800);
     if (m.then === 'listen') vcListenOn(w.id); // 녹음이 켜지면 서버가 알린다
     else if (m.then === 'clear') vcCmd('clear', w.id);
+    else if (m.then === 'backlog') vcCmd('backlog', w.id);
     else { if (m.then) vcCmd(m.then); vcFeedback(true, `${m.goto}. ${w.name || w.id}${m.then ? ` · ${_t(m.then === 'full' ? '크게 보기' : '원래 크기로')}` : ''}`); }
     return;
   }
   if (!state.workers.some((w) => w.id === m.id)) return;
+  if (m.cmd === 'backlog') {
+    if (selected !== m.id) select(m.id);
+    if (m.empty) return toast(`🎙 ${_t('백로그가 비어 있어요')}`, 2500);
+    vcBacklogOpen(true, m.ms);
+    return toast(`🎙 ${_t('백로그 번호를 말하면 바로 보내요')}`, 3000);
+  }
+  if (m.cmd === 'backlogSent') {
+    vcBacklogOpen(false);
+    if (!m.error) setMemoPop(false);
+    return toast(`🎙 ${_t(m.error === 'noitem' ? '백로그 {n}번이 없어요' : m.error ? '백로그 {n}번을 보내지 못했어요. CLI 가 입력을 받을 수 없어요' : '백로그 {n}번을 보냈어요').replace('{n}', m.n)}`, 3000);
+  }
   if (m.cmd) {
     if (selected !== m.id) select(m.id);
     return vcCmd(m.cmd, null, m.error);

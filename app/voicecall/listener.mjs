@@ -65,11 +65,13 @@ async function listen() {
   const rec = recognizer(), vad = vadOf(), mic = process.env.AM_VOICE_TEST_WAV ? wavMic(process.env.AM_VOICE_TEST_WAV) : new PvRecorder(512, -1);
   // waiting: 이름만 부르고 멈췄다 — 명령 · 녹음 단어 · 번호가 오거나 화면에서 닫을 때(cancelWait)까지 다음 말을 기다린다.
   // 부른 이름을 담는다. 이름을 비워 두고 '헤이' 만으로 부르면 '' 이라 기다리지 않는 것(null)과 따로 본다
-  let names = [], listen, paused = false, stop = false, waiting = null, misses = 0, waitUntil = 0;
+  // waitMode 'backlog': 백로그 창을 열었다 — 다음 번호는 워커 이동이 아니라 백로그 항목
+  let names = [], listen, paused = false, stop = false, waiting = null, misses = 0, waitUntil = 0, waitMode = null;
   const WAIT_MS = 5000; // 부른 뒤 이만큼 명령이 없으면 닫는다 — 그때 말하는 중이면 그 말이 끝날 때까지 기다린다
   process.on('message', (m) => {
     if (m?.type === 'config') { names = m.names; listen = m.listen; }
-    if (m?.type === 'cancelWait') waiting = null;
+    if (m?.type === 'cancelWait') { waiting = null; waitMode = null; }
+    if (m?.type === 'waitFor') { waiting = m.name ?? ''; waitMode = m.mode; misses = 0; waitUntil = Date.now() + m.ms; }
     if (m?.type === 'pause') { paused = true; vad.reset(); }
     if (m?.type === 'resume') paused = false;
     if (m?.type === 'stop') stop = true;
@@ -80,6 +82,12 @@ async function listen() {
   // 기다리는 중 이어서 한 말 — 이동할 번호를 못 찾았으면(fail) 알리기만 하고 계속 기다린다
   const follow = (text, extra = {}) => {
     const r = parseFollow(text, COMMANDS, listen, { anywhere: true });
+    if (waitMode === 'backlog') { // 번호만 받는다
+      if (!r.goto) { if (misses++ < 3) send({ type: 'miss', text: text.slice(0, 40) }); return false; }
+      send({ type: 'call', name: waiting, pick: r.goto, follow: true, text, ...extra });
+      waiting = null; waitMode = null;
+      return true;
+    }
     if (r.fail) { send({ type: 'call', name: waiting, ...r, follow: true, text, ...extra }); return false; }
     // 부른 뒤 한 말인데 못 알아들음 — 로그로만. 창이 오래 떠 있으면 평소 대화가 쌓여 한 번에 3줄 · 40자까지
     if (!r.goto && !r.then) { if (misses++ < 3) send({ type: 'miss', text: text.slice(0, 40) }); return false; }
@@ -117,14 +125,14 @@ async function listen() {
     vad.acceptWaveform(x);
 
     const talking = vad.isDetected();
-    if (waiting !== null && !talking && vad.isEmpty() && Date.now() > waitUntil) { waiting = null; send({ type: 'waitEnd' }); }
+    if (waiting !== null && !talking && vad.isEmpty() && Date.now() > waitUntil) { waiting = null; waitMode = null; send({ type: 'waitEnd' }); }
     if (talking && speechAt < 0) { speechAt = Math.max(0, total - PRE); nextEarly = Date.now() + earlyMs; }
     if (talking && !early && waiting === null && Date.now() >= nextEarly && total - speechAt <= HEAD) {
       const t0 = performance.now(), text = decode(rec, tail(Math.min(WIN, total - speechAt)));
       earlyMs = Math.max(400, 5 * (performance.now() - t0));
       nextEarly = Date.now() + earlyMs;
       const h = findCalls(text, names, COMMANDS, listen)[0];
-      if (h) { early = true; waiting = h.name; misses = 0; waitUntil = Date.now() + WAIT_MS; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
+      if (h) { early = true; waiting = h.name; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
     }
 
     while (!vad.isEmpty()) {
@@ -147,7 +155,7 @@ async function listen() {
       const hits = findCalls(text, names, COMMANDS, listen);
       for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
         const wait = !h.goto && !h.then;
-        waiting = wait ? h.name : null; misses = 0; waitUntil = Date.now() + WAIT_MS;
+        waiting = wait ? h.name : null; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS;
         send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, text });
       }
       if (hits.length) continue;

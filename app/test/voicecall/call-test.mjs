@@ -7,7 +7,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import WebSocket from 'ws';
 import { findCalls, findFollow, parseFollow } from '../../voicecall/match.js';
-import { startApp, until, sleep, suite, ROOT } from '../cli-draft/harness.mjs';
+import { startApp, until, sleep, suite, sentTexts, ROOT } from '../cli-draft/harness.mjs';
 
 const t = suite('음성 호출', process.argv[2]);
 const MB = [['맥북', 'macbook'], ['클로드', 'claude']];
@@ -31,6 +31,7 @@ await t.run('VC01 받아 적은 글에서 호출 찾기', async (ok) => {
   ok('번호 + 명령 "2번 확대"', pf('2번 확대') === JSON.stringify({ goto: 2, then: 'full', fail: null }), pf('2번 확대'));
   ok('이동할 번호를 못 찾으면 받아쓰기도 안 함', pf('에이전트 매니저 워커로 이동해서 들어봐.') === JSON.stringify({ goto: null, then: null, fail: 'nomove' }), pf('에이전트 매니저 워커로 이동해서 들어봐.'));
   for (const [text, want] of [['세션 클리어', 'clear'], ['세션 초기화', 'clear'], ['clear session', 'clear'], ['세션이 뭐였지', null], ['세션 정리', null], ['클리어 해 줘', null]]) ok(`세션 클리어 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
+  for (const [text, want] of [['백로그', 'backlog'], ['백 로그.', 'backlog'], ['backlog', 'backlog']]) ok(`백로그 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
   for (const [text, want] of [['크게', 'full'], ['크게 해 줘', 'full'], ['작게 해.', 'unfull'], ['그게 아니라', null], ['그게 문제야', null], ['수고했어', null]]) ok(`크게 · 작게 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
   for (const [text, want] of [['헤이', 'wait'], ['헤이 크게', 'full'], ['헤이크게', 'full'], ['Hey, listen.', 'listen'], ['하이', null], ['그런데 헤이 크게', null], ['he said', null]]) { const h = findCalls(text, [[]])[0]; ok(`이름 없이 "${text}"`, (h ? (h.then || (h.goto ? 'goto' : 'wait')) : null) === want, h); }
   for (const [text, want] of [['bigger', 'full'], ['Smaller.', 'unfull'], ['make it bigger', 'full'], ['expand', 'full'], ['Zoom out.', 'unfull'], ['number two', 'goto:2'], ['Number 2.', 'goto:2'], ['one more thing', null], ['expect it', null]]) ok(`영어 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
@@ -47,7 +48,7 @@ if (!DIR || !fs.existsSync(path.join(DIR, 'installed.json'))) {
 const wav = path.join(os.tmpdir(), 'am-voicecall-test.wav');
 if (process.platform === 'darwin') {
   const a = path.join(os.tmpdir(), 'am-vc.aiff');
-  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 4000]] 헤이. [[slnc 8000]]']);
+  execFileSync('say', ['-v', 'Yuna', '-o', a, '[[slnc 2000]] 헤이 맥북, 리슨. [[slnc 9000]] 헤이 맥북, 크게. [[slnc 5000]] 헤이 맥북 [[slnc 2800]] 작게 해. [[slnc 3000]] 헤이 맥북, 2번으로 가 줘. [[slnc 6000]] 헤이 맥북, 리슨. [[slnc 6000]] 헤이. [[slnc 2500]] 크게 해. [[slnc 5000]] 헤이, 세션 클리어 해 줘. [[slnc 4000]] 헤이. [[slnc 8000]] 헤이, 백로그. [[slnc 3000]] 1번. [[slnc 4000]]']);
   execFileSync('afconvert', ['-f', 'WAVE', '-d', 'LEI16@16000', '-c', '1', a, wav]);
 }
 const app = await startApp({ port: 7798, ptyPort: 7797, env: { AM_VOICE_DIR: DIR, AM_VOICE_TEST_WAV: wav } });
@@ -130,6 +131,20 @@ await t.run('VC10 부른 뒤 5초 동안 말이 없으면 듣기를 닫는다', 
   ok('닫힘 알림(waitEnd)', !!end, after());
   ok('5초쯤 뒤에 닫힘', end && Date.now() - t0 >= 3500, Date.now() - t0);
   ok('server.log 기록', app.output().includes('5초 동안 명령이 없어 듣기를 닫음'));
+});
+await t.run('VC11 "백로그" → 백로그 창 · 번호를 말하면 그 항목을 바로 보낸다', async (ok) => {
+  const role = (await app.worker(id)).name;
+  await app.post('/api/memos', { role, op: 'add', text: 'Reply with only the word backlogone' });
+  await app.post('/api/memos', { role, op: 'add', text: 'Reply with only the word backlogtwo' });
+  const from = seen.length, after = () => seen.slice(from);
+  const open = await until(() => after().find((m) => m.cmd === 'backlog' && m.id === id), 25_000);
+  ok('백로그 창 알림(2개)', open?.n === 2, after());
+  const sent = await until(() => after().find((m) => m.cmd === 'backlogSent' && m.id === id), 15_000);
+  ok('1번 보냄', sent?.n === 1 && !sent.error, after());
+  const sid = async () => (await app.worker(id)).sessionId;
+  ok('CLI 에 1번 글이 들어감', !!(await until(async () => sentTexts(await sid()).some((x) => x.includes('backlogone')), 15_000)), sentTexts(await sid()).slice(-2));
+  const memos = (await (await fetch(app.base + '/api/state')).json()).memos?.[role] || [];
+  ok('백로그에서 빠지고 2번만 남음', memos.length === 1 && memos[0].text.includes('backlogtwo'), memos);
 });
 await t.run('VC04 끄면 듣기 프로세스 종료', async (ok) => {
   await app.post('/api/voicecall', { op: 'disable' });

@@ -1145,6 +1145,10 @@ body.thumb-drag :is(#term-wrap, .memo-form textarea):not(.dropping) { outline: 1
 .memos li.busy { opacity: .5; pointer-events: none; }
 .memos li[draggable="true"] { cursor: grab; }
 /* 마우스를 올리면 테두리가 밝아지고 살짝 떠오르며 왼쪽에 잡는 손잡이(⠿)가 보인다 — 끌어서 워커 카드로 옮길 수 있다는 힌트 */
+/* 말로 연 백로그(음성 호출) — 항목에 번호를 붙인다. 번호를 말하면 그 항목을 보낸다 */
+#cv-memo-pop.vc-num .memos { counter-reset: vcn; }
+#cv-memo-pop.vc-num .memos li[data-id] { padding-left: 34px; }
+#cv-memo-pop.vc-num .memos li[data-id]::before { counter-increment: vcn; content: counter(vcn); position: absolute; left: 8px; top: 7px; min-width: 18px; height: 18px; border-radius: 6px; background: #d97757; color: #1a0f0a; font: 700 12px/18px inherit; text-align: center; }
 .memos li[data-id] { position: relative; transition: border-color .15s, box-shadow .15s, transform .15s; }
 .memos li[draggable="true"]:hover { border-color: rgb(var(--ink) / .45); box-shadow: 0 0 0 1px rgb(var(--ink) / .12), 0 4px 14px rgb(0 0 0 / calc(.35 * var(--shade))); transform: translateY(-1px); }
 .memos li[draggable="true"]::before {

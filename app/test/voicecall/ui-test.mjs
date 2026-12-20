@@ -81,7 +81,7 @@ T.eq('녹음이 아니면(서버 확인) 표시가 꺼짐', await until(() => ev
 // 이름만 불렀을 때: 받아쓰기 띠 · 가장자리 빛 없이 '듣고 있어요' 창 — 할 수 있는 말 목록, 명령 · Esc 까지 떠 있다
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, wait: true, name: '맥북' }); 1`);
 T.eq('듣고 있어요 창', await until(() => ev(`document.querySelector('.vc-wait.on')?.textContent.includes('맥북 듣고 있어요')`), 2000), true);
-T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게","작게","세션 클리어"');
+T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게","작게","백로그","세션 클리어"');
 await ev(`vcLevel(0.6); 1`);
 T.eq('소리 크기 막대가 커짐', await ev(`Math.max(...[...document.querySelectorAll('.vc-wait .vw-meter i')].map((b) => parseFloat(b.style.height) || 0)) > 8`), true);
 await ev(`vcLevel(0); 1`);
@@ -133,11 +133,25 @@ T.eq('열린 워커 없음: 창 닫고 알림', await ev(`!document.querySelecto
 await ev(`setLang('en'); 1`);
 await ev(`onVoiceCall({ wait: true, name: '맥북' }); 1`);
 await until(() => ev(`!!document.querySelector('.vc-wait.on')`), 2000);
-T.eq('영어 화면: 창의 말', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","bigger","smaller","clear session"'); // 녹음 단어에 영문 표기가 없으면 첫 단어
+T.eq('영어 화면: 창의 말', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","bigger","smaller","backlog","clear session"'); // 녹음 단어에 영문 표기가 없으면 첫 단어
 T.eq('영어 화면: 이름은 영문 표기', await ev(`document.querySelector('.vc-wait .vw-h b').textContent`), 'macbook is listening');
 T.eq('영어 화면: 서버의 인식 언어도 영어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'en', 3000)), true);
 await ev(`vcWait(false); setLang('ko'); 1`);
 T.eq('한국어로 되돌리면 서버도 한국어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'ko', 3000)), true);
+// 말로 연 백로그: 창이 열리고 항목에 번호, 보낸 뒤 닫힘
+await app.post('/api/memos', { role: 'vc-ui', op: 'add', text: '첫째 할 일' });
+await app.post('/api/memos', { role: 'vc-ui', op: 'add', text: '둘째 할 일' });
+await until(() => ev(`(state.memos?.['vc-ui'] || []).length === 2`), 3000);
+await ev(`select(${JSON.stringify(id)}); 1`);
+await sleep(400);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlog', n: 2, ms: 4000 }); 1`);
+T.eq('백로그 창 열림', await until(() => ev(`!document.querySelector('#cv-memo-pop').hidden`), 2000), true);
+T.eq('항목에 번호', await ev(`[...document.querySelectorAll('#cv-memo-pop .memos li[data-id]')].map((li) => getComputedStyle(li, '::before').content).join(',') + (document.querySelector('#cv-memo-pop').classList.contains('vc-num') ? ' on' : '')`), 'counter(vcn),counter(vcn) on'); // 크롬은 counter() 를 숫자로 풀어 주지 않는다
+await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-backlog.png`);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlogSent', n: 1 }); 1`);
+T.eq('보낸 뒤 창 닫힘 · 번호 없앰', await ev(`document.querySelector('#cv-memo-pop').hidden && !document.querySelector('#cv-memo-pop').classList.contains('vc-num')`), true);
+await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, cmd: 'backlog', empty: true }); 1`);
+T.eq('비어 있으면 창을 열지 않음', await ev(`document.querySelector('#cv-memo-pop').hidden`), true);
 // 띵 소리 켜기/끄기
 await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
 T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);

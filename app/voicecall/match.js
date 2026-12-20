@@ -35,6 +35,7 @@ export const COMMANDS = [
   ['full', '크게', '크게 보기', '화면 크게', '확대', 'expand', 'zoom in', 'bigger'],
   ['unfull', '작게', '작게 보기', '원래 크기', '축소', 'shrink', 'zoom out', 'smaller'],
   ['clear', '세션 클리어', '세션 초기화', 'clear session', 'new session'],
+  ['backlog', '백로그', 'backlog', '등록', '백로'], // '백로그' 만 말하면 '등록을', 끝이 잘려 '백로' 로 적히곤 했다
 ];
 
 const dist = (a, b) => {

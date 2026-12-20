@@ -128,7 +128,7 @@ export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }
     child.on('message', (m) => {
       if (m.type === 'ready') { set({ running: true, device: m.device, error: '' }); log(`[voicecall] 듣는 중 (${m.device}) · 언어: ${cfg.lang || 'ko'} · 이름: ${parseName(cfg.name).join(', ')} · 녹음 단어: ${(cfg.listen || LISTEN_DEFAULT).join(', ')}`); }
       if (m.type === 'call') {
-        const what = m.fail ? '이동할 워커를 못 찾음' : [m.goto && `${m.goto}번으로 이동`, m.then === 'listen' ? '받아쓰기' : m.then && `명령 ${m.then}`].filter(Boolean).join(' → ') || '명령 기다림';
+        const what = m.pick ? `백로그 ${m.pick}번` : m.fail ? '이동할 워커를 못 찾음' : [m.goto && `${m.goto}번으로 이동`, m.then === 'listen' ? '받아쓰기' : m.then && `명령 ${m.then}`].filter(Boolean).join(' → ') || '명령 기다림';
         log(`[voicecall] ${m.follow ? '이어서 한 말' : '호출'}: ${m.name} · ${what} · "${m.text}"`);
         onCall?.(m);
       }
@@ -161,6 +161,7 @@ export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }
   function resume(id) { pausedBy.delete(id); if (!pausedBy.size) child?.send({ type: 'resume' }); }
 
   function cancelWait() { child?.send({ type: 'cancelWait' }); }
+  function waitFor(mode, ms) { child?.send({ type: 'waitFor', mode, ms }); }
   function configure(next) {
     const relang = child && next.lang && next.lang !== cfg.lang; // 인식 언어는 모델을 띄울 때 정해져 다시 띄운다
     cfg = { ...cfg, ...next };
@@ -170,7 +171,7 @@ export function createVoiceCall({ onCall, onChange, onLevel, log = console.log }
   }
 
   return {
-    check, install, uninstall, configure, pause, resume, stopListen, cancelWait,
+    check, install, uninstall, configure, pause, resume, stopListen, cancelWait, waitFor,
     public: () => ({ installed: installed(), enabled: cfg.enabled, name: cfg.name, running: st.running, device: st.device, phase: st.phase, pct: st.pct, msg: st.msg, error: st.error, checks: st.checks, downloadMb: DOWNLOAD_MB, dir: DIR }),
   };
 }
