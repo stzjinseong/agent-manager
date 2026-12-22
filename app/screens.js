@@ -5,7 +5,7 @@ import './public/cliscreen.js';
 const { Terminal } = createRequire(import.meta.url)('@xterm/headless');
 const { parse, rowsOf, seqOf } = globalThis.CliScreen;
 
-const CLOSE_CHECK_MS = 500, STEP_WAIT_MS = 1500, POLL_MS = 40, MAX_STEPS = 80, TEXT_CHUNK = 8, LOG_MAX = 200;
+const CLOSE_CHECK_MS = 500, SETTLE_MS = 400, STEP_WAIT_MS = 1500, POLL_MS = 40, MAX_STEPS = 80, TEXT_CHUNK = 8, LOG_MAX = 200;
 const NAV = new Set(['up', 'down', 'left', 'right', 'esc', 'tab', 'shift+tab', 'backspace']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,6 +50,17 @@ export function createScreens({ snapshot, file, version, onClosed }) {
       if (ok(s)) return s;
     }
     return null;
+  }
+  // 키를 보낸 뒤 CLI 가 다시 그린 화면 — 카드를 바로 그리게 응답에 담는다. 바뀌지 않는 키(목록 끝에서 ↓ 등)는 잠깐만 기다린다
+  const look = (x) => JSON.stringify([x.kind, x.title, x.sig, x.cur, x.from, x.hints]);
+  async function settled(w, s) {
+    const was = look(s);
+    for (const end = Date.now() + SETTLE_MS; Date.now() < end;) {
+      await sleep(POLL_MS);
+      const v = await screenFrom(await snapshot(w.id), true);
+      if (!v || look(v) !== was) return v;
+    }
+    return undefined;
   }
   const hint = (s, key, label = /./) => s.hints.some((h) => h.key === key && label.test(h.label));
   // 탭 줄이나 검색칸에 들어가 있으면 Enter · Space 가 목록에 듣지 않는다
@@ -148,7 +159,7 @@ export function createScreens({ snapshot, file, version, onClosed }) {
         // 옮기기 · 닫기는 같은 창이면 되지만, 무언가를 정하는 키는 카드에 보이던 내용 그대로일 때만
         if (NAV.has(body.key) ? s.title !== body.title && body.key !== 'esc' : s.sig !== body.sig || s.cur !== (body.cur ?? -1)) return { error: 'changed' };
         for (let i = Math.min(Math.max(1, Number(body.times) || 1), 30); i > 0; i--) { w.term.write(seq); if (i > 1) await sleep(POLL_MS); }
-        return { ok: true };
+        return { ok: true, scr: await settled(w, s) };
       }
       if (body.op === 'search' || body.op === 'tab') {
         if (s.title !== body.title) return { error: 'changed' };

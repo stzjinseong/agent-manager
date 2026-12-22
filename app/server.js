@@ -681,10 +681,14 @@ async function sendNow(w, text, { fromChat = false } = {}) {
   if (!text) return {};
   if (w.status === 'starting') return { rejected: 'starting' };
   if (w.status === 'decision') return { rejected: 'blocked' };
+  const isBtw = BTW_RE.test(text);
+  // 곁질문은 지금 대화에 묻는 것 — 종료된 워커는 대기열에 넣지 않고 거절(다시 띄울 때 첫 지시로 들어갔다).
+  // 받아쓰기 녹음 중이면 입력창을 지우거나 붙여 넣어 받아 적던 글이 엉킨다
+  if (isBtw && w.status === 'exited') return { rejected: 'exited' };
+  if (isBtw && (voiceBusy.has(w.id) || (await voiceRecording(w)))) return { rejected: 'recording' };
   if (!isIdle(w) && w.status !== 'working') return assignTask(w, text);
   await closeBtw(w); // 곁질문 답 창이 떠 있으면 키가 그 창에 먹힌다(붙여 넣은 글은 사라지고 창만 닫힘 — 실측) → 먼저 닫는다
   let cli = await cliDraft(w);
-  const isBtw = BTW_RE.test(text);
   if (fromChat && (cli.state === 'draft' || cli.covered)) {
     if (w.status === 'working' && !isBtw) cli = { state: 'empty' }; // 실제로 넣을 때(flushNow) 지운다
     else if (isIdle(w) && !isBtw && resubmitLeft(w, cli)) cli = { state: 'empty' };
@@ -1002,10 +1006,17 @@ const BTW_FOOT = /Esc to (?:close|dismiss)/i;
 // v2.1.351 부터는 입력창 위 상자(╭─ … ─╮)로 뜨고 입력창도 그대로 보인다. 아래 안내가 보이면 친 글이 본 대화가 아니라 상자로 들어간다
 const BTW_BOX_FOOT = /^\s*│.*\besc to (?:go back|stop)\b.*ctrl\+x/i;
 const plain = (l) => l.replace(/[\x01\x02]/g, '');
+// 옛 창(아래 'Esc to close' 줄)은 입력창을 가리고 뜨므로 그 줄이 입력창 가로선보다 아래에 있을 때만 본다.
+// 클로드가 출력한 글에 같은 문구가 있으면(이 앱의 코드 · 로그) 창으로 잘못 보고 Esc 를 보내 작업을 중단시켰다
 const btwFocused = (rows) => {
   let last = rows.length - 1;
   while (last >= 0 && !rows[last].trim()) last--;
-  return rows.slice(Math.max(0, last - 12), last + 1).map(plain).some((l) => BTW_BOX_FOOT.test(l) || (BTW_FOOT.test(l) && /copy|fork|scroll/i.test(l)));
+  const t = rows.map(plain), rule = t.findLastIndex((l, i) => i <= last && /^\s*─{20,}/.test(l));
+  for (let i = Math.max(0, last - 12); i <= last; i++) {
+    if (BTW_BOX_FOOT.test(t[i])) return true;
+    if (i > rule && BTW_FOOT.test(t[i]) && /copy|fork|scroll/i.test(t[i])) return true;
+  }
+  return false;
 };
 function btwBox(rows) {
   const t = rows.map(plain), end = t.findLastIndex((l) => /^\s*╰─{20,}/.test(l)), top = t.findLastIndex((l, i) => i < end && /^\s*╭─{20,}.*✕/.test(l));

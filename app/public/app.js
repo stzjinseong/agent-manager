@@ -537,7 +537,10 @@ async function cliAct(body) {
   cliBusy = true;
   const slow = setTimeout(() => $('#cv-cli').classList.add('busy'), CLI_SLOW_MS); // 짧은 처리까지 표시하면 누를 때마다 깜빡인다
   const r = await api(`/api/workers/${c.wid}/screen`, { title: c.s.title, sig: c.s.sig, cur: c.s.cur, ...body });
-  await new Promise((r2) => setTimeout(r2, CLI_REDRAW_MS)); // 바뀐 화면으로 카드를 다시 그린 뒤에 풀어, 옛 카드를 누르지 않게
+  // 키를 보낸 뒤 바뀐 화면이 응답에 오면 바로 그린다(scr: 새 화면 · null 닫힘 · 없음 아직 그대로). 없으면 잠깐 기다려 옛 카드를 누르지 않게
+  const scr = r?.screen?.scr, w = cliWorker();
+  if (scr && w?.id === c.wid && cliCard === c) drawCliCard(w, scr);
+  else if (scr === undefined) await new Promise((r2) => setTimeout(r2, CLI_REDRAW_MS));
   cliBusy = false; clearTimeout(slow); $('#cv-cli').classList.remove('busy');
   const e = r?.screen?.error;
   if (e) toast(e === 'missed' ? _t('고르지 못했어요 — 방향키로 옮기거나 CLI 에서 골라 주세요') : _t('CLI 화면이 바뀌어 누르지 않았어요 — 카드를 확인하고 다시 눌러 주세요'), 3500);
@@ -7230,7 +7233,7 @@ async function chatSend(mode) {
     const r = await api(`/api/workers/${w.id}/task`, { text, mode: 'now' });
     ta.readOnly = false;
     if (r?.rejected) {
-      toast(r.rejected === 'starting' ? _t('전송 실패 — 워커가 아직 시작 중입니다. 준비되면 다시 보내세요') : r.rejected === 'blocked'
+      toast(r.rejected === 'exited' || r.rejected === 'recording' ? _t(BTW_REJECT[r.rejected]) : r.rejected === 'starting' ? _t('전송 실패 — 워커가 아직 시작 중입니다. 준비되면 다시 보내세요') : r.rejected === 'blocked'
         ? _t('전송 실패 — CLI 가 입력 대기 화면이 아닙니다(선택창, ! 셸 모드 등). 입력창으로 돌아온 뒤 다시 보내세요')
         : _t('전송 실패 — CLI 입력창에 있는 글을 지우지 못했습니다. CLI 에서 지운 뒤 다시 보내세요') + (r.seen ? ` · ${_t('감지한 글')}: "${r.seen}"` : ''), r.seen ? 8000 : 4500);
       shake(ta);
@@ -7626,12 +7629,21 @@ function setBtwOpen(on) {
   renderBtw();
   if (on) btwEl().querySelector('.btw-form textarea')?.focus();
 }
+// BTW 를 넣지 못한 까닭별 안내(서버 sendNow 의 rejected)
+const BTW_REJECT = {
+  starting: '워커가 아직 시작 중이에요. 준비되면 다시 물어 주세요',
+  blocked: 'CLI 에 선택창이나 메뉴가 떠 있어요. 먼저 닫은 뒤 다시 물어 주세요',
+  draft: 'CLI 입력창에 쓰던 글을 지우지 못했어요. CLI 에서 지운 뒤 다시 물어 주세요',
+  exited: '종료된 워커에는 BTW 를 물을 수 없어요',
+  recording: '받아쓰기 녹음 중이에요. 녹음을 끝낸 뒤 다시 물어 주세요',
+};
 async function btwAsk(text) {
   const w = state.workers.find((x) => x.id === selected);
   text = text.trim();
   if (!w || !text) return false;
+  if (window.dictation?.mode === 'listen') { toast(_t(BTW_REJECT.recording), 3500); return false; }
   const r = await api(`/api/workers/${w.id}/task`, { text: `/btw ${text}`, mode: 'now' });
-  if (r?.rejected) { toast(_t('지금은 CLI 에 넣을 수 없어요 — 입력창에 쓰던 글이나 선택창을 확인하세요'), 3500); return false; }
+  if (r?.rejected) { toast(_t(BTW_REJECT[r.rejected] || BTW_REJECT.draft), 3500); return false; }
   return true;
 }
 btwEl().addEventListener('click', async (e) => {
