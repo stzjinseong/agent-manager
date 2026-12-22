@@ -1641,7 +1641,7 @@ function renderFloor() {
   // 워커마다 가로 차선을 하나씩 쓰므로, 많아지면 코어와 칩 사이 간격을 넓혀 차선 간격을 확보
   $('.core').style.marginBottom = `${Math.max(44, 28 + items.length * 7)}px`;
   const keep = new Set(items.map((i) => i.key));
-  for (const [k, n] of nodeEls) if (!keep.has(k)) { n.remove(); nodeEls.delete(k); }
+  for (const [k, n] of nodeEls) if (!keep.has(k)) { n.remove(); nodeEls.delete(k); if (n === dragEl) endNodeDrag(); } // 끄던 카드가 사라졌으면(워커 종료 등) 끌기도 끝낸다
 
   let prev = null, prevRepo = null;
   const place = (x) => {
@@ -3646,6 +3646,7 @@ nodesEl.addEventListener('dragstart', (e) => {
 nodesEl.addEventListener('dragover', (e) => {
   if (memoDrag) return memoDragOver(e);
   if (!dragEl) return;
+  if (!dragEl.isConnected) return endNodeDrag(); // 다시 그리며 지운 카드를 끼워 넣으면 목록에 없는 카드가 맨 끝 묶음에 남는다
   e.preventDefault();
   const over = e.target.closest('.node');
   // repo 별로 묶여 있으면 다른 묶음으로는 옮기지 않는다 — 놓아도 다시 그릴 때 제 묶음으로 돌아간다
