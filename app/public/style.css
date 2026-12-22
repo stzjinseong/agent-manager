@@ -2639,6 +2639,7 @@ button.upd-run:disabled { opacity: .6; cursor: default; }
 /* 스크롤바 자리를 늘 잡아 둔다 — 대화가 목록 높이에 딱 맞을 때 입력칸이 커지면(개행) 스크롤바가 새로 생겨 내용 폭이 10px 줄며 덜컥거렸다 */
 .cv-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-anchor: none; padding: 14px 60px 6px 6px; scrollbar-gutter: stable; }
 .cv-clip { overflow: clip; } /* 밀어 올리는 동안 아래로 삐져나온 글이 스크롤 높이를 늘리지 않게(app.js chatFlow) */
+.cv-clip { margin: 0 -4px; padding: 0 4px; } /* 자르는 선을 좌우로 4px 띄운다 — 말풍선 강조 테두리(바깥 2px)가 잘리지 않게 */
 @supports not (overflow: clip) { .cv-clip { overflow: hidden; } }
 .cv-flow { position: relative; } /* 채팅 글 묶음 — 맨 아래로 갈 때 transform 으로 밀어 올린다(app.js chatGlide) */
 .cv-list::after { content: ''; display: block; height: var(--cv-hold, 0px); } /* 목록이 잠깐 짧아질 때 내려앉지 않게 붙잡는 빈 공간(app.js chatHold) */

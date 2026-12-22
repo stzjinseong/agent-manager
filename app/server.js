@@ -371,7 +371,9 @@ function hookSettings() {
   // 상태줄 명령으로 계정 사용량(5시간·주간 한도)을 받는다 — 사용자가 원래 쓰던 상태줄은 statusline.mjs 가 대신 실행해 그대로 보인다
   const statusLine = { type: 'command', command: statusLineCommand() };
   const theme = workerTheme();
-  return theme ? { hooks, statusLine, theme } : { hooks, statusLine };
+  // 입력창의 회색 다음 요청 제안을 끈다 — 앱이 입력창 글을 읽어 받아쓰기 · 전송 확인을 하는데, 제안 문구를 입력된 글로 볼 수 있다
+  const base = { hooks, statusLine, promptSuggestionEnabled: false };
+  return theme ? { ...base, theme } : base;
 }
 
 // 워커 터미널은 검정 배경이라, 전역 Claude 테마가 라이트 계열이면 짝이 맞는 다크 테마로 띄운다.
@@ -552,6 +554,7 @@ function spawnWorker({ name, cwd, args = '', permissionMode = 'default', resume 
   // Claude Code 가 전체 화면 모드(대체 화면 ESC[?1049h)로 뜨면 터미널 기록(스크롤백)이 화면 한 장뿐이라
   // 타임라인 요청 → 터미널 위치 이동, 지난 대화 스크롤이 안 된다(실측 v2.1.288 macOS 기본값). 일반 모드로 띄운다
   env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = '1';
+  env.CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION = 'false'; // 입력창의 회색 다음 요청 제안 끄기(--settings 의 promptSuggestionEnabled 보다 우선)
   // macOS 에서 Finder 로 연 Launch.app 은 로케일 환경변수 없이 뜬다. 그대로 두면 워커 CLI 가 UTF-8 이 아닌
   // 로케일로 돈다 — Mac 에서 한글 완성 음절(가)만 안 보이던 문제(단독 자모 ㄱ·ㅏ 는 보임)의 유력 원인. 터미널이 주던 값과 맞춘다
   if (process.platform === 'darwin' && !env.LANG && !env.LC_ALL && !env.LC_CTYPE) env.LANG = 'en_US.UTF-8';
