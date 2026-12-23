@@ -1193,7 +1193,7 @@ function connect() {
       vcSyncLang();
     }
     else if (msg.type === 'voiceCall') onVoiceCall(msg);
-    else if (msg.type === 'voiceLevel') vcLevel(msg.v);
+    else if (msg.type === 'voiceLevel') vcLevel(msg.v, msg.left, msg.talk);
     else if (msg.type === 'fx') mgrOnFx(msg);
     else if (msg.type === 'screen') onCliScreen(msg);
     else if (msg.type === 'pty' && msg.id === selected) term.write(recolorTerm(msg.data));
@@ -2007,7 +2007,8 @@ function kbdTipHtml(c) {
     const open = selected && !$('#detail').hidden;
     return [k(`${ALT_KEY} + ←→↑↓`, _t('워커 카드 고르기')),
       open && chatOpen ? k(`${ALT_KEY} + V`, _t('음성 입력')) : '',
-      open ? k(`${ALT_KEY} + F`, $('#term-wrap').classList.contains('full') ? _t('원래 크기로') : _t('크게 보기')) : ''].join('');
+      open ? k(`${ALT_KEY} + F`, $('#term-wrap').classList.contains('full') ? _t('원래 크기로') : _t('크게 보기')) : '',
+      open ? k(`${ALT_KEY} + C`, chatOpen ? _t('CLI 로 보기') : _t('채팅으로 보기')) : ''].join('');
   }
   const socket = c.classList.contains('socket');
   return [k(`${ALT_KEY} + ←→↑↓`, _t('이동')), socket ? k('Enter / ↓', _t('투입')) : k('Enter', _t('열기')), socket ? '' : k('↑', _t('대기로')), k('Esc', _t('취소'))].join('');
@@ -4447,12 +4448,14 @@ function vcHowToHtml() {
     [q('number 2'), 'Open worker 2'],
     [q('backlog'), 'Show the Backlog. Say a number to send that item'],
     [q('clear session'), 'Start a fresh conversation (/clear)'],
+    [q('restart server'), 'Restart this app\'s server. Workers keep running'],
   ] : [
     [q(listen), `말로 받아 적어요. 끝에 ${q(end)} 하면 보내고, ${q('백로그')} 하면 Backlog 에 넣어요`],
     [`${q('크게')} / ${q('작게')}`, '화면을 크게 / 원래대로'],
     [q('2번'), '2번 워커를 열어요'],
     [q('백로그'), 'Backlog 를 보여 줘요. 번호를 말하면 그 글을 보내요'],
     [q('세션 클리어'), '대화를 새로 시작해요 (/clear)'],
+    [q('서버 재시작'), '클로드 키우기 서버를 다시 켜요. 워커는 그대로 돌아요'],
   ];
   return `<div class="vc-how"><div class="vc-how-h">${esc(_t('쓰는 법'))}</div>
     <p>1. ${en ? `Say ${q(call)}, a "Listening" box appears` : `${q(call)} 라고 부르면 "듣고 있어요" 창이 떠요`}</p>
@@ -4501,8 +4504,8 @@ async function saveVcName(input) {
 // 이름만 불렀을 때 — 받아쓰기 대신 '듣고 있어요' 창에 할 수 있는 말을 보여 주고 기다린다. 명령 · Esc · ✕, 또는 5초 동안 말이 없으면(듣기 프로세스가 알림) 닫는다
 // 말 · 하는 일. null: 녹음 단어(설정). 인식은 화면 언어로 한다(vcSyncLang) — 보이는 말도 그 언어로
 const VC_SAY = {
-  ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['백로그', '백로그를 열고 번호를 말하면 바로 전송'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)']],
-  en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로'], ['backlog', '백로그를 열고 번호를 말하면 바로 전송'], ['clear session', '지금 워커의 대화를 비우기 (/clear)']],
+  ko: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['크게', '터미널 크게 보기'], ['작게', '원래 크기로'], ['백로그', '백로그를 열고 번호를 말하면 바로 전송'], ['세션 클리어', '지금 워커의 대화를 비우기 (/clear)'], ['서버 재시작', '클로드 키우기 서버 다시 켜기 (워커는 그대로)']],
+  en: [[null, '받아쓰기 시작, 끝에 "{w}" 라고 말하면 전송'], ['bigger', '터미널 크게 보기'], ['smaller', '원래 크기로'], ['backlog', '백로그를 열고 번호를 말하면 바로 전송'], ['clear session', '지금 워커의 대화를 비우기 (/clear)'], ['restart server', '클로드 키우기 서버 다시 켜기 (워커는 그대로)']],
 };
 // 여러 표기 중 화면 언어에 맞는 것(영어 화면이면 영문 표기)
 const vcPick = (ws) => (LANG === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
@@ -4534,29 +4537,47 @@ function vcWait(on, name = '') {
     <ul class="vw-say">${VC_SAY[LANG === 'en' ? 'en' : 'ko'].map(([say, does]) => `<li><b>"${esc(say ?? vcListenWord())}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
     <div class="vw-sub">${esc(_t('워커로 이동: "○번"'))}</div>
     <ol class="vw-workers">${vcWorkersHtml()}</ol>
-    <small>${esc(_t('5초 안에 말해 주세요 · Esc 로 닫기'))}</small>`;
+    <div class="vw-left"><span class="vw-bar"><i></i></span><small>${esc(_t('5초 안에 말해 주세요 · Esc 로 닫기'))}</small></div>`;
+  fillSince(el);
   requestAnimationFrame(() => { if (seq === vcWaitSeq) el.classList.add('on'); });
 }
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
 // 마이크 소리 크기 막대 — 가운데가 높은 모양으로, 소리가 클수록 다 같이 커진다
 const VC_BARS = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
-function vcLevel(v) {
+// 닫히기까지 남은 시간 — 듣기 프로세스가 알려 준다. 말하는 중이면 시간이 지나도 말이 끝날 때까지 닫지 않는다
+function vcLeft(left, talk) {
+  const box = document.querySelector('.vc-wait .vw-left');
+  if (!box || left == null) return;
+  if (!(left <= box._total)) box._total = left; // 명령을 알아들으면 다시 늘어난다 — 그때를 새 시작으로
+  const wait = talk && left < 1000;
+  box.classList.toggle('talk', wait);
+  box.querySelector('i').style.width = `${box._total ? (100 * left) / box._total : 0}%`;
+  const t = wait ? _t('말이 끝날 때까지 기다려요 · Esc 로 닫기') : _t('{n}초 뒤 닫혀요 · Esc 로 닫기').replace('{n}', Math.ceil(left / 1000));
+  const small = box.querySelector('small');
+  if (small.textContent !== t) small.textContent = t;
+}
+function vcLevel(v, left, talk) {
   const bars = vcWaiting() && document.querySelectorAll('.vc-wait .vw-meter i');
   if (!bars) return;
+  vcLeft(left, talk);
   const l = Math.min(1, Math.sqrt(v) * 1.15); // 작은 소리도 보이게
   bars.forEach((b, i) => { b.style.height = `${Math.max(3, Math.round(18 * l * VC_BARS[i] * (0.8 + Math.random() * 0.4)))}px`; });
 }
+// 워커마다 카드와 같은 상태(작업 중 · 결정 필요 · 백그라운드 대기는 점이 깜빡이고 경과 시간)를 붙인다.
 // 끝났는데 아직 확인하지 않은 워커는 이름이 깜빡인다(카드의 확인 안 한 완료 표시와 같은 기준)
 const vcWorkersHtml = () => vcWorkers().map((w, i) => {
-  const attn = unseenOnCard(w);
-  return `<li class="${w.id === selected ? 'on' : ''}${attn ? ' attn' : ''}"><b>${i + 1}</b><span>${esc(w.name || w.id)}</span>${w.id === selected ? `<small>${esc(_t('지금'))}</small>` : attn ? `<small>${esc(_t('완료 · 확인 전'))}</small>` : ''}</li>`;
+  const attn = unseenOnCard(w), st = viewStatus(w), busy = st === 'working' || st === 'decision' || st === 'waiting';
+  const label = attn ? _t('완료 · 확인 전') : statusLabel(st);
+  const since = busy && w.turnStartedAt ? ` · <em data-since="${w.turnStartedAt}"></em>` : '';
+  return `<li class="vs-${st}${w.id === selected ? ' on' : ''}${attn ? ' attn' : ''}"><b>${i + 1}</b><i class="vw-dot"></i><span>${esc(w.name || w.id)}</span><small>${w.id === selected ? `${esc(_t('지금'))} · ` : ''}${esc(label)}${since}</small></li>`;
 }).join('');
+const fillSince = (root) => root.querySelectorAll('[data-since]').forEach((n) => { n.textContent = dur(Number(n.dataset.since)); });
 // 창이 떠 있는 동안 워커 상태가 바뀌면 목록만 다시 그린다(바뀐 게 없으면 그대로 — 깜빡임이 처음부터 다시 시작하지 않게)
 function vcWaitRefresh() {
   const ol = vcWaiting() && document.querySelector('.vc-wait .vw-workers');
   if (!ol) return;
   const html = vcWorkersHtml();
-  if (ol._html !== html) { ol.innerHTML = html; ol._html = html; }
+  if (ol._html !== html) { ol.innerHTML = html; ol._html = html; fillSince(ol); }
 }
 // 말로 고르는 워커 번호 — 화면의 워커 카드 순서(종료된 워커 제외)
 function vcWorkers() {
@@ -4626,6 +4647,7 @@ function vcOnCall(m) {
     else { if (m.then) vcCmd(m.then); vcFeedback(true, `${m.goto}. ${w.name || w.id}${m.then ? ` · ${_t(m.then === 'full' ? '크게 보기' : '원래 크기로')}` : ''}`); }
     return;
   }
+  if (m.cmd === 'restart') { vcBacklogOpen(false); return showRestarting(); }
   if (!state.workers.some((w) => w.id === m.id)) return;
   if (m.cmd === 'backlog') {
     if (selected !== m.id) select(m.id);
@@ -4665,6 +4687,7 @@ function keysGuideHtml() {
     [kb(`${mod}+↑↓`), _t('채팅 대화 스크롤 (꾹 누르면 이어서)')],
     [`${kb('↑')} ${kb('↓')}`, _t('입력칸 맨 윗줄 · 맨 아랫줄에서 지난 지시 · Backlog 목록')],
     [kb('/'), _t('채팅 입력칸으로 가기')],
+    [kb(`${ALT_KEY}+C`), _t('채팅 / CLI 전환')],
     [kb(`${mod}+B ${mod}+E ${mod}+K`), _t('입력칸 서식: 굵게 · 코드 · 링크')],
     ['', `${kb(`${mod}+Shift+X`)} ${_t('취소선')} · ${kb(`${mod}+Shift+7 8 9`)} ${_t('번호 · 글머리 · 체크리스트')} · ${kb(`${mod}+Shift+.`)} ${_t('인용')}`],
     [kb('1 2 3'), _t('채팅 글을 드래그한 뒤 물어보기 · 줄마다 답하기 · 입력칸에 넣기')],
@@ -5670,6 +5693,9 @@ function browserName() {
 async function restartServer() {
   const r = await api('/api/restart');
   if (r.error) return; // 옛 서버(이 API 없음)는 api() 가 알림을 띄운다 → ⏻ 서버만 종료 후 Launch 실행
+  showRestarting();
+}
+function showRestarting() {
   serverDown = true;
   $('#down-detail').textContent = _t('서버를 다시 켜는 중입니다… 워커는 그대로 실행 중입니다.');
   $('#down-screen').hidden = false;
@@ -8197,6 +8223,18 @@ window.addEventListener('keydown', (e) => {
   setTermFull(!$('#term-wrap').classList.contains('full'));
 }, true);
 $('#btn-full-exit').onclick = () => setTermFull(false);
+// Alt+C (맥 ⌥C) — 상세 화면이 열려 있으면 채팅 / CLI 전환. 맥 ⌥C 는 'ç' 를 넣는 키라 e.code 로 받아 막는다
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'KeyC' || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.repeat || e.isComposing) return;
+  if (!selected || $('#detail').hidden || !$('#ask-modal').hidden || document.querySelector('input.rename')) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  setChatOpen(!chatOpen);
+}, true);
+function segTips() {
+  for (const b of document.querySelectorAll('.cv-seg [data-cv]')) b.title = `${_t('채팅 / CLI 전환')} (${ALT_KEY}+C)`;
+}
+segTips();
+document.addEventListener('langchange', segTips);
 // 상세 닫기 — 선택된 워커 카드(또는 칩)를 다시 누르면 (닫기 버튼 대신: 버튼줄이 좁은 화면·영어에서 넘치지 않게)
 function closeDetail() { if (selected) saveTermScroll(selected); selected = null; send({ type: 'detach' }); render(); }
 

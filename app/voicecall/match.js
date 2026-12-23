@@ -36,6 +36,7 @@ export const COMMANDS = [
   ['unfull', '작게', '작게 보기', '원래 크기', '축소', 'shrink', 'zoom out', 'smaller'],
   ['clear', '세션 클리어', '세션 초기화', 'clear session', 'new session'],
   ['backlog', '백로그', 'backlog', '등록', '백로'], // '백로그' 만 말하면 '등록을', 끝이 잘려 '백로' 로 적히곤 했다
+  ['restart', '서버 재시작', '서버 리스타트', '서버 다시 켜', 'restart server', 'server restart'],
 ];
 
 const dist = (a, b) => {
@@ -57,7 +58,9 @@ const cmdKeysOf = (commands) => commands.map(([id, ...ps]) => ({ id, ks: ps.map(
 const SHORT_TAIL = ['해', '해줘', '해주세요', '보자', '보기', '봐', '하자', '좀'].map((x) => romanWord(x));
 const shortOk = (rest, k) => rest.startsWith(k) && (rest.length === k.length || SHORT_TAIL.some((t) => rest.startsWith(t, k.length)));
 // 되돌리기 어려운 명령은 더 비슷해야 한다('세션이 뭐였지' 가 세션 클리어로 잡혔다)
-const CMD_STRICT = { clear: 0.15 };
+const CMD_STRICT = { clear: 0.15, restart: 0.15 };
+// 그 명령 말 바로 뒤에 조사가 붙으면 명령이 아니라 그 말을 화제로 꺼낸 것이다('서버 재시작은 나중에 하자')
+const STRICT_TOPIC = /(클리어|초기화|[재채제]\s?시작|리\s?스타트|다시\s?켜기)(은|는|을|를|이|가|도|부터)(?=\s|$|[.,?!])/;
 const cmdAt = (rest, cmdKeys) => cmdKeys.map(({ id, ks }) => ({ id, d: Math.min(...ks.map((k) => (k.length <= 5 ? (shortOk(rest, k) ? 0 : 9) : headDist(rest, k)))) })).filter((c) => c.d <= (CMD_STRICT[c.id] ?? CMD_MAX)).sort((a, b) => a.d - b.d)[0]?.id || null;
 // 워커 번호 — "2번", "이번", "두 번" (받아쓰기가 숫자를 한글로 적기도 해서 한자어 · 고유어 수도 받는다). 숫자만("2")이어도 받는다
 const NUM_WORDS = Object.entries({ 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9, 십: 10, 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5, 여섯: 6, 일곱: 7, 여덟: 8, 아홉: 9, 열: 10 })
@@ -98,6 +101,7 @@ function analyze(w, raw, commands, listen, anywhere) {
     if (then == null) then = cmdAt(t, cmdKeys) || (listenAt(t, listenKeys) ? 'listen' : null);
     if (then && !anywhere) break;
   }
+  if (then in CMD_STRICT && STRICT_TOPIC.test(raw)) then = null;
   if (goto == null && w.length <= 8 && MOVE_RE.test(raw)) return { goto: null, then: null, fail: 'nomove' };
   return { goto, then, fail: null };
 }

@@ -3282,7 +3282,8 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-sound input { flex: none; width: auto; margin: 0; }
 @media (prefers-reduced-motion: reduce) { body.vc-rec::after { animation: none; } }
 /* 이름만 불렀을 때의 '듣고 있어요' 창 — 할 수 있는 말을 보여 주고 명령 · Esc 까지 떠 있다 */
-.vc-wait { position: fixed; left: 50%; top: 66px; z-index: 9999; min-width: 300px; display: grid; gap: 10px;
+/* 가운데 기준은 50vw — 페이지 스크롤바가 생기거나 사라져도(크게 보기) 자리가 그대로 */
+.vc-wait { position: fixed; left: 50vw; top: 66px; z-index: 9999; min-width: 300px; display: grid; gap: 10px;
   padding: 14px 16px 12px; border-radius: 16px; background: rgb(20 18 16 / .94); color: #fff; font-size: 13px; box-shadow: 0 0 0 1.5px #d97757, 0 12px 40px rgb(0 0 0 / .4);
   opacity: 0; pointer-events: none; transform: translate(-50%, -12px); transition: opacity .2s, transform .2s; }
 .vc-wait.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
@@ -3297,6 +3298,10 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-wait li b { color: #ec936f; font-size: 14px; }
 .vc-wait li span { opacity: .8; }
 .vc-wait small { opacity: .55; font-size: 11.5px; }
+.vc-wait .vw-left { display: grid; gap: 5px; }
+.vc-wait .vw-bar { display: block; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .12); overflow: hidden; }
+.vc-wait .vw-bar i { display: block; height: 100%; width: 100%; background: #d97757; transition: width .12s linear; }
+.vc-wait .vw-left.talk .vw-bar i { animation: vc-breathe 1s ease-in-out infinite; }
 .vc-wait .vw-sub { font-size: 12px; opacity: .65; border-top: 1px solid rgb(255 255 255 / .12); padding-top: 8px; }
 .vc-wait .vw-workers { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
 .vc-wait .vw-workers li { display: flex; align-items: baseline; gap: 10px; }
@@ -3304,4 +3309,14 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-wait .vw-workers li.on span { font-weight: 700; }
 .vc-wait .vw-workers small { margin-left: auto; opacity: .6; font-size: 11px; }
 .vc-wait .vw-workers li.attn span, .vc-wait .vw-workers li.attn small { color: #ffd2bf; animation: vc-blink 1s ease-in-out infinite; }
+.vc-wait .vw-workers li { --vs: rgb(255 255 255 / .35); }
+.vc-wait .vw-workers li.vs-working { --vs: var(--working); }
+.vc-wait .vw-workers li.vs-decision { --vs: var(--decision); }
+.vc-wait .vw-workers li.vs-waiting { --vs: var(--waiting, #8b80f0); }
+.vc-wait .vw-workers li.vs-done { --vs: var(--done); }
+.vc-wait .vw-workers li.vs-exited { opacity: .5; }
+.vc-wait .vw-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--vs); }
+.vc-wait .vw-workers li:is(.vs-working, .vs-decision, .vs-waiting) .vw-dot { animation: vc-breathe 1s ease-in-out infinite; }
+.vc-wait .vw-workers li:is(.vs-working, .vs-decision) small { color: var(--vs); opacity: 1; }
+.vc-wait .vw-workers small em { font-style: normal; font-variant-numeric: tabular-nums; }
 @keyframes vc-blink { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }

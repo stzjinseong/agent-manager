@@ -87,11 +87,16 @@ T.eq('녹음이 아니면(서버 확인) 표시가 꺼짐', await until(() => ev
 // 이름만 불렀을 때: 받아쓰기 띠 · 가장자리 빛 없이 '듣고 있어요' 창 — 할 수 있는 말 목록, 명령 · Esc 까지 떠 있다
 await ev(`onVoiceCall({ id: ${JSON.stringify(id)}, wait: true, name: '맥북' }); 1`);
 T.eq('듣고 있어요 창', await until(() => ev(`document.querySelector('.vc-wait.on')?.textContent.includes('맥북 듣고 있어요')`), 2000), true);
-T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게","작게","백로그","세션 클리어"');
+T.eq('할 수 있는 말 목록(녹음 단어는 설정한 말)', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","크게","작게","백로그","세션 클리어","서버 재시작"');
 await ev(`vcLevel(0.6); 1`);
 T.eq('소리 크기 막대가 커짐', await ev(`Math.max(...[...document.querySelectorAll('.vc-wait .vw-meter i')].map((b) => parseFloat(b.style.height) || 0)) > 8`), true);
 await ev(`vcLevel(0); 1`);
 T.eq('조용하면 막대 낮음', await ev(`Math.max(...[...document.querySelectorAll('.vc-wait .vw-meter i')].map((b) => parseFloat(b.style.height) || 0)) <= 3`), true);
+const left = (v, ms, talk) => ev(`(() => { vcLevel(${v}, ${ms}, ${talk}); const x = document.querySelector('.vc-wait .vw-left'); return [x.querySelector('small').textContent, Math.round(parseFloat(x.querySelector('i').style.width)), x.classList.contains('talk')]; })()`);
+T.eq('남은 시간 표시(처음 = 막대 가득)', await left(0.2, 3200, false), ['4초 뒤 닫혀요 · Esc 로 닫기', 100, false]);
+T.eq('남은 시간이 줄면 막대도 줄어듦', await left(0.2, 1600, false), ['2초 뒤 닫혀요 · Esc 로 닫기', 50, false]);
+T.eq('시간이 다 됐어도 말하는 중이면 기다린다고 표시', await left(0.6, 0, true), ['말이 끝날 때까지 기다려요 · Esc 로 닫기', 0, true]);
+T.eq('명령을 알아들어 시간이 다시 늘면 새로 시작', await left(0.2, 5000, false), ['5초 뒤 닫혀요 · Esc 로 닫기', 100, false]);
 await ev(`vcLevel(0.5); 1`);
 T.eq('받아쓰기 띠 · 빛 없음', await ev(`document.querySelector('.cv-dict').hidden && !document.body.classList.contains('vc-rec')`), true);
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-wait.png`);
@@ -119,7 +124,15 @@ T.eq('창에 워커 번호 목록', await ev(`[...document.querySelectorAll('.vw
 T.eq('지금 워커 표시', await ev(`document.querySelector('.vw-workers li.on span')?.textContent`), 'vc-ui');
 await ev(`(() => { const w = state.workers.find((x) => x.id === ${JSON.stringify(id2)}); w.status = 'done'; w.doneAt = Date.now(); vcWaitRefresh(); })(); 1`);
 T.eq('끝났는데 확인 안 한 워커는 깜빡임', await until(() => ev(`document.querySelector('.vw-workers li.attn span')?.textContent`), 2000), 'vc-ui-2');
+T.eq('확인 안 한 완료 표시', await ev(`document.querySelector('.vw-workers li.attn small').textContent`), '완료 · 확인 전');
+const row = (sel) => ev(`(() => { const l = document.querySelector('.vw-workers li${sel}'); return [l.className.split(' ')[0], l.querySelector('small').textContent.replace(/\\d+초$/, 'N초'), getComputedStyle(l.querySelector('.vw-dot')).animationName]; })()`);
+await ev(`(() => { const w = state.workers.find((x) => x.id === ${JSON.stringify(id)}); window.__st = [w.status, w.turnStartedAt]; w.status = 'working'; w.turnStartedAt = serverNow() - 65_000; vcWaitRefresh(); })(); 1`);
+T.eq('작업 중: 상태 · 경과 시간 · 점 깜빡임', await row('.on'), ['vs-working', '지금 · 작업 중 · 1분 N초', 'vc-breathe']);
+await ev(`(() => { state.workers.find((x) => x.id === ${JSON.stringify(id)}).status = 'decision'; vcWaitRefresh(); })(); 1`);
+T.eq('결정 필요 표시', await row('.on'), ['vs-decision', '지금 · 결정 필요 · 1분 N초', 'vc-breathe']);
 await b.shot(`${OUT}/voicecall-${MAC ? 'mac' : 'win'}-wait.png`);
+await ev(`(() => { const w = state.workers.find((x) => x.id === ${JSON.stringify(id)}); [w.status, w.turnStartedAt] = window.__st; vcWaitRefresh(); })(); 1`);
+T.eq('쉬는 워커는 점이 멈춰 있음', (await row('.on'))[2], 'none');
 await ev(`window.__fb = []; const f0 = window.fetch; window.fetch = (u, o) => { if (u === '/api/voicecall' && o?.body?.includes('feedback')) window.__fb.push(JSON.parse(o.body)); return f0(u, o); }; 1`);
 await ev(`setTermFull(true); onVoiceCall({ goto: 2 }); 1`);
 T.eq('2번 → 그 워커로 이동', await until(() => ev(`selected === ${JSON.stringify(id2)}`), 2000), true);
@@ -139,7 +152,7 @@ T.eq('열린 워커 없음: 창 닫고 알림', await ev(`!document.querySelecto
 await ev(`setLang('en'); 1`);
 await ev(`onVoiceCall({ wait: true, name: '맥북' }); 1`);
 await until(() => ev(`!!document.querySelector('.vc-wait.on')`), 2000);
-T.eq('영어 화면: 창의 말', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","bigger","smaller","backlog","clear session"'); // 녹음 단어에 영문 표기가 없으면 첫 단어
+T.eq('영어 화면: 창의 말', await ev(`[...document.querySelectorAll('.vc-wait .vw-say b')].map((b) => b.textContent).join(',')`), '"받아써","bigger","smaller","backlog","clear session","restart server"'); // 녹음 단어에 영문 표기가 없으면 첫 단어
 T.eq('영어 화면: 이름은 영문 표기', await ev(`document.querySelector('.vc-wait .vw-h b').textContent`), 'macbook is listening');
 T.eq('영어 화면: 서버의 인식 언어도 영어', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.lang === 'en', 3000)), true);
 await ev(`vcWait(false); setLang('ko'); 1`);
@@ -182,7 +195,13 @@ T.eq('5초가 지나면(waitEnd) 닫힘', await ev(`vcWaiting()`), false);
 await ev(`document.querySelector('#btn-keys').click(); state.voiceCall = { ...state.voiceCall, installed: true, enabled: true }; vcPaint(); document.querySelector('#vc-sound').click(); 1`);
 T.eq('소리 끄기 저장', !!(await until(async () => (await (await fetch(app.base + '/api/state')).json()).voice?.call?.sound === false, 3000)), true);
 await ev(`document.querySelector('#btn-keys').click(); 1`);
+T.eq('쓰는 법에 서버 재시작', await ev(`document.querySelector('#vc-box .vc-how')?.textContent.includes('"서버 재시작"')`), true);
 T.eq('콘솔 오류 없음', b.logs, []);
+// 서버 재시작(음성) — 창을 닫고 '다시 켜는 중' 화면. 화면이 서버를 기다리는 상태가 되므로 맨 끝에서
+await ev(`onVoiceCall({ wait: true, name: '맥북' }); 1`);
+await until(() => ev(`vcWaiting()`), 2000);
+await ev(`onVoiceCall({ cmd: 'restart' }); 1`);
+T.eq('서버 재시작: 창 닫고 다시 켜는 중 화면', await ev(`[vcWaiting(), !document.querySelector('#down-screen').hidden, document.querySelector('#down-detail').textContent]`), [false, true, '서버를 다시 켜는 중입니다… 워커는 그대로 실행 중입니다.']);
 b.close();
 await app.close();
 fs.rmSync(empty, { recursive: true, force: true });

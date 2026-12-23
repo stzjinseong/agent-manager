@@ -30,6 +30,9 @@ await t.run('VC01 받아 적은 글에서 호출 찾기', async (ok) => {
   ok('번호 + 받아쓰기 "1번 들어봐"', pf('1번 들어봐') === JSON.stringify({ goto: 1, then: 'listen', fail: null }), pf('1번 들어봐'));
   ok('번호 + 명령 "2번 확대"', pf('2번 확대') === JSON.stringify({ goto: 2, then: 'full', fail: null }), pf('2번 확대'));
   ok('이동할 번호를 못 찾으면 받아쓰기도 안 함', pf('에이전트 매니저 워커로 이동해서 들어봐.') === JSON.stringify({ goto: null, then: null, fail: 'nomove' }), pf('에이전트 매니저 워커로 이동해서 들어봐.'));
+  for (const [text, want] of [['서버 재시작', 'restart'], ['서버 재시작 해 줘', 'restart'], ['서버 리스타트', 'restart'], ['restart server', 'restart'], ['서버 다시 켜 줘', 'restart'],
+    ['재시작', null], ['재시작해 줘', null], ['서버가 재시작됐나', null], ['서버 재시작은 나중에 하자', null], ['서버 재 시작은 나중에', null], ['서버 제 시작은 나중에 하자', null], ['서버 제 시작', 'restart'], ['서버 재 시작', 'restart'], ['서버 채 시작 해줘', 'restart'], ['서버 재시작을 왜 해', null], ['서버 상태 봐 줘', null], ['서버 재설치', null], ['세션 클리어는 나중에', null]]) ok(`서버 재시작 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
+  ok('부르면서 한 번에 "헤이 맥북 서버 재시작"', findCalls('헤이 맥북 서버 재시작', MB)[0]?.then === 'restart', findCalls('헤이 맥북 서버 재시작', MB));
   for (const [text, want] of [['세션 클리어', 'clear'], ['세션 초기화', 'clear'], ['clear session', 'clear'], ['세션이 뭐였지', null], ['세션 정리', null], ['클리어 해 줘', null]]) ok(`세션 클리어 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
   for (const [text, want] of [['백로그', 'backlog'], ['백 로그.', 'backlog'], ['backlog', 'backlog']]) ok(`백로그 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
   for (const [text, want] of [['크게', 'full'], ['크게 해 줘', 'full'], ['작게 해.', 'unfull'], ['그게 아니라', null], ['그게 문제야', null], ['수고했어', null]]) ok(`크게 · 작게 "${text}"`, findFollow(text, undefined, undefined, { anywhere: true }) === want, findFollow(text, undefined, undefined, { anywhere: true }));
@@ -57,8 +60,8 @@ await until(async () => ['idle', 'done'].includes((await app.worker(id)).status)
 await sleep(1500);
 const seen = [];
 const ws = new WebSocket(app.base.replace('http', 'ws') + '/ws', { headers: { origin: app.base } });
-let levels = 0;
-ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'voiceCall') seen.push(m); if (m.type === 'voiceLevel') levels++; });
+let levels = 0, lastLevel = null;
+ws.on('message', (d) => { const m = JSON.parse(d); if (m.type === 'voiceCall') seen.push(m); if (m.type === 'voiceLevel') { levels++; lastLevel = m; } });
 await new Promise((r) => ws.on('open', r));
 ws.send(JSON.stringify({ type: 'attach', id, snap: false }));
 
@@ -96,6 +99,7 @@ await t.run('VC05 이름만 부르면 받아쓰기 없이 명령 대기 → 이�
   ok('받아쓰기는 켜지지 않음', (await app.post('/api/voice', { id, action: 'state' })).rec === false);
   const l0 = levels;
   ok('기다리는 동안 소리 크기 알림', !!(await until(() => levels > l0 + 3, 3000)), levels - l0);
+  ok('소리 크기 알림에 남은 시간(5초 이하) · 말하는 중 여부', typeof lastLevel?.left === 'number' && lastLevel.left <= 5000 && typeof lastLevel.talk === 'boolean', lastLevel);
   ok('이어서 한 명령(unfull)', !!(await until(() => after().find((m) => m.cmd === 'unfull' && m.id === id), 15_000)), after());
 });
 await t.run('VC06 "헤이 맥북 2번으로" → 워커 번호 이동 명령', async (ok) => {

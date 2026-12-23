@@ -127,11 +127,11 @@ async function listen() {
     let lv = 0;
     for (let i = 0; i < x.length; i++) { x[i] = Math.max(-1, Math.min(1, x[i] * gain)); ring[(total + i) % ring.length] = x[i]; lv = Math.max(lv, Math.abs(x[i])); }
     total += x.length;
-    // 기다리는 창이 떠 있는 동안 소리 크기를 0.1초마다 보낸다(창의 막대)
-    if (waiting !== null) { level = Math.max(level, lv); if (Date.now() - levelAt >= 100) { send({ type: 'level', v: +level.toFixed(2) }); level = 0; levelAt = Date.now(); } }
     vad.acceptWaveform(x);
 
     const talking = vad.isDetected();
+    // 기다리는 창이 떠 있는 동안 소리 크기 · 닫히기까지 남은 시간 · 말하는 중인지를 0.1초마다 보낸다(창의 막대 · 남은 시간)
+    if (waiting !== null) { level = Math.max(level, lv); if (Date.now() - levelAt >= 100) { send({ type: 'level', v: +level.toFixed(2), left: Math.max(0, waitUntil - Date.now()), talk: talking }); level = 0; levelAt = Date.now(); } }
     if (waiting !== null && !talking && vad.isEmpty() && Date.now() > waitUntil) { waiting = null; waitMode = null; send({ type: 'waitEnd' }); }
     if (talking && speechAt < 0) { speechAt = Math.max(0, total - PRE); nextEarly = Date.now() + earlyMs; }
     if (talking && !early && waiting === null && Date.now() >= nextEarly && total - speechAt <= HEAD) {

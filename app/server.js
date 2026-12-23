@@ -854,9 +854,18 @@ async function voiceEndWatch(w) {
     }
   } finally { voiceEndWatching.delete(w.id); voiceFromCall.delete(w.id); voiceCall.resume(w.id); }
 }
+// ↻ 서버 재시작: 실행기(launch.mjs)를 '포트가 빌 때까지 기다렸다 띄우기' 모드로 남겨 두고 이 서버는 내려간다.
+// 워커는 PTY 호스트에서 계속 돌고, 새 서버가 뜨면 다시 붙는다. 화면은 서버가 돌아오면 스스로 새로고침
+function restartSelf(delay = 300) {
+  spawnProcess(process.execPath, [path.join(APP_DIR, 'launch.mjs')], {
+    cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true,
+    env: { ...process.env, AM_NO_BROWSER: '1', AM_WAIT_FREE: '1' },
+  }).unref();
+  setTimeout(shutdown, delay);
+}
 // ---------- 음성 호출 ("헤이 이름 …") — voicecall/ ----------
 // 이름은 이 PC 하나에 붙는다. 부르면 지금 열어 둔 워커(가장 최근에 고른 탭 기준)에 녹음을 켜거나 화면 명령을 보낸다
-const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState(), onLevel: (v) => broadcast({ type: 'voiceLevel', v }) });
+const voiceCall = createVoiceCall({ onCall: onVoiceCall, onChange: () => emitState(), onLevel: (m) => broadcast({ type: 'voiceLevel', v: m.v, left: m.left, talk: m.talk }) });
 voiceCall.configure(config.voice.call);
 if (config.voice.call.enabled && config.voice.call.sound) warmCue();
 // 화면에서 열어 둔 워커만 — 아무 탭에서도 열려 있지 않으면 받아쓰기를 켜지 않는다(어느 워커인지 보이지 않는다)
@@ -876,9 +885,9 @@ function onVoiceCall(m) { voiceCallChain = voiceCallChain.then(() => runVoiceCal
 // 결과를 소리(듣는 중 · 됐음 · 못 함)와 OS 알림으로 — 다른 앱을 보고 있어도 알 수 있게
 const VC_MSG = {
   ko: { notifyTest: '알림이 이렇게 떠요', backlogAdd: '백로그에 담았어요', backlogBlank: '담을 내용이 없어요', backlogEmpty: '백로그가 비어 있어요', backlogPick: '백로그 {n}개 · 번호를 말하면 바로 보내요', backlogNoItem: '백로그 {n}번이 없어요', backlogSent: '백로그 {n}번을 보냈어요', backlogFail: '백로그 {n}번을 보내지 못했어요. CLI 가 입력을 받을 수 없어요',
-    wait: '듣고 있어요 · {say}', full: '크게 보기', unfull: '원래 크기로', rec: '녹음 시작 · 끝에 "{end}" 라고 말하면 전송', clear: '세션을 비웠어요 (/clear)', clearFail: '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없어요', notarget: '열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요', nomove: '이동할 워커를 못 알아들었어요. 번호로 말해 주세요', recFail: '녹음을 시작하지 못했어요', noscreen: '열린 화면이 없어 이동할 수 없어요' },
+    wait: '듣고 있어요 · {say}', restart: '서버를 다시 켜요. 워커는 그대로예요', full: '크게 보기', unfull: '원래 크기로', rec: '녹음 시작 · 끝에 "{end}" 라고 말하면 전송', clear: '세션을 비웠어요 (/clear)', clearFail: '세션을 비우지 못했어요. CLI 가 입력을 받을 수 없어요', notarget: '열어 둔 워커가 없어요. 워커를 연 뒤 다시 불러 주세요', nomove: '이동할 워커를 못 알아들었어요. 번호로 말해 주세요', recFail: '녹음을 시작하지 못했어요', noscreen: '열린 화면이 없어 이동할 수 없어요' },
   en: { notifyTest: 'Notifications look like this', backlogAdd: 'Added to Backlog', backlogBlank: 'Nothing to add', backlogEmpty: 'Backlog is empty', backlogPick: '{n} in Backlog · say a number to send it', backlogNoItem: 'No Backlog item {n}', backlogSent: 'Sent Backlog item {n}', backlogFail: 'Could not send Backlog item {n}. The CLI cannot take input',
-    wait: 'Listening · {say}', full: 'Bigger', unfull: 'Normal size', rec: 'Recording · say "{end}" at the end to send', clear: 'Session cleared (/clear)', clearFail: 'Could not clear the session. The CLI cannot take input', notarget: 'No worker is open. Open one and call again', nomove: 'Could not tell which worker. Say its number', recFail: 'Could not start recording', noscreen: 'No open screen to move' },
+    wait: 'Listening · {say}', restart: 'Restarting the server. Workers keep running', full: 'Bigger', unfull: 'Normal size', rec: 'Recording · say "{end}" at the end to send', clear: 'Session cleared (/clear)', clearFail: 'Could not clear the session. The CLI cannot take input', notarget: 'No worker is open. Open one and call again', nomove: 'Could not tell which worker. Say its number', recFail: 'Could not start recording', noscreen: 'No open screen to move' },
 };
 let voiceFbLast = { text: '', at: 0 };
 // 켤 때 시험 알림 — 탭을 보고 있어도 띄운다(OS 가 알림을 막아 두었는지 바로 보이게)
@@ -891,7 +900,7 @@ function voiceFeedback(kind, key, vars = {}, w = null) {
   const c = config.voice.call, lang = c.lang === 'en' ? 'en' : 'ko';
   if (c.sound) playCue(kind);
   const pick = (ws) => (lang === 'en' ? ws.find((x) => /^[a-z]/i.test(x)) : ws.find((x) => /[가-힣]/.test(x))) || ws[0] || '';
-  const v = { end: pick(config.voice.endWords || []), say: [pick(c.listen || []), ...(lang === 'en' ? ['bigger', 'smaller', 'clear session'] : ['크게', '작게', '세션 클리어'])].join(' / '), ...vars };
+  const v = { end: pick(config.voice.endWords || []), say: [pick(c.listen || []), ...(lang === 'en' ? ['bigger', 'smaller', 'clear session', 'restart server'] : ['크게', '작게', '세션 클리어', '서버 재시작'])].join(' / '), ...vars };
   const text = (VC_MSG[lang][key] || key).replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '');
   const who = pick(String(c.name || '').split(',').map((x) => x.trim()).filter(Boolean)), body = `${w ? `${w.name} · ` : ''}${text}`;
   const open = [...sockets].filter((ws) => ws.readyState === 1), seen = open.filter((ws) => ws.active); // 클로드 키우기 탭을 보고 있으면 화면 안에 이미 보인다
@@ -925,6 +934,13 @@ async function runVoiceCall(m) {
   const keep = m.keep ? { keep: true, name: m.name } : {}; // 명령 뒤에도 듣기가 이어진다 — 화면은 '듣고 있어요' 를 닫지 않는다
   if (m.pick) { const w = voiceTarget(); if (!w) { voiceFeedback('fail', 'notarget'); return broadcast({ type: 'voiceCall', error: 'notarget', ...keep }); } return voiceBacklogPick(w, m.pick, m.name); }
   if (m.fail) { voiceFeedback('fail', 'nomove'); return broadcast({ type: 'voiceCall', fail: m.fail }); }
+  // 서버 재시작 — 워커와 상관없이(번호 이동과 이어 말해도) 바로. 알림음이 끝날 틈을 두고 내려간다
+  if (m.then === 'restart') {
+    console.log(L('음성 호출로 서버 재시작', 'Server restart by voice call'));
+    voiceFeedback('ok', 'restart');
+    broadcast({ type: 'voiceCall', cmd: 'restart' });
+    return restartSelf(800);
+  }
   // 이름만 불렀다 — 받아쓰기는 켜지 않고, 듣고 있다는 표시만 하며 다음 말(명령 · 녹음 단어 · 번호)을 기다린다
   if (m.wait) { voiceFeedback('call', 'wait'); return broadcast({ type: 'voiceCall', wait: true, name: m.name }); }
   // 번호 이동은 화면이 카드 순서로 워커를 찾는다 — 이어진 동작(받아쓰기 · 크게 보기)도 화면이 그 워커에서 하고 결과를 알려 준다(op feedback)
@@ -3197,15 +3213,6 @@ const server = http.createServer(async (req, res) => {
     return fs.createReadStream(full).pipe(res);
   }
 
-  // ↻ 서버 재시작: 실행기(launch.mjs)를 '포트가 빌 때까지 기다렸다 띄우기' 모드로 남겨 두고 이 서버는 내려간다.
-  // 워커는 PTY 호스트에서 계속 돌고, 새 서버가 뜨면 다시 붙는다. 화면은 서버가 돌아오면 스스로 새로고침
-  const restartSelf = () => {
-    spawnProcess(process.execPath, [path.join(APP_DIR, 'launch.mjs')], {
-      cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true,
-      env: { ...process.env, AM_NO_BROWSER: '1', AM_WAIT_FREE: '1' },
-    }).unref();
-    setTimeout(shutdown, 300);
-  };
   if (req.method === 'POST' && p === '/api/restart') {
     json(res, 200, { ok: true });
     console.log(L('브라우저에서 서버 재시작 요청', 'Server restart requested from the browser'));
