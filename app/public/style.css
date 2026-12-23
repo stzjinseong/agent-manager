@@ -1189,6 +1189,18 @@ body.thumb-drag :is(#term-wrap, .memo-form textarea):not(.dropping) { outline: 1
   box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade)));
 }
 .top-stack.empty { display: none; }
+/* 새 워커 소식이 오면 테두리를 따라 빛이 두 바퀴 돈다(ts-flash) — 크게 보기에서 눈에 띄게 */
+@property --ts-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.top-stack::before {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: 0;
+  background: conic-gradient(from var(--ts-a), transparent 0 62%, var(--accent-hi) 80%, #ffd2bf 86%, transparent 94%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.top-stack.ts-flash::before { animation: ts-spin 2.2s linear 2, ts-flash 4.4s ease-in-out both; }
+.top-stack.ts-flash { box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade))), 0 0 26px color-mix(in srgb, var(--accent) 24%, transparent); }
+@keyframes ts-spin { to { --ts-a: 360deg; } }
+@keyframes ts-flash { 0% { opacity: 0; } 8%, 82% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .top-stack.ts-flash::before { animation: none; } }
 body.term-full .top-stack { z-index: 105; } /* 크게 보기(z 100~101) 위 */
 .ts-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; margin: 0 -6px 4px; padding-left: 16px; padding-right: 16px; font-size: 12.5px; border-bottom: 1px solid var(--line); }
 .ts-head b { color: var(--text); font-weight: 700; letter-spacing: .01em; }

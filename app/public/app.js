@@ -1373,6 +1373,11 @@ function wsAdd(w, st) {
   if (WS_AUTO_MS[st]) row._t = setTimeout(() => wsRemove(row), WS_AUTO_MS[st]);
   tsHead.after(row);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) row.animate(WS_ENTER, { duration: 380, easing: 'cubic-bezier(.2, .9, .3, 1.1)' });
+  topStack.classList.remove('ts-flash');
+  void topStack.offsetWidth; // 이어서 온 소식도 처음부터 다시 돌게
+  topStack.classList.add('ts-flash');
+  clearTimeout(topStack._flash);
+  topStack._flash = setTimeout(() => topStack.classList.remove('ts-flash'), 4500);
 }
 topStack.addEventListener('click', (e) => {
   const row = e.target.closest('.ws-row');

@@ -34,7 +34,9 @@ try {
   await until(async () => ['idle', 'done'].includes((await app.worker(b2)).status), 120_000);
   const row = await until(() => ev(`document.querySelector('.ws-row[data-wid="${b2}"]')?.textContent.replace(/\\s+/g, ' ').trim()`), 5000);
   T.eq('beta 가 끝나면 알림 줄', row?.replace(/(방금|\d+초 전)✕$/, 'T✕'), 'beta 워커가 작업을 마쳤어요T✕');
+  T.eq('새 소식이 오면 테두리 빛', await ev(`[document.querySelector('#top-stack').classList.contains('ts-flash'), getComputedStyle(document.querySelector('#top-stack'), '::before').animationName]`), [true, 'ts-spin, ts-flash']);
   T.eq('크게 보기 위에 보임(가려지지 않음)', await ev(`(() => { const r = document.querySelector('.ws-row').getBoundingClientRect(); return document.elementFromPoint(r.left + 40, r.top + r.height / 2)?.closest('.ws-row') != null; })()`), true);
+  T.eq('테두리 빛은 잠시 뒤 멈춤', !!(await until(() => ev(`!document.querySelector('#top-stack').classList.contains('ts-flash')`), 6000)), true);
   T.eq('보고 있는 alpha 는 알리지 않음', await ev(`!document.querySelector('.ws-row[data-wid="${a}"]')`), true);
   // 결정 대기(흉내): 남아 있고 강조, 결정이 끝나면 사라짐
   const p2 = await ev(`(() => { window.__fake = { id: 'W999', name: 'gamma', status: 'working', cwd: '/', docs: [], log: [], queue: [], toolCount: 0 }; state.workers.push(__fake); watchWorkerStates(); __fake.status = 'decision'; watchWorkerStates(); return { rows: [...document.querySelectorAll('#top-stack .ts-row:not([hidden])')].map((r) => r.className.split(' ')[0] + ':' + r.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
