@@ -852,13 +852,15 @@ body.term-full .side-grip { left: -6px; }
 .shot-view .zoom-pct { font: 600 12px var(--mono); }
 .shot-view .zoom-help { color: #a9a8a2; }
 @media (pointer: coarse) { .shot-view .zoom-help { display: none; } }
-.shot-nav {
-  position: fixed; top: 50%; z-index: 1; width: 44px; height: 64px; margin-top: -32px; border-radius: 10px; border: 1px solid rgb(var(--ink) / .25);
-  background: rgba(12, 13, 17, .7); color: #fff; font-size: 30px; line-height: 1; cursor: pointer;
-}
-.shot-nav.prev { left: 16px; } .shot-nav.next { right: 16px; }
-.shot-nav:hover:not(:disabled) { border-color: #fff; background: rgba(12, 13, 17, .9); }
-.shot-nav:disabled { opacity: .25; cursor: default; }
+.shot-view.has-peek figure :is(img, video) { max-width: min(60vw, 1600px); }
+.shot-peek { position: absolute; top: 50%; z-index: 0; width: min(34vw, 720px); height: min(64vh, 720px); display: flex; align-items: center; justify-content: center; padding: 0; border: 0; background: none; opacity: .4; cursor: pointer; transition: opacity .15s; }
+.shot-peek.prev { left: 0; transform: translate(-50%, -50%); }
+.shot-peek.next { right: 0; transform: translate(50%, -50%); }
+.shot-peek:hover { opacity: .7; }
+.shot-peek[hidden] { display: none; }
+.shot-view .shot-peek :is(img, video) { max-width: 100%; max-height: 100%; cursor: pointer; transition: none; pointer-events: none; }
+.shot-peek .cv-vplay { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; padding-left: 3px; box-sizing: border-box; background: rgb(0 0 0 / .55); color: #fff; font-size: 18px; }
+.shot-view img.shot-ghost { position: fixed; z-index: 0; margin: 0; max-width: none; max-height: none; pointer-events: none; transition: none; box-shadow: none; }
 
 .subagents { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
 .sa { background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 7px 9px; font-size: 12px; }
@@ -2806,6 +2808,12 @@ button.cv-more:hover { color: var(--text); }
 .cv-md a { color: var(--accent-hi); }
 .cv-md img.cv-img { display: block; max-width: min(100%, 480px); max-height: 360px; margin: 6px 0; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; background: var(--surface); }
 .cv-md .cv-img-miss { display: inline-block; font-size: 12px; color: var(--text-2); background: var(--surface); border: 1px dashed var(--line-2); border-radius: 6px; padding: 2px 8px; overflow-wrap: anywhere; }
+.cv-md .cv-fcard { margin: 6px 0; vertical-align: top; }
+.cv-md .cv-fpend { opacity: .7; border-style: dashed; cursor: default; }
+.cv-md .cv-fvid { flex-direction: column; align-items: stretch; gap: 6px; max-width: min(100%, 340px); }
+.cv-md .cv-vthumb { position: relative; display: block; width: 320px; max-width: 100%; aspect-ratio: 16 / 9; border-radius: 6px; overflow: hidden; background: #000; }
+.cv-md .cv-vthumb :is(img, video) { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+.cv-md .cv-vplay { position: absolute; inset: 0; margin: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; padding-left: 3px; box-sizing: border-box; background: rgb(0 0 0 / .55); color: #fff; font-size: 16px; }
 /* 인용: 주황(--accent) 막대 + 옅은 배경 칸, 글은 본문 크기에 한 단계 옅은 색. 입력칸 서식 보기(.cv-rich-ed)와 같은 모양 */
 .cv-md blockquote, .cv-rich-ed blockquote { color: var(--text-2); margin: 6px 0; padding: 3px 10px; border-left: 3px solid var(--accent);
   background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 0 6px 6px 0; }

@@ -234,6 +234,7 @@ const EN = {
   '🔔 알림': '🔔 Notice',
   '📷 캡처': '📷 Capture',
   '📄 결과물': '📄 Output',
+  '파일 확인 중…': 'Checking file…',
   '클릭: 새 탭에서 열기': 'Click: open in a new tab',
   '클릭: 열기 · Ctrl/⌘+클릭: 새 탭': 'Click: open · Ctrl/⌘+click: new tab',
   '클릭: 크게 보기 · Ctrl/⌘+클릭: 열기': 'Click: preview · Ctrl/⌘+click: open',

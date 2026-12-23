@@ -1,0 +1,83 @@
+// 채팅 답 속 ![이름](경로) 파일 섬네일(영상 · 문서) — node app/test/chat-files/ui-test.mjs [mac]
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { startApp, until, sleep, ROOT } from '../cli-draft/harness.mjs';
+import { open, tally, OUT } from '../chat-input/cdp.mjs';
+
+const MAC = process.argv[2] === 'mac';
+const T = tally(MAC ? 'CHATFILES-MAC' : 'CHATFILES-WIN');
+const F = fs.mkdtempSync(path.join(os.tmpdir(), 'am-chat-files-'));
+const at = (n) => path.join(F, n);
+execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size=320x180:rate=10', '-t', '1', '-pix_fmt', 'yuv420p', at('clip.mp4')]);
+fs.writeFileSync(at('old.pdf'), '%PDF-1.4\n%%EOF\n');
+const old = new Date(Date.now() - 3 * 86400_000);
+fs.utimesSync(at('old.pdf'), old, old);
+fs.writeFileSync(at('note.html'), '<!DOCTYPE html><title>결과 보고서</title><h1>x</h1>');
+fs.writeFileSync(at('메모 (1).md'), '# 메모\n');
+fs.mkdirSync(at('.secret'));
+fs.writeFileSync(at('.secret/key.pdf'), '%PDF-1.4\n');
+
+const app = await startApp({ port: 7876, ptyPort: 7875 });
+const { id } = await app.post('/api/workers', { name: 'chat-files', cwd: ROOT, args: '--model haiku', permissionMode: 'bypassPermissions' });
+await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 60_000);
+const first = `첫 결과: ![녹화](${at('clip.mp4')})`;
+const second = [`보고서: ![보고서](${at('note.html')})`, `예전 문서: ![예전](${at('old.pdf')})`, `메모: ![메모](<${at('메모 (1).md')}>)`, `숨김: ![숨김](${at('.secret/key.pdf')})`].join('\n');
+await app.post(`/api/workers/${id}/task`, { text: `시험이야. 아래 순서를 정확히 지켜. 1) 먼저 다음 한 줄을 그대로 답으로 써:\n${first}\n2) 그 다음 Bash 도구로 \`echo hi\` 를 한 번 실행해.\n3) 마지막으로 다음 네 줄을 그대로 답으로 써:\n${second}` });
+await until(async () => (await app.worker(id)).status === 'working', 30_000).catch(() => {});
+await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 180_000);
+await sleep(4000);
+const w = await app.worker(id);
+const names = (w.docs || []).map((d) => d.name).sort();
+T.eq('중간 답 · 마지막 답의 명시 파일이 결과물로 등록(예전 파일 포함, 숨김 폴더 제외)', names, ['clip.mp4', 'note.html', 'old.pdf', '메모 (1).md']);
+
+const b = await open({ port: MAC ? 9584 : 9583, profile: `${OUT}/prof-files-${MAC ? 'mac' : 'win'}`, mac: MAC, size: '1280,1000' });
+const { ev, cdp } = b;
+await cdp('Page.navigate', { url: app.base + '/' });
+await sleep(2500);
+await ev(`select(${JSON.stringify(id)}); setChatOpen(true); 1`);
+await sleep(2500);
+const q = (js) => ev(`(() => { const l = document.querySelector('#cv-list'); ${js} })()`);
+T.eq('답 속 문서 카드(제목 · 이름)', await q(`return [...l.querySelectorAll('.cv-md a.cv-fcard, .cv-md a.tl-doc')].map((a) => a.querySelector('.nm')?.textContent).sort()`), ['clip.mp4', 'note.html', 'old.pdf', '메모 (1).md']);
+T.eq('html 카드 제목은 문서 제목', await q(`return [...l.querySelectorAll('.cv-md a.tl-doc')].find((a) => a.textContent.includes('note.html'))?.querySelector('.ti')?.textContent`), '결과 보고서');
+T.eq('숨김 파일은 확인 중 카드(열 수 없음)', await q(`return [...l.querySelectorAll('.cv-md .cv-fpend .nm')].map((x) => x.textContent)`), ['key.pdf']);
+T.eq('답 속에 나온 파일은 시간순 결과물 묶음에 다시 안 나옴', await q(`return l.querySelectorAll('.cv-d .tl-doc').length`), 0);
+await until(() => ev(`vidThumbs.size`), 8000).catch(() => {});
+T.eq('영상 첫 장면을 잡음', await ev(`[...vidThumbs.values()].every((u) => u.startsWith('data:image/jpeg')) && vidThumbs.size`), 1);
+await ev(`renderChat(); 1`);
+await sleep(300);
+T.eq('다시 그릴 땐 잡은 장면 그림', await q(`return !!l.querySelector('.cv-fvid .cv-vthumb img') && !l.querySelector('.cv-fvid video')`), true);
+T.eq('영상 카드 누르면 앱 안 재생', await q(`l.querySelector('a.cv-fvid').click(); return 1`), 1);
+await sleep(600);
+T.eq('동영상 뷰어 열림', await ev(`!!document.querySelector('video:not(.cv-vgrab)')`), true);
+await cdp('Page.captureScreenshot', {}).then((r) => fs.writeFileSync(path.join(OUT, `chat-files-${MAC ? 'mac' : 'win'}.png`), Buffer.from(r.result.data, 'base64')));
+await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+await sleep(300);
+await ev(`document.querySelector('#cv-list .cv-md a.cv-fcard')?.scrollIntoView({ block: 'center' }); 1`);
+await sleep(300);
+await cdp('Page.captureScreenshot', {}).then((r) => fs.writeFileSync(path.join(OUT, `chat-files-${MAC ? 'mac' : 'win'}-list.png`), Buffer.from(r.result.data, 'base64')));
+
+// 크게 보기의 양옆 미리보기 · 넘기기(그림 · 영상 섞인 묶음)
+const dot = (c) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300" fill="${c}"/></svg>`)}`;
+const vurl = await ev(`state.workers.find((w) => w.id === ${JSON.stringify(id)}).docs.find((d) => d.name === 'clip.mp4').url`);
+await ev(`document.querySelectorAll('.shot-view').forEach((x) => x.remove()); window.__list = [{ url: ${JSON.stringify(dot('red'))}, cap: 'a' }, { url: ${JSON.stringify(vurl)}, cap: 'b', vid: true }, { url: ${JSON.stringify(dot('blue'))}, cap: 'c' }]; openShot(__list[0].url, { cap: 'a', list: __list }); 1`);
+await sleep(400);
+const peeks = () => ev(`[...document.querySelectorAll('.shot-view .shot-peek')].map((p) => p.hidden ? '-' : (p.querySelector('.cv-vplay') ? 'v' : 'i'))`);
+T.eq('첫 항목: 오른쪽만 미리보기(영상)', await peeks(), ['-', 'v']);
+T.eq('미리보기는 화면 오른쪽 끝에 반쯤 걸침', await ev(`(() => { const r = document.querySelector('.shot-peek.next').getBoundingClientRect(); return [Math.round(r.left + r.width / 2 - document.querySelector('.shot-view').clientWidth), r.width > 100]; })()`), [0, true]);
+await ev(`document.querySelector('.shot-peek.next').click(); 1`);
+await sleep(150);
+T.eq('넘기는 중 밀려나는 그림이 보임', await ev(`!!document.querySelector('.shot-view .shot-ghost')`), true);
+await sleep(400);
+T.eq('미리보기 누르면 다음(영상)으로, 양옆 미리보기', [await ev(`(() => { const v = document.querySelector('.shot-view figure video'); return !v.hidden && document.querySelector('.shot-view figure img').hidden; })()`), await peeks()], [true, ['i', 'i']]);
+await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); 1`);
+await sleep(500);
+T.eq('→ 로 마지막(그림), 영상은 멈추고 왼쪽만 미리보기', [await ev(`document.querySelector('.shot-view figure video').hidden`), await peeks()], [true, ['v', '-']]);
+await cdp('Page.captureScreenshot', {}).then((r) => fs.writeFileSync(path.join(OUT, `chat-files-${MAC ? 'mac' : 'win'}-viewer.png`), Buffer.from(r.result.data, 'base64')));
+await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
+
+b.close?.();
+await app.close();
+fs.rmSync(F, { recursive: true, force: true });
+process.exit(T.done() ? 1 : 0);

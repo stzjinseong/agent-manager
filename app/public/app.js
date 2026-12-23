@@ -2691,13 +2691,11 @@ document.addEventListener('click', (e) => {
   const mod = e.ctrlKey || e.metaKey, vid = a.dataset.vid != null, txt = a.dataset.txt != null, img = a.dataset.img != null || vid || txt;
   if (img && !mod) {
     e.preventDefault();
+    // 같은 묶음(채팅의 결과물 묶음 · 카드의 결과물 줄)에 나란한 그림 · 영상 타일끼리 ← → 로 넘긴다 — 화면에 보이는 순서 그대로
+    const sib = txt ? [] : [...a.parentElement.children].filter((x) => x.tagName === 'A' && x.className === a.className && (x.dataset.img != null || x.dataset.vid != null));
     if (txt) openText(a.getAttribute('href'), a.dataset.txt);
-    else if (vid) openVideo(a.getAttribute('href'), { cap: a.dataset.vid });
-    else {
-      // 같은 묶음(채팅의 결과물 묶음 · 카드의 결과물 줄)에 나란한 그림 타일끼리 ← → 로 넘긴다 — 화면에 보이는 순서 그대로
-      const sib = [...a.parentElement.children].filter((x) => x.tagName === 'A' && x.className === a.className && x.dataset.img != null);
-      openShot(a.getAttribute('href'), { cap: a.dataset.img, list: sib.length > 1 ? sib.map((x) => ({ url: x.getAttribute('href'), cap: x.dataset.img })) : null });
-    }
+    else if (vid && sib.length < 2) openVideo(a.getAttribute('href'), { cap: a.dataset.vid });
+    else openShot(a.getAttribute('href'), { cap: a.dataset.img ?? a.dataset.vid, vid, list: sib.length > 1 ? sib.map((x) => ({ url: x.getAttribute('href'), cap: x.dataset.img ?? x.dataset.vid, vid: x.dataset.vid != null })) : null });
     return;
   }
   if (!LOCAL_VIEW || (mod && !img)) return;
@@ -2850,10 +2848,9 @@ function openShot(url, single) { // single: { cap, kind?, list? } — 결과물(
   const id = url.split('/')[2];
   const list = single?.list || (upload || single ? [] : state.workers.find((w) => w.id === id)?.shots || []);
   let i = Math.max(0, list.findIndex((s) => s.url === url));
-  const box = el(`<div class="shot-view" title="${_t('바깥을 누르거나 Esc 로 닫기')}">
-    <button class="shot-nav prev" title="${_t('이전 캡처 (←)')}">‹</button>
-    <figure><img alt="${_t('캡처')}" draggable="false"><figcaption><div class="cap"></div><div class="meta"></div><div class="note"></div></figcaption></figure>
-    <button class="shot-nav next" title="${_t('다음 캡처 (→)')}">›</button>
+  const box = el(`<div class="shot-view${list.length > 1 ? ' has-peek' : ''}" title="${_t('바깥을 누르거나 Esc 로 닫기')}">
+    <button class="shot-peek prev" tabindex="-1" title="${_t('이전 캡처 (←)')}" aria-label="${_t('이전 캡처 (←)')}"></button><button class="shot-peek next" tabindex="-1" title="${_t('다음 캡처 (→)')}" aria-label="${_t('다음 캡처 (→)')}"></button>
+    <figure><img alt="${_t('캡처')}" draggable="false"><video controls playsinline hidden></video><figcaption><div class="cap"></div><div class="meta"></div><div class="note"></div></figcaption></figure>
     <div class="zoom-bar"><span class="zoom-pct">100%</span><span class="zoom-help">${_t('휠·+/− 확대 · 드래그 이동 · 더블클릭·0 원래대로')}</span></div></div>`);
   // 확대: 휠(커서 자리 기준)·+/−·더블클릭(2.5배 ↔ 맞춤), 확대 중엔 끌어서 이동, 0 이면 원래대로. 넘기면 맞춤으로 돌아간다
   const img = $('img', box), pctEl = $('.zoom-pct', box);
@@ -2869,25 +2866,50 @@ function openShot(url, single) { // single: { cap, kind?, list? } — 결과물(
     z = nz; tx = nz === 1 ? 0 : sx - cx - ux * nz; ty = nz === 1 ? 0 : sy - cy - uy * nz;
     paint();
   };
-  box.addEventListener('wheel', (e) => { e.preventDefault(); zoomAt(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
+  box.addEventListener('wheel', (e) => { e.preventDefault(); if (!img.hidden) zoomAt(z * (e.deltaY < 0 ? 1.2 : 1 / 1.2), e.clientX, e.clientY); }, { passive: false });
   img.addEventListener('dblclick', (e) => zoomAt(z > 1 ? 1 : 2.5, e.clientX, e.clientY));
   let drag = null, dragged = false;
   img.addEventListener('pointerdown', (e) => { if (z === 1 || e.button) return; e.preventDefault(); img.setPointerCapture(e.pointerId); drag = { x: e.clientX - tx, y: e.clientY - ty }; dragged = false; box.classList.add('panning'); });
   img.addEventListener('pointermove', (e) => { if (!drag) return; tx = e.clientX - drag.x; ty = e.clientY - drag.y; dragged = true; paint(); });
   const endDrag = () => { drag = null; box.classList.remove('panning'); };
   img.addEventListener('pointerup', endDrag); img.addEventListener('pointercancel', endDrag);
+  const vid = $('figure video', box), fig = $('figure', box);
+  // 양옆 미리보기: 넘길 수 있는 쪽의 이웃을 화면 끝에 반쯤 걸쳐 흐리게 — 누르면 그쪽으로 넘긴다
+  const peekHtml = (s) => s.vid
+    ? (vidThumbs.has(s.url) ? `<img src="${esc(vidThumbs.get(s.url))}" alt="" draggable="false">` : `<video src="${esc(s.url)}#t=0.1" preload="metadata" muted playsinline></video>`) + '<span class="cv-vplay">▶</span>'
+    : `<img src="${esc(s.url)}" alt="" draggable="false">`;
+  const peek = (cls, s) => { const p = $(`.shot-peek.${cls}`, box); p.hidden = !s; if (s && p._url !== s.url) { p._url = s.url; p.innerHTML = peekHtml(s); } };
   const show = () => {
-    const s = list[i] || { url, tool: '', arg: '' };
+    const s = list[i] || { url, tool: '', arg: '', vid: single?.vid };
     z = 1; tx = ty = 0; paint();
-    $('img', box).src = s.url;
+    img.hidden = !!s.vid; vid.hidden = !s.vid;
+    if (s.vid) { if (vid.getAttribute('src') !== s.url) vid.src = s.url; }
+    else { vid.pause(); vid.removeAttribute('src'); img.src = s.url; }
+    peek('prev', list[i - 1]); peek('next', list[i + 1]);
     $('.cap', box).textContent = single ? `${_t(single.kind || '결과물')} · ${s.cap || single.cap}` : upload ? `${_t('사람이 첨부')} · data/uploads/${decodeURIComponent(url.slice('/uploads/'.length))}` : [s.tool, s.arg].filter(Boolean).join(' · ');
     $('.meta', box).textContent = list.length ? `${i + 1} / ${list.length}${s.t ? ` · ${new Date(s.t + clockSkew).toLocaleString(uiLocale(), { hour12: false })}` : ''}` : '';
     $('.note', box).textContent = single?.kind ? '' : single ? _t(LOCAL_VIEW ? '결과물 카드를 Ctrl/⌘+클릭하면 OS 기본 앱으로 엽니다.' : '결과물 카드를 Ctrl/⌘+클릭하면 새 탭에서 엽니다.') : upload ? _t('첨부 원본을 그대로 보여 줍니다 (7일 지나면 정리됨).') : _t('이미지는 최대 {n}장까지 관리됩니다.', { n: state.shotKeep || 50 });
-    $('.prev', box).disabled = i <= 0;
-    $('.next', box).disabled = i >= list.length - 1;
   };
-  const go = (d) => { const n = i + d; if (n >= 0 && n < list.length) { i = n; show(); } };
-  const close = () => { box.remove(); document.removeEventListener('keydown', onKey, true); };
+  // 넘길 때 미리보기 자리에서 가운데로 밀려 들어오고, 보던 것은 반대쪽 미리보기 자리로 밀려난다
+  const go = (d) => {
+    const n = i + d;
+    if (n < 0 || n >= list.length) return;
+    const was = img.hidden ? null : img.getBoundingClientRect();
+    const ghost = was && img.cloneNode();
+    i = n; show();
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !fig.animate) return;
+    const dist = Math.min(innerWidth * 0.42, 900), ease = 'cubic-bezier(.2,.8,.2,1)';
+    fig.animate([{ transform: `translateX(${d * dist}px) scale(.6)`, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: ease });
+    for (const p of box.querySelectorAll('.shot-peek:not([hidden])')) p.animate([{ opacity: 0 }, { opacity: 0.4 }], { duration: 280, easing: ease });
+    if (ghost && was.width) {
+      ghost.removeAttribute('style');
+      ghost.className = 'shot-ghost';
+      Object.assign(ghost.style, { left: `${was.left}px`, top: `${was.top}px`, width: `${was.width}px`, height: `${was.height}px` });
+      box.append(ghost);
+      ghost.animate([{ transform: 'none', opacity: 1 }, { transform: `translateX(${-d * dist}px) scale(.6)`, opacity: 0 }], { duration: 280, easing: ease }).onfinish = () => ghost.remove();
+    }
+  };
+  const close = () => { vid.pause(); box.remove(); document.removeEventListener('keydown', onKey, true); };
   const onKey = (e) => {
     if (e.key === 'Escape') { e.stopPropagation(); close(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); }
@@ -2898,7 +2920,7 @@ function openShot(url, single) { // single: { cap, kind?, list? } — 결과물(
   };
   box.addEventListener('click', (e) => {
     if (dragged) { dragged = false; return; } // 끌다가 바깥에서 놓아도 닫지 않는다
-    const nav = e.target.closest('.shot-nav');
+    const nav = e.target.closest('.shot-peek');
     if (nav) { go(nav.classList.contains('prev') ? -1 : 1); return; }
     if (e.target.closest('figure')) return; // 그림·설명을 눌러도 닫지 않는다(글자 복사 등)
     close();
@@ -5999,7 +6021,7 @@ const chatImgSrc = (href) => /^(?:https?:|data:image\/)/i.test(href) || /^\/(?:u
 // 이 PC 경로로 시작하고 그림 확장자로 끝나는 ![설명](경로) 는 <경로> 로 감싸 준다(서버 chat-image 는 답 원문에서 ](경로 를 찾으므로 그대로 맞는다)
 // 코드(``` 블록 · `한 줄`) 안은 예시 글이라 건드리지 않는다
 // 이미 <경로> 로 감싼 것도 같은 보정을 한다(감싼 주소 안에서도 마크다운은 '\_' 의 '\' 를 지운다. 실측 12-01 'QAReports\_capture' 그림을 불러올 수 없음)
-const CHAT_IMG_PATH = String.raw`(?:[A-Za-z]:[\\/]|\/|~[\\/])[^<>\n]*?\.(?:png|jpe?g|gif|webp|bmp)`;
+const CHAT_IMG_PATH = String.raw`(?:[A-Za-z]:[\\/]|\/|~[\\/])[^<>\n]*?\.(?:png|jpe?g|gif|webp|bmp|mp4|m4v|mov|webm|ogv|pdf|html?|md|markdown|svg|txt|log|csv|tsv|json|jsonl|xml|docx?|xlsx?|pptx?|hwpx?|odt|ods|odp|rtf|zip|7z)`;
 const CHAT_IMG_PATH_RE = new RegExp(String.raw`(${'```'}[\s\S]*?${'```'}|${'`'}[^${'`'}\n]*${'`'})|!\[([^\]\n]*)\]\((?:<(${CHAT_IMG_PATH})>|(${CHAT_IMG_PATH}))\)`, 'gi');
 // 마크다운은 링크 주소 안의 '\문장부호' 도 이스케이프로 풀어 '\' 를 지운다 — Windows 경로 'QAReports\_capture' 가 'QAReports_capture' 로
 // 바뀌어 없는 파일을 찾았다(실측 11-23 W245 '02b_main.jpg' Could not load image). 문장부호 앞 '\' 를 두 번 써서 원래 경로가 나오게 한다
@@ -6035,6 +6057,7 @@ function chatMdParse(text) {
     code(code, lang) { return chatIsDiff(code, lang) ? chatDiffHtml(code) : false; },
     image(href, title, alt) {
       if (!href) return false;
+      if (CHAT_FILE_EXT.has(fileExtOf(href))) return `<span class="cv-file" data-cv-file="${esc(href)}" title="${esc(alt || '')}"></span>`;
       const src = chatImgSrc(href);
       return `<img class="cv-img" src="${esc(src)}" data-cv-img="${esc(href)}" alt="${esc(alt || '')}" title="${esc(title || alt || href)}" loading="lazy" decoding="async" draggable="false">`;
     },
@@ -6427,11 +6450,11 @@ function chatShots(tools) {
 // 결과물은 시각(t)만 있으므로 그 시각 자리(그 뒤 첫 대화 항목 바로 앞) — 없으면 맨 끝. 불러온 대화보다 오래된 것은 뺀다
 // 답 속에 이미 그림(![…](경로))으로 나온 파일은 빼서 같은 그림이 두 번 보이지 않게 한다 — 서버는 답에 적힌 새 파일도 결과물로 잡는다
 const normPath = (p) => String(p).trim().replace(/^file:\/+/i, '').replace(/\\/g, '/').toLowerCase();
-const CHAT_MD_IMG_RE = /!\[[^\]]*\]\(\s*<?([^)>]+?)>?\s*\)/g;
+const CHAT_MD_IMG_RE = /!\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g;
 function chatWithDocs(items) {
   const shown = new Set();
-  for (const x of items) if (x.k === 'a' && x.text?.includes('![')) for (const m of x.text.matchAll(CHAT_MD_IMG_RE)) shown.add(normPath(m[1]));
-  const docs = (state.workers.find((w) => w.id === chatData.wid)?.docs || []).filter((d) => items.length && d.t >= items[0].ts && !shown.has(normPath(d.path))).sort((a, b) => a.t - b.t);
+  for (const x of items) if (x.k === 'a' && x.text?.includes('![')) for (const m of x.text.matchAll(CHAT_MD_IMG_RE)) shown.add(m[1] || m[2]);
+  const docs = (state.workers.find((w) => w.id === chatData.wid)?.docs || []).filter((d) => items.length && d.t >= items[0].ts && ![...shown].some((h) => samePath(d.path, h))).sort((a, b) => a.t - b.t);
   if (!docs.length) return items;
   const out = [];
   let di = 0;
@@ -6442,11 +6465,43 @@ function chatWithDocs(items) {
   if (di < docs.length) out.push({ k: 'd', list: docs.slice(di) });
   return out;
 }
+// 답 속 ![이름](경로) 중 그림이 아닌 파일(영상 · 문서) — 그 자리에 섬네일 카드. 열기는 서버가 결과물(w.docs)로 등록한 파일만 되므로
+// 등록 전(답이 기록에 쓰인 직후)에는 '확인 중' 카드로 두고, 등록되면 다시 그릴 때 카드가 된다
+const fileExtOf = (h) => (String(h).replace(/[?#].*$/, '').match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase();
+const CHAT_FILE_EXT = new Set([...Object.keys(DOC_ICON), ...TXT_DOC, ...VID_DOC, 'ogv', 'txt', 'log'].filter((x) => !IMG_DOC.has(x)));
+// 답에 적힌 경로(절대 · ~/ · file:// · 작업 폴더 기준)와 결과물 경로가 같은 파일인지 — 화면은 홈 · 작업 폴더를 몰라 끝부분으로 맞춘다
+function samePath(docPath, href) {
+  const p = normPath(docPath), h = normPath(href).replace(/^~(?=\/)/, '').replace(/^\.\//, '');
+  return !!h && (p === h || p.endsWith(h.startsWith('/') ? h : `/${h}`));
+}
+const vidThumbs = new Map(); // 결과물 주소 → 첫 장면(data URL). 채팅은 바뀔 때마다 통째로 다시 그려서, 잡아 둔 장면을 그림으로 다시 쓴다
+document.addEventListener('loadeddata', (e) => {
+  const v = e.target;
+  if (!v.classList?.contains('cv-vgrab') || vidThumbs.has(v.dataset.url) || !v.videoWidth) return;
+  try {
+    const c = document.createElement('canvas'), k = Math.min(1, 320 / v.videoWidth);
+    c.width = Math.round(v.videoWidth * k); c.height = Math.round(v.videoHeight * k);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    vidThumbs.set(v.dataset.url, c.toDataURL('image/jpeg', 0.75));
+  } catch {}
+}, true);
+function chatFileCard(docs, href, alt) {
+  const d = [...docs].reverse().find((x) => samePath(x.path, href));
+  const ext = fileExtOf(href), name = String(href).split(/[\\/]/).pop();
+  if (!d) return `<span class="tl-doc cv-fcard cv-fpend" title="${esc(href)}"><span class="ic">${DOC_ICON[ext] || '📄'}</span><span class="meta">${alt ? `<span class="ti">${esc(alt)}</span>` : ''}<span class="nm">${esc(name)}</span><span class="dir">${_t('파일 확인 중…')}</span></span></span>`;
+  if (!VID_DOC.has(ext)) return docCard(alt && !d.title ? { ...d, title: alt } : d);
+  const thumb = vidThumbs.get(d.url);
+  return `<a class="tl-doc cv-fcard cv-fvid" href="${esc(d.url)}" target="_blank" rel="noopener"${docImgAttr(d, ext)} title="${esc(d.path)}&#10;${docOpenHint(true)}">` +
+    `<span class="cv-vthumb">${thumb ? `<img src="${thumb}" alt="">` : `<video class="cv-vgrab" data-url="${esc(d.url)}" src="${esc(d.url)}#t=0.1" preload="metadata" muted playsinline></video>`}<span class="cv-vplay">▶</span></span>` +
+    `<span class="meta">${alt ? `<span class="ti">${esc(alt)}</span>` : ''}<span class="nm">${esc(d.name)}</span></span></a>`;
+}
+const attrOf = (tag, name) => (tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] || '').replace(/&(amp|lt|gt|quot|#39);/g, (x) => HTML_UNESC[x]);
 // 답 글의 `경로` 가 이 워커의 결과물(w.docs)이면 눌러 열 수 있게 — 결과물 카드와 같은 열기(문서 · 그림 · 글 보기, 이 PC 면 기본 앱).
 // 서버는 결과물로 기록된 파일만 열어 주므로 아무 경로나 열리지 않는다. 그린 HTML 은 캐시(chatHtml)라 결과물이 늦게 잡혀도 매번 다시 입힌다
 const HTML_UNESC = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 function chatPathLinks(html) {
   const docs = state.workers.find((w) => w.id === chatData.wid)?.docs;
+  if (html.includes('data-cv-file=')) html = html.replace(/<span [^>]*data-cv-file="[^>]*><\/span>/g, (tag) => chatFileCard(docs || [], attrOf(tag, 'data-cv-file'), attrOf(tag, 'title')));
   if (!docs?.length || !html.includes('<code>')) return html;
   const byPath = new Map(docs.map((d) => [normPath(d.path), d]));
   return html.replace(/<code>([^<]{3,400})<\/code>/g, (m, t) => {

@@ -307,9 +307,9 @@ function pickFolder(start) {
   });
 }
 
-// 워커 시스템 지시에 덧붙이는 채팅 보기 사용법(한 줄 — PTY 인자로 넘긴다). 채팅은 답 속 ![](경로) 를 그 자리 그림으로 그리고, ```diff 블록을 줄 번호 · 색으로 그린다
+// 워커 시스템 지시에 덧붙이는 채팅 보기 사용법(한 줄 — PTY 인자로 넘긴다). 채팅은 답 속 ![](경로) 를 그 자리 섬네일로 그리고, ```diff 블록을 줄 번호 · 색으로 그린다
 // (public/app.js chatMdParse · 서버 chatImageFile 은 답에 나온 경로만 내준다)
-const CHAT_VIEW_PROMPT = '[클로드 키우기 채팅 보기] 사용자는 이 세션을 웹 채팅 화면으로도 본다. 채팅은 답 글의 마크다운 그림 ![설명](절대경로) 를 그 자리에 그림으로 보여 준다(이 PC 의 로컬 파일 · 임시 폴더 파일도 된다). 사용자에게 보여 줄 그림(스크린샷 · 생성한 이미지 · 차트 등)이 있으면 답의 알맞은 자리에 이 형식으로 넣는다. 경로에 공백이나 괄호가 있으면 ![설명](<절대경로>) 로 감싼다. 코드 블록 안에 넣으면 그림이 아니라 글로 보인다. 코드를 바꾸는 제안이나 바꾼 내용을 보여 줄 때는(고치기 · 넣기 · 빼기 모두) 코드 전체 대신 ```diff 블록에 표준 unified diff 로 쓴다: 파일마다 --- a/경로 · +++ b/경로, 바뀐 곳마다 @@ -원래시작,줄수 +새시작,줄수 @@, 지울 줄은 -, 넣을 줄은 +, 바뀌지 않은 앞뒤 2~3줄은 빈칸으로 시작. 새 파일은 --- /dev/null 과 모든 줄 +, 지우는 파일은 +++ /dev/null 과 모든 줄 -. 줄 번호를 모르면 숫자를 지어내지 말고 @@ 함수 이름 @@ 처럼 쓴다. 채팅은 이 블록을 줄 번호 · 색으로 보여 준다.';
+const CHAT_VIEW_PROMPT = '[클로드 키우기 채팅 보기] 사용자는 이 세션을 웹 채팅 화면으로도 본다. 채팅은 답 글의 ![설명](절대경로) 를 그 자리에 눌러 볼 수 있는 섬네일로 보여 준다: 그림은 그림, 영상(mp4 · mov · webm)은 첫 장면, 문서(pdf · html · md · docx · xlsx · pptx · csv · txt 등)는 제목 카드(이 PC 의 로컬 파일 · 임시 폴더 파일도 된다). 사용자에게 보여 줄 파일(스크린샷 · 생성한 이미지 · 차트 · 녹화 영상 · 만든 문서 등)은 만들었든 원래 있던 것이든 답의 알맞은 자리에 이 형식으로 넣는다. 경로에 공백이나 괄호가 있으면 ![설명](<절대경로>) 로 감싼다. 코드 블록 안에 넣으면 섬네일이 아니라 글로 보인다. 답에 파일 경로를 글로 쓸 때도 상대경로 대신 항상 절대경로로 쓴다. 코드를 바꾸는 제안이나 바꾼 내용을 보여 줄 때는(고치기 · 넣기 · 빼기 모두) 코드 전체 대신 ```diff 블록에 표준 unified diff 로 쓴다: 파일마다 --- a/경로 · +++ b/경로, 바뀐 곳마다 @@ -원래시작,줄수 +새시작,줄수 @@, 지울 줄은 -, 넣을 줄은 +, 바뀌지 않은 앞뒤 2~3줄은 빈칸으로 시작. 새 파일은 --- /dev/null 과 모든 줄 +, 지우는 파일은 +++ /dev/null 과 모든 줄 -. 줄 번호를 모르면 숫자를 지어내지 말고 @@ 함수 이름 @@ 처럼 쓴다. 채팅은 이 블록을 줄 번호 · 색으로 보여 준다.';
 function resolveClaude() {
   if (process.env.AM_CLAUDE) return process.env.AM_CLAUDE;
   if (!IS_WIN) {
@@ -1773,7 +1773,7 @@ function scheduleProfile(w) {
   if (!w.tx || w.tx.cold || w.tx.timer) return;
   w.tx.timer = setTimeout(() => {
     w.tx.timer = null;
-    if (readProfile(w.tx)) { setModel(w, w.tx.model, w.tx.modelAt); drainShots(w); roleStats.cost(w, w.tx.path, txCost(w.tx), w.tx.turns[0]?.start); emitState(); }
+    if (readProfile(w.tx)) { setModel(w, w.tx.model, w.tx.modelAt); drainShots(w); trackChatAnswerDocs(w); roleStats.cost(w, w.tx.path, txCost(w.tx), w.tx.turns[0]?.start); emitState(); }
     // 기록이 그대로여도 본다 — Stop 훅을 놓친 턴(서버 재시작 중에 끝남 등)은 끝난 뒤 기록이 더 늘지 않아,
     // 바뀔 때만 보면 '기록으로 완료 확인'(5초 조용)이 영영 돌지 않고 '작업 중'에 남아 대기열이 멈췄다
     checkInterrupted(w);
@@ -2523,7 +2523,45 @@ function trackShellDocs(w, ev) {
 // 결과물 카드가 안 떴다. 답에 나온 경로 중 이번 턴에 생기거나 바뀐 파일만(Bash 와 같은 형식·시각 조건)
 function trackAnswerDocs(w, text) {
   if (!w.turnStartedAt || typeof text !== 'string' || !text) return false;
-  return trackPathsIn(w, text, null, '답변', ANSWER_DOC_RE);
+  return trackExplicitDocs(w, text) | trackPathsIn(w, text, null, '답변', ANSWER_DOC_RE);
+}
+// 답이 보여 주려고 명시한 파일: ![이름](경로) 전부, `절대경로` 는 바이너리 문서 · 그림 · 영상만.
+// 이번 턴에 바뀌지 않은 파일 · 작업 폴더나 임시 폴더 안 파일도 받되, Claude 설정과 숨김 폴더 · 파일은 막는다
+const EXPLICIT_DOC_EXT = new Set([...SHELL_DOC_EXT, ...Object.keys(DOC_TYPES)]);
+const ABS_PATH_RE = /^(?:[A-Za-z]:[\\/]|\/|~[\\/]|file:\/\/)/i;
+function explicitDocPaths(text) {
+  const out = new Set();
+  const plain = text.replace(/```[\s\S]*?(?:```|$)/g, '');
+  for (const m of plain.replace(/`[^`\n]*`/g, '').matchAll(/!\[[^\]\n]*\]\(\s*(?:<([^>\n]+)>|([^)\s]+))/g)) out.add({ p: m[1] || m[2], any: true });
+  for (const m of plain.matchAll(/`([^`\n]{3,400})`/g)) if (ABS_PATH_RE.test(m[1].trim())) out.add({ p: m[1].trim(), any: false });
+  return [...out].slice(0, 20);
+}
+function trackExplicitDocs(w, text) {
+  let added = false;
+  for (const { p: raw, any } of explicitDocPaths(text.slice(0, 200000))) {
+    const ext = docExt(raw.replace(/[?#].*$/, ''));
+    if (!(any ? EXPLICIT_DOC_EXT.has(ext) : SHELL_DOC_EXT.includes(ext))) continue;
+    let p = raw;
+    if (/^file:\/\//i.test(p)) { try { p = fileURLToPath(p); } catch { continue; } }
+    const full = path.resolve(w.cwd || ROOT, p.replace(/^~(?=[\\/])/, os.homedir()));
+    if (underDir(full, CLAUDE_HOME) || full.split(/[\\/]/).some((s) => s.length > 1 && s.startsWith('.') && s !== '..')) continue;
+    try { if (!fs.statSync(full).isFile()) continue; } catch { continue; }
+    const id = crypto.createHash('sha1').update(full).digest('hex').slice(0, 12);
+    if (w.docs?.some((d) => d.id === id)) continue;
+    addDoc(w, full, id, '답변');
+    added = true;
+  }
+  return added;
+}
+// 턴 동안 기록에 새로 쓰인 답 덩어리마다 본다 — Stop 훅은 마지막 덩어리만 줘서, 도구를 쓰기 전 중간 답에 적은 경로를 놓쳤다
+function trackChatAnswerDocs(w) {
+  const tx = w.tx;
+  if (!tx?.chat?.length || !w.turnStartedAt) return false;
+  const from = w.ansDocGen === tx.chatGen ? w.ansDocRev || 0 : 0;
+  w.ansDocGen = tx.chatGen; w.ansDocRev = tx.chatRev;
+  let added = false;
+  for (const x of tx.chat) if (x.k === 'a' && x.rev > from && x.ts >= w.turnStartedAt - 5000) added = trackAnswerDocs(w, x.text) || added;
+  return added;
 }
 function trackPathsIn(w, text, cwd, tool, re = SHELL_DOC_RE) {
   text = text.slice(0, 200000);
