@@ -14,6 +14,8 @@ execFileSync('ffmpeg', ['-loglevel', 'error', '-f', 'lavfi', '-i', 'testsrc=size
 fs.writeFileSync(at('old.pdf'), '%PDF-1.4\n%%EOF\n');
 const old = new Date(Date.now() - 3 * 86400_000);
 fs.utimesSync(at('old.pdf'), old, old);
+fs.writeFileSync(at('old2.html'), '<!DOCTYPE html><title>예전 보고서</title>');
+fs.utimesSync(at('old2.html'), old, old);
 fs.writeFileSync(at('note.html'), '<!DOCTYPE html><title>결과 보고서</title><h1>x</h1>');
 fs.writeFileSync(at('메모 (1).md'), '# 메모\n');
 fs.mkdirSync(at('.secret'));
@@ -23,14 +25,14 @@ const app = await startApp({ port: 7876, ptyPort: 7875 });
 const { id } = await app.post('/api/workers', { name: 'chat-files', cwd: ROOT, args: '--model haiku', permissionMode: 'bypassPermissions' });
 await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 60_000);
 const first = `첫 결과: ![녹화](${at('clip.mp4')})`;
-const second = [`보고서: ![보고서](${at('note.html')})`, `예전 문서: ![예전](${at('old.pdf')})`, `메모: ![메모](<${at('메모 (1).md')}>)`, `숨김: ![숨김](${at('.secret/key.pdf')})`].join('\n');
-await app.post(`/api/workers/${id}/task`, { text: `시험이야. 아래 순서를 정확히 지켜. 1) 먼저 다음 한 줄을 그대로 답으로 써:\n${first}\n2) 그 다음 Bash 도구로 \`echo hi\` 를 한 번 실행해.\n3) 마지막으로 다음 네 줄을 그대로 답으로 써:\n${second}` });
+const second = [`보고서: ![보고서](${at('note.html')})`, `예전 문서: ![예전](${at('old.pdf')})`, `메모: ![메모](<${at('메모 (1).md')}>)`, `숨김: ![숨김](${at('.secret/key.pdf')})`, `백틱: \`${at('old2.html')}\`, \`${path.join(ROOT, 'CLAUDE.md')}\``].join('\n');
+await app.post(`/api/workers/${id}/task`, { text: `시험이야. 아래 순서를 정확히 지켜. 1) 먼저 다음 한 줄을 그대로 답으로 써:\n${first}\n2) 그 다음 Bash 도구로 \`echo hi\` 를 한 번 실행해.\n3) 마지막으로 다음 다섯 줄을 그대로 답으로 써:\n${second}` });
 await until(async () => (await app.worker(id)).status === 'working', 30_000).catch(() => {});
 await until(async () => ['idle', 'done'].includes((await app.worker(id)).status), 180_000);
 await sleep(4000);
 const w = await app.worker(id);
 const names = (w.docs || []).map((d) => d.name).sort();
-T.eq('중간 답 · 마지막 답의 명시 파일이 결과물로 등록(예전 파일 포함, 숨김 폴더 제외)', names, ['clip.mp4', 'note.html', 'old.pdf', '메모 (1).md']);
+T.eq('중간 답 · 마지막 답의 명시 파일이 결과물로 등록(예전 파일 · 작업 폴더 밖 백틱 html 포함, 숨김 폴더 · 작업 폴더 안 백틱 md 제외)', names, ['clip.mp4', 'note.html', 'old.pdf', 'old2.html', '메모 (1).md']);
 
 const b = await open({ port: MAC ? 9584 : 9583, profile: `${OUT}/prof-files-${MAC ? 'mac' : 'win'}`, mac: MAC, size: '1280,1000' });
 const { ev, cdp } = b;
@@ -42,7 +44,7 @@ const q = (js) => ev(`(() => { const l = document.querySelector('#cv-list'); ${j
 T.eq('답 속 문서 카드(제목 · 이름)', await q(`return [...l.querySelectorAll('.cv-md a.cv-fcard, .cv-md a.tl-doc')].map((a) => a.querySelector('.nm')?.textContent).sort()`), ['clip.mp4', 'note.html', 'old.pdf', '메모 (1).md']);
 T.eq('html 카드 제목은 문서 제목', await q(`return [...l.querySelectorAll('.cv-md a.tl-doc')].find((a) => a.textContent.includes('note.html'))?.querySelector('.ti')?.textContent`), '결과 보고서');
 T.eq('숨김 파일은 확인 중 카드(열 수 없음)', await q(`return [...l.querySelectorAll('.cv-md .cv-fpend .nm')].map((x) => x.textContent)`), ['key.pdf']);
-T.eq('답 속에 나온 파일은 시간순 결과물 묶음에 다시 안 나옴', await q(`return l.querySelectorAll('.cv-d .tl-doc').length`), 0);
+T.eq('답 속에 카드로 나온 파일은 시간순 묶음에 다시 안 나옴(백틱 경로만 묶음에)', await q(`return [...l.querySelectorAll('.cv-d .tl-doc .nm')].map((x) => x.textContent)`), ['old2.html']);
 await until(() => ev(`vidThumbs.size`), 8000).catch(() => {});
 T.eq('영상 첫 장면을 잡음', await ev(`[...vidThumbs.values()].every((u) => u.startsWith('data:image/jpeg')) && vidThumbs.size`), 1);
 await ev(`renderChat(); 1`);

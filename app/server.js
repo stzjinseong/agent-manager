@@ -2115,7 +2115,7 @@ function onHostHello({ ptys }) {
     }
     w.nowQ ||= []; // 작업 중이 아니면 들고 있던 바로 전송 글을 넣을 틈(PostToolUse)이 다시 오지 않는다 → 대기열 맨 앞으로
     if (w.nowQ.length && w.status !== 'working') w.queue.unshift(...w.nowQ.splice(0));
-    if (w.docs) w.docs = w.docs.filter((d) => isDocCandidate(d.path)); // 규칙이 바뀌기 전에 잡힌 이 앱 자체 파일 등을 정리
+    if (w.docs) w.docs = w.docs.filter((d) => d.tool === '답변' || isDocCandidate(d.path)); // 규칙이 바뀌기 전에 잡힌 이 앱 자체 파일 등을 정리(답에 명시한 파일은 임시 · 작업 폴더여도 둔다)
     ensureRoleColor(w.name);
     workers.set(w.id, w);
     if (w.tx) scheduleProfile(w);
@@ -2525,7 +2525,7 @@ function trackAnswerDocs(w, text) {
   if (!w.turnStartedAt || typeof text !== 'string' || !text) return false;
   return trackExplicitDocs(w, text) | trackPathsIn(w, text, null, '답변', ANSWER_DOC_RE);
 }
-// 답이 보여 주려고 명시한 파일: ![이름](경로) 전부, `절대경로` 는 바이너리 문서 · 그림 · 영상만.
+// 답이 보여 주려고 명시한 파일: ![이름](경로) 전부, `절대경로` 는 바이너리 문서 · 그림 · 영상과 작업 폴더 밖의 글 문서(html · md 등).
 // 이번 턴에 바뀌지 않은 파일 · 작업 폴더나 임시 폴더 안 파일도 받되, Claude 설정과 숨김 폴더 · 파일은 막는다
 const EXPLICIT_DOC_EXT = new Set([...SHELL_DOC_EXT, ...Object.keys(DOC_TYPES)]);
 const ABS_PATH_RE = /^(?:[A-Za-z]:[\\/]|\/|~[\\/]|file:\/\/)/i;
@@ -2540,10 +2540,11 @@ function trackExplicitDocs(w, text) {
   let added = false;
   for (const { p: raw, any } of explicitDocPaths(text.slice(0, 200000))) {
     const ext = docExt(raw.replace(/[?#].*$/, ''));
-    if (!(any ? EXPLICIT_DOC_EXT.has(ext) : SHELL_DOC_EXT.includes(ext))) continue;
+    if (!EXPLICIT_DOC_EXT.has(ext)) continue;
     let p = raw;
     if (/^file:\/\//i.test(p)) { try { p = fileURLToPath(p); } catch { continue; } }
     const full = path.resolve(w.cwd || ROOT, p.replace(/^~(?=[\\/])/, os.homedir()));
+    if (!any && !SHELL_DOC_EXT.includes(ext) && (underDir(full, path.resolve(w.cwd || ROOT)) || underDir(full, ROOT))) continue; // 작업 폴더 안 글 문서는 고친 소스일 수 있다
     if (underDir(full, CLAUDE_HOME) || full.split(/[\\/]/).some((s) => s.length > 1 && s.startsWith('.') && s !== '..')) continue;
     try { if (!fs.statSync(full).isFile()) continue; } catch { continue; }
     const id = crypto.createHash('sha1').update(full).digest('hex').slice(0, 12);
