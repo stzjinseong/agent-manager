@@ -150,9 +150,11 @@
   </section>
 
   <!-- 상단 알림 띠 묶음 — 헤더 아래에 겹쳐 뜨고, 여러 개면 위에서부터 차례로 쌓여 서로 가리지 않는다(app.js renderTopStack) -->
-  <div class="top-stack" id="top-stack">
-    <div class="stale-bar" id="stale-bar" hidden>
-      <span data-i18n>서버 코드가 바뀌었습니다 — 새 기능을 쓰려면 서버를 재시작하세요 (워커는 그대로 유지)</span>
+  <div class="top-stack empty" id="top-stack">
+    <div class="ts-head"><b data-i18n>알림</b><span class="ts-n"></span><button type="button" class="ts-clear" data-i18n>모두 지우기</button></div>
+    <div class="stale-bar ts-row" id="stale-bar" hidden>
+      <span class="ts-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95M19 4.5V9h-4.5"/></svg></span>
+      <span class="ts-text" data-i18n>서버 코드가 바뀌었습니다 — 새 기능을 쓰려면 서버를 재시작하세요 (워커는 그대로 유지)</span>
       <button class="btn" id="btn-restart" data-i18n>↻ 지금 재시작</button>
     </div>
   </div>

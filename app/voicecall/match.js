@@ -121,10 +121,11 @@ function heyAlone(w, text, cmdKeys, commands, listen) {
   return [{ name: '', ...r, cmd: r.goto ? `goto:${r.goto}` : r.then !== 'listen' ? r.then : null, listen: !r.goto && r.then === 'listen', score: 1 }];
 }
 
-// names: [['맥북', 'macbook'], …] · 돌려주는 것: [{ name, cmd: 'full' | null, listen, score }] — cmd 도 listen 도 아니면 이름만 부른 것
+// names: [['맥북', 'macbook'], …] · 돌려주는 것: [{ name, said, cmd: 'full' | null, listen, score }] — cmd 도 listen 도 아니면 이름만 부른 것.
+// name 은 묶음의 대표(첫 이름), said 는 그중 실제로 알아들은 이름
 export function findCalls(text, names, commands = COMMANDS, listen = LISTEN_DEFAULT) {
   const w = roman(text), hits = [], listenKeys = listenKeysOf(listen);
-  const keys = names.filter((a) => a.length).map((alts) => ({ n: alts[0], ks: alts.map((a) => roman(a).join('')).filter((k) => k.length >= 2) }));
+  const keys = names.filter((a) => a.length).map((alts) => ({ n: alts[0], ks: alts.map((a) => [a, roman(a).join('')]).filter(([, k]) => k.length >= 2) }));
   const cmdKeys = cmdKeysOf(commands);
   if (!keys.length) return heyAlone(w, text, cmdKeys, commands, listen);
   for (let i = 0; i < w.length; i++) {
@@ -139,11 +140,11 @@ export function findCalls(text, names, commands = COMMANDS, listen = LISTEN_DEFA
       const tail = w.slice(c.at).join('').slice(c.skip);
       // 다르게 적혀도 되는 글자 수: 이름 길이의 1/4, '헤이' 가 따로 들렸으면 1/3. 한 글자 이름(맥)은 '헤이' 가 따로 들린 짧은 말에서만 한 글자까지
       // (Hey, Me.) — 느슨하게 맞췄더니 게임에 · 백 개에 반응했다
-      for (const { n, ks } of keys) for (const k of ks) for (const e of [-1, 0, 1, 2]) {
+      for (const { n, ks } of keys) for (const [said, k] of ks) for (const e of [-1, 0, 1, 2]) {
         const L = k.length + e, lim = c.hey ? Math.floor(k.length / 3) || (w.length <= 4 ? 1 : 0) : Math.floor(k.length / 4);
         if (L < 2 || L > tail.length || (c.bare && k.length < 4)) continue;
         const raw = dist(tail.slice(0, L), k), d = raw / k.length;
-        if (raw <= lim && (!best || d < best.d)) best = { n, d, rest: tail.slice(L), at: c.at, used: c.skip + L, bare: c.bare };
+        if (raw <= lim && (!best || d < best.d)) best = { n, said, d, rest: tail.slice(L), at: c.at, used: c.skip + L, bare: c.bare };
       }
     }
     if (!best) continue;
@@ -154,7 +155,7 @@ export function findCalls(text, names, commands = COMMANDS, listen = LISTEN_DEFA
     const after = w.slice(j);
     const r = analyze(part ? [part, ...after] : after, text, commands, listen, true);
     if (best.bare && !r.goto && !r.then) continue;
-    hits.push({ name: best.n, ...r, cmd: r.goto ? `goto:${r.goto}` : r.then !== 'listen' ? r.then : null, listen: !r.goto && r.then === 'listen', score: +(1 - best.d).toFixed(2) });
+    hits.push({ name: best.n, said: best.said, ...r, cmd: r.goto ? `goto:${r.goto}` : r.then !== 'listen' ? r.then : null, listen: !r.goto && r.then === 'listen', score: +(1 - best.d).toFixed(2) });
     i = Math.max(i, j - 1);
   }
   return hits;

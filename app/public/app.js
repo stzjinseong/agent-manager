@@ -1287,6 +1287,7 @@ function render() {
   renderStep("renderStale", renderStale);
   renderStep("renderUpd", renderUpd);
   renderStep("renderDaily", () => window.renderDaily?.()); // 하루 요약 카드 도착 띠 · 우편함 버튼 (growth.js)
+  renderStep("watchWorkerStates", watchWorkerStates); // 크게 보기 중 다른 워커 상태 알림
   renderStep("renderSchedules", () => window.renderSchedules?.()); // 예약 실행 버튼 · 상세 패널의 이 역할 예약 (schedule.js)
   renderStep("renderDirectives", () => window.renderDirectives?.()); // 작업 지시 버튼 · 상세 패널의 이 워커 지시 칩 (directives.js)
   renderStep("renderStash", () => window.renderStash?.()); // 알림 보관함 버튼 · 끝난 알림 정리 (stash.js)
@@ -1311,14 +1312,23 @@ function renderStale() {
 }
 // 상단 알림 띠 묶음(#top-stack): 헤더 바로 아래에 겹쳐서. 띠가 새로 뜨거나 사라지면 다른 띠는 자리를 밀거나 당기며 미끄러지고(FLIP),
 // 새 띠는 위에서 내려오며 나타난다 — 띠를 숨기고 보이는 곳이 여럿이라(renderStale · growth.js renderDaily) hidden 속성 변화를 지켜본다
-const topStack = $('#top-stack');
+// 띠는 한 패널(머리줄 + 줄 목록)의 줄로 그린다. 크게 보기에서는 그 화면 위 상단 가운데에 띄운다
+const topStack = $('#top-stack'), tsHead = $('.ts-head', topStack);
 const stackTops = new Map(); // 띠 → 지난번 offsetTop
 function renderTopStack() {
-  topStack.style.top = `${Math.round($('.topbar').getBoundingClientRect().bottom) + 12}px`;
+  const full = document.body.classList.contains('term-full');
+  topStack.style.top = `${full ? 12 : Math.round($('.topbar').getBoundingClientRect().bottom) + 12}px`;
+  const n = [...topStack.children].filter((x) => x !== tsHead && !x.hidden).length;
+  if (n && topStack.classList.contains('empty')) topStack.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  topStack.classList.toggle('empty', !n);
+  const nt = n ? String(n) : '', ne = $('.ts-n', tsHead);
+  if (ne.textContent !== nt) ne.textContent = nt; // 같은 값을 다시 쓰면 지켜보는 쪽(아래 MutationObserver)이 또 불러 끝없이 돈다
+  vcWaitPlace();
   for (const bar of topStack.children) {
-    if (bar.hidden) { stackTops.delete(bar); continue; }
+    if (bar.hidden || bar === tsHead) { stackTops.delete(bar); continue; }
     const now = bar.offsetTop, before = stackTops.get(bar);
     stackTops.set(bar, now);
+    if (before == null && bar.classList.contains('ws-row')) continue; // 워커 소식 줄은 wsAdd 가 나타나게 한다
     if (before == null) bar.animate([{ opacity: 0, transform: 'translateY(-12px)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.3, 1.4, .5, 1)' });
     else if (before !== now) bar.animate([{ transform: `translateY(${before - now}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2, .9, .3, 1)' });
   }
@@ -1327,6 +1337,63 @@ new MutationObserver(renderTopStack).observe(topStack, { subtree: true, childLis
 addEventListener('resize', renderTopStack);
 renderTopStack();
 $('#btn-restart').onclick = () => restartServer();
+// 모두 지우기: 워커 소식은 지우고, 닫을 수 있는 띠(하루 요약 · 새 커밋)는 닫는다. 재시작 안내처럼 닫기가 없는 띠는 남는다
+$('.ts-clear', tsHead).onclick = () => {
+  for (const r of topStack.querySelectorAll('.ws-row')) wsRemove(r);
+  for (const x of topStack.querySelectorAll('.ts-row:not([hidden]) .db-x')) x.click();
+};
+
+// ---------- 크게 보기 중 다른 워커의 상태 알림 ----------
+// 크게 보기에서는 워커 카드가 가려 다른 워커가 끝났는지 알 수 없다 — 상태가 바뀌면 위 알림 패널에 한 줄씩 넣는다.
+// 지금 보고 있는 워커 · 시작 중 · 작업 시작 · 입력 대기 · 확인됨은 알리지 않는다. 줄은 저절로 사라지지 않는다 — ✕ · 줄 누르기 · 모두 지우기로만 닫는다.
+// 백그라운드 대기만 잠시 뒤 저절로 닫힌다(곧 완료 소식으로 이어지는 중간 소식)
+const WS_AUTO_MS = { waiting: 10_000 };
+const WS_ICON = { // 상태별 아이콘(줄 왼쪽 색 칩)
+  done: '<path d="M5.5 12.5l4 4L18.5 7.5"/>', decision: '<path d="M12 7.5v5.5M12 16.6v.4"/><circle cx="12" cy="12" r="8.5"/>',
+  interrupted: '<path d="M9.5 7.5v9M14.5 7.5v9"/>', exited: '<path d="M12 4.5v7M7.8 7.6a6.5 6.5 0 1 0 8.4 0"/>',
+  waiting: '<path d="M7.5 4.5h9M7.5 19.5h9M8.5 4.5c0 4.2 7 4.2 7 7.5s-7 3.3-7 7.5M15.5 4.5c0 4.2-7 4.2-7 7.5s7 3.3 7 7.5"/>',
+};
+// 줄이 나타나는 움직임 — 위에서 살짝 내려온다(새 줄이 맨 위에 생긴다)
+const WS_ENTER = [{ opacity: 0, transform: 'translateY(-18px) scale(.98)' }, { opacity: 1, transform: 'none' }];
+const WS_MSG = {
+  done: '{name} 워커가 작업을 마쳤어요', decision: '{name} 워커가 결정을 기다리고 있어요', interrupted: '{name} 워커의 작업이 중간에 멈췄어요',
+  exited: '{name} 워커가 종료됐어요', waiting: '{name} 워커가 답을 마치고 백그라운드 작업을 기다리고 있어요',
+};
+const wsLast = new Map(); // 워커 id → 지난번 상태(viewStatus)
+function wsRemove(row) {
+  clearTimeout(row?._t);
+  if (row?.isConnected) row.remove();
+}
+function wsAdd(w, st) {
+  wsRemove(topStack.querySelector(`.ws-row[data-wid="${w.id}"]`)); // 워커마다 마지막 소식 한 줄
+  const text = esc(_t(WS_MSG[st])).replace('{name}', `<b>${esc(w.name || w.id)}</b>`);
+  const row = el(`<div class="ws-row ts-row s-${st}" role="button" tabindex="0" data-wid="${w.id}" title="${esc(_t('눌러서 이 워커 열기'))}">` +
+    `<span class="ts-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${WS_ICON[st]}</svg></span><span class="ts-text">${text}</span><small class="ago" data-since="${serverNow()}">${esc(_t('방금'))}</small>` +
+    `<button type="button" class="btn ghost db-x ts-x" aria-label="${esc(_t('닫기'))}">✕</button></div>`);
+  if (WS_AUTO_MS[st]) row._t = setTimeout(() => wsRemove(row), WS_AUTO_MS[st]);
+  tsHead.after(row);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) row.animate(WS_ENTER, { duration: 380, easing: 'cubic-bezier(.2, .9, .3, 1.1)' });
+}
+topStack.addEventListener('click', (e) => {
+  const row = e.target.closest('.ws-row');
+  if (!row) return;
+  const id = row.dataset.wid;
+  wsRemove(row);
+  if (e.target.closest('.ts-x') || !state.workers.some((w) => w.id === id)) return;
+  if (selected !== id) select(id);
+  setChatOpen(true); // 크게 보기는 그대로 — 그 워커의 채팅으로
+});
+topStack.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ws-row')) { e.preventDefault(); e.target.click(); } });
+function watchWorkerStates() {
+  const full = document.body.classList.contains('term-full');
+  for (const w of state.workers) {
+    const st = viewStatus(w), prev = wsLast.get(w.id);
+    wsLast.set(w.id, st);
+    if (prev === undefined || prev === st || !full || w.id === selected || !WS_MSG[st]) continue;
+    wsAdd(w, st);
+  }
+  for (const id of wsLast.keys()) if (!state.workers.some((w) => w.id === id)) wsLast.delete(id);
+}
 
 // 매니저 머리 위 경험치 바: 지금 단계 구간에서 얼마나 찼는지. 진화 연출을 아직 안 본 상태(보이는 단계 < 실제 단계)면
 // 새 구간으로 먼저 넘어가 버리지 않게 꽉 찬 채로 둔다 — 연출이 끝나면 새 구간으로 내려간다
@@ -3649,7 +3716,7 @@ function tick() {
   renderUsage();
   document.querySelectorAll('[data-since]').forEach((n) => {
     const t = Number(n.dataset.since);
-    n.textContent = t ? (n.classList.contains('age') ? _t(' · {t} 전', { t: dur(t) }) : dur(t)) : '';
+    n.textContent = !t ? '' : n.classList.contains('age') ? _t(' · {t} 전', { t: dur(t) }) : n.classList.contains('ago') ? (serverNow() - t < 5000 ? _t('방금') : _t('{t} 전', { t: dur(t) })) : dur(t);
   });
 }
 setInterval(tick, 1000);
@@ -4532,18 +4599,28 @@ function vcWait(on, name = '') {
     document.body.append(el);
   }
   const end = vcEndWord();
-  const who = vcNameWord(name);
-  el.innerHTML = `<div class="vw-h"><i></i><b>${esc(who ? _t('{name} 듣고 있어요').replace('{name}', who) : _t('듣고 있어요'))}</b><span class="vw-meter" aria-hidden="true">${'<i></i>'.repeat(VC_BARS.length)}</span><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
+  const who = name || vcNameWord(); // 부른 이름 그대로(여러 이름 중 무엇으로 불렀든)
+  el.innerHTML = `<div class="vw-h">${VC_SPARK}<b>${esc(who ? _t('{name} 듣고 있어요').replace('{name}', who) : _t('듣고 있어요'))}</b><button type="button" class="vw-x" data-vcw="close" title="${esc(_t('닫기'))} (Esc)" aria-label="${esc(_t('닫기'))}">✕</button></div>
     <ul class="vw-say">${VC_SAY[LANG === 'en' ? 'en' : 'ko'].map(([say, does]) => `<li><b>"${esc(say ?? vcListenWord())}"</b><span>${esc(_t(does).replace('{w}', end))}</span></li>`).join('')}</ul>
     <div class="vw-sub">${esc(_t('워커로 이동: "○번"'))}</div>
     <ol class="vw-workers">${vcWorkersHtml()}</ol>
     <div class="vw-left"><span class="vw-bar"><i></i></span><small>${esc(_t('5초 안에 말해 주세요 · Esc 로 닫기'))}</small></div>`;
   fillSince(el);
+  vcWaitPlace();
   requestAnimationFrame(() => { if (seq === vcWaitSeq) el.classList.add('on'); });
 }
+// 위 알림 패널이 떠 있으면 그 아래로 — 같은 자리(상단 가운데)라 '듣고 있어요' 창이 패널을 덮어 알림이 꺼진 것처럼 보였다
+function vcWaitPlace() {
+  const el = document.querySelector('.vc-wait');
+  if (!el) return;
+  const ts = document.querySelector('#top-stack');
+  const below = ts && !ts.classList.contains('empty') ? Math.round(ts.getBoundingClientRect().bottom) + 10 : 0;
+  el.style.top = below > 66 ? `${below}px` : '';
+}
 const vcWaiting = () => Boolean(document.querySelector('.vc-wait.on'));
-// 마이크 소리 크기 막대 — 가운데가 높은 모양으로, 소리가 클수록 다 같이 커진다
-const VC_BARS = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
+// 듣는 중 표시(제목 왼쪽) — 네 꼭짓점 반짝이(오목한 다이아몬드). 평소엔 숨 쉬듯 커졌다 작아지고, 소리가 클수록(--lv) 볼록 커진다
+const VC_STAR = 'M12 0C12 6.6 17.4 12 24 12C17.4 12 12 17.4 12 24C12 17.4 6.6 12 0 12C6.6 12 12 6.6 12 0Z';
+const VC_SPARK = `<span class="vw-spark" aria-hidden="true"><svg class="vs-main" viewBox="0 0 24 24"><defs><linearGradient id="vw-spark-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f3b08e"/><stop offset="1" stop-color="#d97757"/></linearGradient></defs><path d="${VC_STAR}" fill="url(#vw-spark-g)"/></svg></span>`;
 // 닫히기까지 남은 시간 — 듣기 프로세스가 알려 준다. 말하는 중이면 시간이 지나도 말이 끝날 때까지 닫지 않는다
 function vcLeft(left, talk) {
   const box = document.querySelector('.vc-wait .vw-left');
@@ -4557,11 +4634,10 @@ function vcLeft(left, talk) {
   if (small.textContent !== t) small.textContent = t;
 }
 function vcLevel(v, left, talk) {
-  const bars = vcWaiting() && document.querySelectorAll('.vc-wait .vw-meter i');
-  if (!bars) return;
+  const spark = vcWaiting() && document.querySelector('.vc-wait .vw-spark');
+  if (!spark) return;
   vcLeft(left, talk);
-  const l = Math.min(1, Math.sqrt(v) * 1.15); // 작은 소리도 보이게
-  bars.forEach((b, i) => { b.style.height = `${Math.max(3, Math.round(18 * l * VC_BARS[i] * (0.8 + Math.random() * 0.4)))}px`; });
+  spark.style.setProperty('--lv', Math.min(1, Math.sqrt(v) * 1.15).toFixed(2)); // 작은 소리도 보이게
 }
 // 워커마다 카드와 같은 상태(작업 중 · 결정 필요 · 백그라운드 대기는 점이 깜빡이고 경과 시간)를 붙인다.
 // 끝났는데 아직 확인하지 않은 워커는 이름이 깜빡인다(카드의 확인 안 한 완료 표시와 같은 기준)
@@ -4587,6 +4663,10 @@ function vcWorkers() {
   return ids.map((id) => live.get(id));
 }
 function vcWaitCancel() { vcWait(false); api('/api/voicecall', { op: 'cancelWait' }); }
+// 창 바깥을 누르거나(터치 포함) 휠을 굴리면 바로 닫고 듣기 대기도 끝낸다 — ✕ 가 작아 누르기 어렵다. 바깥에서 한 동작은 막지 않는다
+for (const t of ['pointerdown', 'wheel']) window.addEventListener(t, (e) => {
+  if (vcWaiting() && !e.target.closest?.('.vc-wait')) vcWaitCancel();
+}, { capture: true, passive: true });
 // 기다리는 창이 떠 있으면 Esc 는 그 창만 닫는다(채팅의 Esc 는 작업 중단이라 먼저 받는다)
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.isComposing || !vcWaiting()) return;
@@ -5433,7 +5513,7 @@ function updRow(title, x, kind) {
 }
 // 원격 브랜치에 새 커밋이 있으면 상단 띠로 'git pull' 안내 — 하루(KST) 한 번, 작업 중인 워커가 없을 때. ✕ 로 닫으면 그날은 다시 안 뜬다(브라우저에 날짜 기록)
 const PULL_KEY = 'am.pullBarDay';
-const pullBar = el(`<div class="pull-bar" role="status" hidden>
+const pullBar = el(`<div class="pull-bar ts-row" role="status" hidden>
     <span class="db-ico" aria-hidden="true">📥</span>
     <span class="db-text"></span>
     <button class="btn db-open"></button>
@@ -5944,6 +6024,8 @@ function setTermFull(on) {
   const first = wrap.getBoundingClientRect();
   wrap.classList.toggle('full', on);
   document.body.classList.toggle('term-full', on);
+  if (!on) for (const r of document.querySelectorAll('#top-stack .ws-row')) wsRemove(r); // 원래 크기에선 워커 카드가 보인다
+  renderTopStack();
   $('#term-title').title = on ? _t('눌러서 이름 변경') : '';
   coverCut();
   scheduleSelLink();

@@ -1182,22 +1182,47 @@ body.thumb-drag :is(#term-wrap, .memo-form textarea):not(.dropping) { outline: 1
    어둡게 덮지는 않는다(알림이라 다른 조작을 막지 않음). 워커 추가 창(z 80~81)이 열리면 그 아래 */
 /* 상단 알림 띠 묶음: 헤더 아래(top 은 app.js 가 헤더 높이로 맞춤)에 겹쳐 뜨고, 띠끼리는 세로로 쌓인다. 빈 곳은 아래 기판을 누를 수 있게 */
 .top-stack {
-  position: fixed; top: 72px; left: 0; right: 0; z-index: 70; width: calc(100% - 48px); max-width: 1480px; margin: 0 auto;
-  display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none;
+  position: fixed; top: 72px; left: 50vw; transform: translateX(-50%); z-index: 70; width: min(500px, calc(100vw - 24px));
+  display: flex; flex-direction: column; gap: 2px; padding: 0 6px 6px; border-radius: var(--radius); color: var(--text);
+  /* 앱의 다른 창(업데이트 · 보관함 등)과 같은 판: 테마 표면색 + 선. 뒤로 넓고 연한 그림자를 더해 떠 보이게 */
+  background: var(--surface); border: 1px solid var(--line-2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade)));
 }
-.top-stack > * { pointer-events: auto; }
-@media (max-width: 640px) { .top-stack { width: calc(100% - 24px); } }
-.stale-bar {
-  align-self: stretch;
-  box-shadow: 0 12px 32px rgb(0 0 0 / .4);
-  padding: 9px 14px; border-radius: 10px; display: flex; align-items: center; gap: 12px; font-size: 13px;
-  background: color-mix(in srgb, var(--decision) 10%, var(--surface)); border: 1px solid color-mix(in srgb, var(--decision) 35%, transparent); color: var(--text);
+.top-stack.empty { display: none; }
+body.term-full .top-stack { z-index: 105; } /* 크게 보기(z 100~101) 위 */
+.ts-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; margin: 0 -6px 4px; padding-left: 16px; padding-right: 16px; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+.ts-head b { color: var(--text); font-weight: 700; letter-spacing: .01em; }
+.ts-n { min-width: 18px; padding: 1px 7px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent-hi, var(--accent)); font-size: 11px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.ts-n:empty { display: none; }
+.ts-clear { margin-left: auto; border: 0; padding: 3px 9px; border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: pointer; }
+.ts-clear:hover { background: rgb(var(--ink) / .07); color: var(--text); }
+/* 알림 한 줄 — 서버 재시작 · 하루 요약 · 새 커밋 띠와 워커 소식이 같은 모양: 색 아이콘 칩 + 글 + 시각/버튼 */
+.top-stack > .ts-row {
+  align-self: stretch; width: auto; display: flex; align-items: center; gap: 11px; padding: 8px 10px; font-size: 13px; line-height: 1.4;
+  margin: 0; border: 0; border-radius: 10px; box-shadow: none; background: transparent; --c: var(--idle); transition: background .15s;
 }
-.stale-bar span { flex: 1; }
+.top-stack > .ts-row[hidden] { display: none; }
+.top-stack > .ts-row .btn { padding: 3px 10px; font-size: 12px; flex: none; }
+.top-stack > .ts-row .db-x { padding: 3px 6px; color: var(--dim); }
+.top-stack > .ts-row .db-text small, .top-stack > .ts-row > small { color: var(--dim); font-size: 11.5px; white-space: nowrap; }
+.ts-ico, .top-stack > .ts-row .db-ico { flex: none; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; font-size: 15px; animation: none;
+  color: var(--c); background: color-mix(in srgb, var(--c) 16%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--c) 22%, transparent) inset; }
+.ts-ico svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.top-stack > :is(.daily-bar, .pull-bar) { --c: var(--gold, #e0b04a); }
+.top-stack > .stale-bar { --c: var(--decision); }
+.ts-text { flex: 1; min-width: 0; color: var(--text-2); }
+.ts-text b { color: var(--text); font-weight: 700; }
+.top-stack > :is(.stale-bar, .s-decision) { background: color-mix(in srgb, var(--decision) 9%, transparent); }
+.ws-row { cursor: pointer; }
+.ws-row:hover, .ws-row:focus-visible { background: var(--btn-hover, rgb(var(--ink) / .06)); outline: none; }
+.ws-row .ts-x { opacity: 0; transition: opacity .15s; }
+.ws-row:is(:hover, :focus-visible) .ts-x { opacity: 1; }
+@media (hover: none) { .ws-row .ts-x { opacity: 1; } }
+.ws-row.s-done { --c: var(--done); } .ws-row.s-decision { --c: var(--decision); } .ws-row.s-interrupted { --c: #e5484d; } .ws-row.s-exited { --c: var(--idle); } .ws-row.s-waiting { --c: var(--waiting, #8b80f0); }
+@media (max-width: 640px) { .top-stack > .ts-row { flex-wrap: wrap; } }
 .stale-bar[hidden] { display: none; }
 /* 헤더에서 연 창(업데이트 · 릴리즈 노트)은 위 알림 띠(.top-stack, z 70)에 가려 제목·닫기가 안 보였다 — 열려 있는 동안만 헤더를 띠 위로 */
 .topbar:has(.upd-pop:not([hidden])) { z-index: 75; }
-@media (max-width: 640px) { .stale-bar { flex-wrap: wrap; } }
 
 /* ---------- 터미널 높이 조절 손잡이 (CLI 아래 가로선) ---------- */
 .term-resizer { height: 14px; margin: 2px 0 -4px; cursor: row-resize; display: grid; place-items: center; touch-action: none; }
@@ -3231,10 +3256,10 @@ body.term-full #detail.chat-mode { --full-side-w: 0px; }
    무늬가 --h 마다 반복되므로 이음매 없이 끝없이 내린다. 애니메이션이 판마다 2개뿐이라 눈송이 수와 상관없이 비용이 같다 */
 .snow { position: fixed; inset: 0; z-index: 150; pointer-events: none; overflow: hidden; contain: strict; }
 .snow b { position: absolute; inset: 0 -40px; animation: snow-sway ease-in-out infinite alternate; will-change: transform; }
-.snow i { position: absolute; left: 0; right: 0; top: calc(-100vh - var(--h)); height: calc(100vh + var(--h)); background: repeat top left / 1600px var(--h); will-change: transform; }
+.snow i { position: absolute; left: 0; right: 0; top: calc(-1 * var(--vh, 100vh) - var(--h)); height: calc(var(--vh, 100vh) + var(--h) + 8px); background: repeat top left / 1600px var(--h); will-change: transform; }
 /* 들어오기: 화면 위(판 아래 끝 = 화면 맨 위)에서 100vh 내려와, 반복 낙하의 시작 위치와 이어진다. 무늬가 --h 마다 반복되므로 반복 구간도 이음매 없음 */
-@keyframes snow-enter { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, 100vh, 0); } }
-@keyframes snow-fall { from { transform: translate3d(0, 100vh, 0); } to { transform: translate3d(0, calc(100vh + var(--h)), 0); } }
+@keyframes snow-enter { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, var(--vh, 100vh), 0); } }
+@keyframes snow-fall { from { transform: translate3d(0, var(--vh, 100vh), 0); } to { transform: translate3d(0, calc(var(--vh, 100vh) + var(--h)), 0); } }
 @keyframes snow-sway { from { transform: translateX(calc(var(--sway) * -.5)); } to { transform: translateX(calc(var(--sway) * .5)); } }
 .snow-btn.on { color: #9cc8ff; }
 /* 겨울 시즌 전구 가랜드 — snow.js. 보드 판(#floor) 안 맨 앞에 두고 판 위쪽 가장자리에서 헤더 쪽으로 걸쳐 늘어지게 한다.
@@ -3288,9 +3313,12 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
   opacity: 0; pointer-events: none; transform: translate(-50%, -12px); transition: opacity .2s, transform .2s; }
 .vc-wait.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
 .vc-wait .vw-h { display: flex; align-items: center; gap: 8px; font-size: 15px; }
-.vc-wait .vw-h i { width: 10px; height: 10px; border-radius: 50%; background: #d97757; animation: vc-breathe 1s ease-in-out infinite; }
-.vc-wait .vw-meter { display: flex; align-items: center; gap: 2px; height: 18px; margin-left: 4px; }
-.vc-wait .vw-meter i { width: 3px; height: 3px; border-radius: 2px; background: #d97757; transition: height .09s ease-out; }
+.vc-wait .vw-spark { --lv: 0; flex: none; width: 26px; height: 26px; margin: -4px 0 -4px -2px; display: inline-grid; place-items: center; }
+.vc-wait .vw-spark svg { display: block; overflow: visible; }
+.vc-wait .vs-main { width: 24px; height: 24px; transform: scale(calc(.75 + var(--lv) * .65)); transition: transform .12s ease-out; filter: drop-shadow(0 0 4px rgb(236 147 111 / calc(.35 + var(--lv) * .5))); }
+.vc-wait .vs-main path { transform-box: fill-box; transform-origin: center; animation: vw-breath 1.4s ease-in-out infinite; }
+@keyframes vw-breath { 0%, 100% { transform: scale(.88); } 50% { transform: scale(1.08); } }
+@media (prefers-reduced-motion: reduce) { .vc-wait .vs-main path { animation: none; } }
 .vc-wait .vw-x { margin-left: auto; background: none; border: 0; color: inherit; opacity: .6; cursor: pointer; font-size: 14px; padding: 2px 4px; }
 .vc-wait .vw-x:hover { opacity: 1; }
 .vc-wait ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
@@ -3303,10 +3331,14 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-wait .vw-bar i { display: block; height: 100%; width: 100%; background: #d97757; transition: width .12s linear; }
 .vc-wait .vw-left.talk .vw-bar i { animation: vc-breathe 1s ease-in-out infinite; }
 .vc-wait .vw-sub { font-size: 12px; opacity: .65; border-top: 1px solid rgb(255 255 255 / .12); padding-top: 8px; }
-.vc-wait .vw-workers { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; max-height: 40vh; overflow: auto; }
-.vc-wait .vw-workers li { display: flex; align-items: baseline; gap: 10px; }
-.vc-wait .vw-workers b { min-width: 22px; text-align: right; color: #ec936f; font-size: 15px; font-variant-numeric: tabular-nums; }
+.vc-wait .vw-workers { margin: 0 -8px; padding: 0; list-style: none; display: grid; gap: 2px; max-height: 40vh; overflow: auto; }
+.vc-wait .vw-workers li { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-radius: 8px; }
+.vc-wait .vw-workers b { min-width: 24px; padding: 1px 4px; border-radius: 6px; box-sizing: border-box; text-align: center; color: #ec936f; font-size: 15px; font-variant-numeric: tabular-nums; }
+/* 지금 보고 있는 워커 — 줄 강조 배경 · 꽉 찬 번호 배지로 몇 번에 있는지 한눈에 */
+.vc-wait .vw-workers li.on { background: rgb(217 119 87 / .2); }
+.vc-wait .vw-workers li.on b { background: #d97757; color: #fff; }
 .vc-wait .vw-workers li.on span { font-weight: 700; }
+.vc-wait .vw-workers li.on small { opacity: .9; }
 .vc-wait .vw-workers small { margin-left: auto; opacity: .6; font-size: 11px; }
 .vc-wait .vw-workers li.attn span, .vc-wait .vw-workers li.attn small { color: #ffd2bf; animation: vc-blink 1s ease-in-out infinite; }
 .vc-wait .vw-workers li { --vs: rgb(255 255 255 / .35); }
@@ -3315,6 +3347,8 @@ body.vc-rec::after { content: ''; position: fixed; inset: 0; z-index: 9998; poin
 .vc-wait .vw-workers li.vs-waiting { --vs: var(--waiting, #8b80f0); }
 .vc-wait .vw-workers li.vs-done { --vs: var(--done); }
 .vc-wait .vw-workers li.vs-exited { opacity: .5; }
+/* 쉬는 워커(확인됨 · 입력 대기)는 이름을 회색으로 연하게 — 지금 워커 줄은 강조를 유지 */
+.vc-wait .vw-workers li:is(.vs-checked, .vs-idle):not(.on) span { color: rgb(255 255 255 / .45); }
 .vc-wait .vw-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--vs); }
 .vc-wait .vw-workers li:is(.vs-working, .vs-decision, .vs-waiting) .vw-dot { animation: vc-breathe 1s ease-in-out infinite; }
 .vc-wait .vw-workers li:is(.vs-working, .vs-decision) small { color: var(--vs); opacity: 1; }

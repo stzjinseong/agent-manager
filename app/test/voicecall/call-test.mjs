@@ -22,6 +22,8 @@ const NEG = ['백국에서 테스트 해줘.', '회의 맥북 하자', '맥북�
 await t.run('VC01 받아 적은 글에서 호출 찾기', async (ok) => {
   for (const [text, name, cmd] of CASES) { const h = findCalls(text, MB); ok(`"${text}"`, h[0]?.name === name && h[0]?.cmd === cmd, h); }
   for (const text of ['헤이 맥북 리슨', 'Hey 맥북 listenス.', '헤이 맥북 리스', 'Hey, myBook, listen.']) ok(`리슨 "${text}"`, findCalls(text, MB)[0]?.listen === true, findCalls(text, MB));
+  for (const [text, said] of [['헤이 맥북 리슨', '맥북'], ['Hey, MacBook, listen.', 'macbook'], ['헤이 클로드 크게', '클로드']]) ok(`부른 이름 "${text}" → ${said}`, findCalls(text, MB)[0]?.said === said, findCalls(text, MB));
+  ok('여러 이름 묶음: 대표 이름은 그대로, 부른 이름은 따로', (() => { const h = findCalls('헤이 루나', [['클로드', '루나', 'luna']])[0]; return h?.name === '클로드' && h?.said === '루나'; })(), findCalls('헤이 루나', [['클로드', '루나', 'luna']]));
   for (const text of ['헤이 맥북', '케이 맥북.']) { const h = findCalls(text, MB)[0]; ok(`이름만 "${text}"`, h && !h.cmd && !h.listen, h); }
   ok('녹음 단어 바꾸기: "헤이 맥북 받아써"', findCalls('헤이 맥북 받아써', MB, undefined, ['받아써'])[0]?.listen === true);
   ok('녹음 단어 바꾸면 리슨은 녹음 아님', findCalls('헤이 맥북 리슨', MB, undefined, ['받아써'])[0]?.listen === false);

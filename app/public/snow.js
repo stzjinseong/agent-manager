@@ -19,18 +19,20 @@
   // 그 스타일이 다 다시 계산돼 10초에 3초 넘게 메인 스레드를 썼다. 그래서 눈송이 여러 개를 그린 1600×H 그림을 반복 무늬로 깐
   // 판 3장(먼 · 중간 · 가까운 눈)을 통째로 내리고 흔든다 — 애니메이션 6개. 판마다 크기 · 속도 · 흐림을 달리해 깊이를 낸다.
   // 눈송이는 둥근 점 대신 네모(픽셀) — 판마다 크기 · 밝기 · 속도를 달리해 깊이를 낸다. 흐림 없이 칸에 딱 맞춰(crispEdges) 그린다
-  // [판 높이, 눈송이 수, 크기 범위(px), 불투명도, 내려오는 초, 흔들림 px, 흔들림 초]
+  // 옛 게임처럼 움직임도 칸 단위: 판마다 정한 칸(px)만큼씩 뚝뚝 내려오고 흔들린다(steps). 눈송이도 그 칸에 맞춰 놓는다
+  // [판 높이(칸의 배수), 눈송이 수, 크기 범위(px), 불투명도, 내려오는 초, 흔들림 px(칸의 배수), 흔들림 초, 칸 px]
   const LAYERS = [
-    [900, 46, [2, 3], 0.45, 70, 10, 9],
-    [1000, 26, [3, 4], 0.7, 50, 16, 7],
-    [1100, 12, [5, 7], 0.9, 38, 24, 6],
+    [900, 46, [2, 3], 0.45, 140, 10, 9, 2],
+    [1002, 26, [3, 4], 0.7, 100, 18, 7, 3],
+    [1100, 12, [5, 7], 0.9, 76, 24, 6, 4],
   ];
   const ri = (a, b) => Math.round(rnd(a, b));
-  function flakes(h, n, [s0, s1]) {
+  function flakes(h, n, [s0, s1], px) {
     let c = '';
+    const at = (a, b) => Math.round(rnd(a, b) / px) * px;
     for (let i = 0; i < n; i++) {
       const sz = ri(s0, s1);
-      c += `<rect x="${ri(sz, 1600 - sz * 2)}" y="${ri(sz, h - sz * 2)}" width="${sz}" height="${sz}" fill-opacity="${rnd(0.7, 1).toFixed(2)}"/>`;
+      c += `<rect x="${at(sz, 1600 - sz * 2)}" y="${at(sz, h - sz * 2)}" width="${sz}" height="${sz}" fill-opacity="${rnd(0.7, 1).toFixed(2)}"/>`;
     }
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="${h}" shape-rendering="crispEdges"><g fill="#fff">${c}</g></svg>`;
     return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
@@ -39,16 +41,21 @@
     layer = document.createElement('div');
     layer.className = 'snow';
     layer.setAttribute('aria-hidden', 'true');
-    for (const [h, n, r, o, dur, sway, sdur] of LAYERS) {
+    for (const [h, n, r, o, dur, sway, sdur, px] of LAYERS) {
       const b = document.createElement('b'), i = document.createElement('i');
-      b.style.cssText = `--sway:${sway}px;animation-duration:${sdur}s;animation-delay:${(-rnd(0, sdur)).toFixed(1)}s`;
+      b.style.cssText = `--sway:${sway}px;animation-duration:${sdur}s;animation-timing-function:steps(${sway / px + 1}, jump-none);animation-delay:${(-rnd(0, sdur)).toFixed(1)}s`;
       // 처음엔 판 전체가 화면 위에 있다가 같은 속도로 한 번 들어온 뒤(snow-enter) 반복 낙하(snow-fall)로 이어진다 — 눈이 맨 위에서부터 내리기 시작
-      const enter = (dur * innerHeight / h).toFixed(1);
-      i.style.cssText = `--h:${h}px;opacity:${o};background-image:${flakes(h, n, r)};animation:snow-enter ${enter}s linear both,snow-fall ${dur}s linear ${enter}s infinite`;
+      const vh = Math.max(px, Math.round(innerHeight / px) * px), enter = (dur * vh / h).toFixed(1);
+      i.dataset.px = px;
+      i.style.cssText = `--vh:${vh}px;--h:${h}px;opacity:${o};background-image:${flakes(h, n, r, px)};animation:snow-enter ${enter}s steps(${vh / px}) both,snow-fall ${dur}s steps(${h / px}) ${enter}s infinite`;
       b.appendChild(i); layer.appendChild(b);
     }
     document.body.appendChild(layer);
   }
+  // 들어오는 거리 · 판 길이는 화면 높이를 칸에 맞춘 값(--vh) — 창 크기가 바뀌면 다시 맞춘다
+  addEventListener('resize', () => {
+    for (const i of layer?.querySelectorAll('i') || []) { const px = Number(i.dataset.px); i.style.setProperty('--vh', `${Math.max(px, Math.round(innerHeight / px) * px)}px`); }
+  });
 
   // ---- 전구 가랜드: 늘어진 전구 줄 5개(뒤 2줄은 초점 밖 빛망울, 앞 3줄은 또렷한 전구) ----
   // 전구를 두 무리로 나눠 SVG 두 장으로 그리고, 두 층의 투명도를 엇갈려 바꿔 반짝이게 한다(style.css .winter-lights)

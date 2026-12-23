@@ -139,7 +139,7 @@ async function listen() {
       earlyMs = Math.max(400, 5 * (performance.now() - t0));
       nextEarly = Date.now() + earlyMs;
       const h = findCalls(text, names, COMMANDS, listen)[0];
-      if (h) { early = true; waiting = h.name; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS; send({ type: 'call', name: h.name, cmd: null, listen: false, wait: true, early: true, text }); }
+      if (h) { early = true; waiting = h.said ?? h.name; waitMode = null; misses = 0; waitUntil = Date.now() + WAIT_MS; send({ type: 'call', name: waiting, cmd: null, listen: false, wait: true, early: true, text }); }
     }
 
     while (!vad.isEmpty()) {
@@ -162,8 +162,9 @@ async function listen() {
       const hits = findCalls(text, names, COMMANDS, listen);
       for (const h of hits) { // 쉼이 짧으면 두 호출이 한 구간에 붙어 온다
         const wait = !h.goto && !h.then && !h.fail;
-        const keep = wait ? (waiting = h.name, waitMode = null, misses = 0, waitUntil = Date.now() + WAIT_MS, false) : keepAfter(h.name, h);
-        send({ type: 'call', name: h.name, goto: h.goto, then: h.then, fail: h.fail, wait, keep, text });
+        const said = h.said ?? h.name; // 창에는 실제로 부른 이름을 보인다
+        const keep = wait ? (waiting = said, waitMode = null, misses = 0, waitUntil = Date.now() + WAIT_MS, false) : keepAfter(said, h);
+        send({ type: 'call', name: said, goto: h.goto, then: h.then, fail: h.fail, wait, keep, text });
       }
       if (hits.length) continue;
       if (waiting !== null) { follow(text); continue; } // 명령이 아닌 말은 넘기고 계속 기다린다

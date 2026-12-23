@@ -25,7 +25,7 @@
   const tile = (label, value, sub = '') => `<div class="gr-tile"><small>${esc(label)}</small><b>${esc(value)}</b>${sub ? `<em>${esc(sub)}</em>` : ''}</div>`;
 
   // ---------- 하루 요약 카드 ----------
-  const bar = el(`<div class="daily-bar" role="status" hidden>
+  const bar = el(`<div class="daily-bar ts-row" role="status" hidden>
       <span class="db-ico" aria-hidden="true">📬</span>
       <span class="db-text"></span>
       <button class="btn db-open"></button>
