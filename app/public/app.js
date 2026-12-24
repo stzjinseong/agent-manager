@@ -1346,7 +1346,7 @@ $('.ts-clear', tsHead).onclick = () => {
 // ---------- 크게 보기 중 다른 워커의 상태 알림 ----------
 // 크게 보기에서는 워커 카드가 가려 다른 워커가 끝났는지 알 수 없다 — 상태가 바뀌면 위 알림 패널에 한 줄씩 넣는다.
 // 지금 보고 있는 워커 · 시작 중 · 작업 시작 · 입력 대기 · 확인됨은 알리지 않는다. 줄은 저절로 사라지지 않는다 — ✕ · 줄 누르기 · 모두 지우기로만 닫는다.
-// 백그라운드 대기만 잠시 뒤 저절로 닫힌다(곧 완료 소식으로 이어지는 중간 소식)
+// 예외: 그 워커를 열면 그 워커의 줄은 닫히고, 백그라운드 대기는 잠시 뒤 저절로 닫힌다(곧 완료 소식으로 이어지는 중간 소식)
 const WS_AUTO_MS = { waiting: 10_000 };
 const WS_ICON = { // 상태별 아이콘(줄 왼쪽 색 칩)
   done: '<path d="M5.5 12.5l4 4L18.5 7.5"/>', decision: '<path d="M12 7.5v5.5M12 16.6v.4"/><circle cx="12" cy="12" r="8.5"/>',
@@ -1386,6 +1386,7 @@ topStack.addEventListener('click', (e) => {
 topStack.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('.ws-row')) { e.preventDefault(); e.target.click(); } });
 function watchWorkerStates() {
   const full = document.body.classList.contains('term-full');
+  if (selected) wsRemove(topStack.querySelector(`.ws-row[data-wid="${selected}"]`)); // 열어 본 워커의 소식은 확인한 것으로
   for (const w of state.workers) {
     const st = viewStatus(w), prev = wsLast.get(w.id);
     wsLast.set(w.id, st);

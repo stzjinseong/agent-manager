@@ -65,14 +65,14 @@ try {
   T.eq('듣고 있어요 창은 알림 패널 아래', await ev(`(() => { const p = document.querySelector('#top-stack').getBoundingClientRect(), v = document.querySelector('.vc-wait').getBoundingClientRect(); return v.top >= p.bottom && !!document.querySelector('.ws-row[data-wid="${a}"]'); })()`), true);
   await b.shot(`${OUT}/notify-${MAC ? 'mac' : 'win'}-vcwait.png`);
   await ev(`vcWaitCancel(); 1`);
-  await ev(`select(${JSON.stringify(a)}); 1`);
+  await ev(`wsAdd(state.workers.find((w) => w.id === ${JSON.stringify(b2)}), 'done'); select(${JSON.stringify(a)}); 1`);
   await sleep(800);
-  T.eq('그 워커를 골라도 남음', await ev(`!!document.querySelector('.ws-row[data-wid="${a}"]')`), true);
+  T.eq('그 워커를 열면 그 워커의 줄만 닫힘(알림 줄을 누르지 않고 열어도)', await ev(`[!document.querySelector('.ws-row[data-wid="${a}"]'), !!document.querySelector('.ws-row[data-wid="${b2}"]')]`), [true, true]);
   // 예외: 백그라운드 대기는 10초 뒤 저절로 닫힌다
-  await ev(`wsAdd(state.workers.find((w) => w.id === ${JSON.stringify(b2)}), 'waiting'); 1`);
+  await ev(`wsAdd({ id: 'W998', name: 'gamma' }, 'done'); wsAdd(state.workers.find((w) => w.id === ${JSON.stringify(b2)}), 'waiting'); 1`);
   T.eq('백그라운드 대기 알림', await ev(`!!document.querySelector('.ws-row.s-waiting[data-wid="${b2}"]')`), true);
   await sleep(10_500);
-  T.eq('백그라운드 대기만 10초 뒤 저절로 닫힘(다른 줄은 남음)', await ev(`[!document.querySelector('.ws-row.s-waiting'), !!document.querySelector('.ws-row[data-wid="${a}"]')]`), [true, true]);
+  T.eq('백그라운드 대기만 10초 뒤 저절로 닫힘(다른 줄은 남음)', await ev(`[!document.querySelector('.ws-row.s-waiting'), !!document.querySelector('.ws-row[data-wid="W998"]')]`), [true, true]);
   await ev(`document.querySelector('.ts-clear').click(); 1`);
   await sleep(300);
   T.eq('모두 지우기로 닫으면 패널도 숨김', (await panel()).shown, false);
