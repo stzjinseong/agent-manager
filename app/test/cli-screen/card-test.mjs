@@ -39,8 +39,16 @@ for (const mac of [true, false]) {
     ok('하단 터미널은 안 보임', await c.ev(`(() => { const s = document.querySelector('.term-stage').getBoundingClientRect(), v = document.querySelector('#chat-view').getBoundingClientRect(); return v.bottom >= s.bottom - 2; })()`));
     await c.ev('chatForm.text.focus(); 1'); await c.key('Enter'); await sleep(700);
     ok('그대로', !got().length && (await card()), got());
-    await opt('Yes, I trust this folder');
-    ok('Yes 선택', await until(() => got()[0]?.pick === 'Yes, I trust this folder', 4000), got());
+    // 채팅 글자 크기(가+)를 카드에도 — 커진 카드에서 실제 마우스로 눌러도 그 선택지가 골라진다
+    const h1 = await c.ev(`document.querySelector('#cv-cli .cv-opt').getBoundingClientRect().height`);
+    await c.ev('setChatZoom(1.35); 1'); await sleep(300);
+    const h2 = await c.ev(`document.querySelector('#cv-cli .cv-opt').getBoundingClientRect().height`);
+    ok('글자 크기 135% 를 카드에도', Math.abs(h2 / h1 - 1.35) < 0.08, [h1, h2]);
+    const r = await c.ev(`(() => { const b = [...document.querySelectorAll('#cv-cli .cv-opt')].find((x) => x.querySelector('b').textContent === 'Yes, I trust this folder').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; })()`);
+    await free();
+    for (const type of ['mousePressed', 'mouseReleased']) await c.cdp('Input.dispatchMouseEvent', { type, x: r.x, y: r.y, button: 'left', clickCount: 1 });
+    ok('Yes 선택(커진 카드를 마우스로)', await until(() => got()[0]?.pick === 'Yes, I trust this folder', 4000), got());
+    await c.ev('setChatZoom(1); 1');
     ok('카드 닫힘', await gone());
     ok('워커 준비됨', await until(async () => (await app.worker(id)).status === 'idle', 10_000));
   });

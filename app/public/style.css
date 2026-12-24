@@ -1186,21 +1186,19 @@ body.thumb-drag :is(#term-wrap, .memo-form textarea):not(.dropping) { outline: 1
   display: flex; flex-direction: column; gap: 2px; padding: 0 6px 6px; border-radius: var(--radius); color: var(--text);
   /* 앱의 다른 창(업데이트 · 보관함 등)과 같은 판: 테마 표면색 + 선. 뒤로 넓고 연한 그림자를 더해 떠 보이게 */
   background: var(--surface); border: 1px solid var(--line-2);
-  box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade)));
+  box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade))), 0 0 26px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 .top-stack.empty { display: none; }
-/* 새 워커 소식이 오면 테두리를 따라 빛이 두 바퀴 돈다(ts-flash) — 크게 보기에서 눈에 띄게 */
+/* 알림이 떠 있는 동안 테두리를 따라 빛이 돈다 — 크게 보기에서도 눈에 띄게 */
 @property --ts-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .top-stack::before {
-  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none; opacity: 0;
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 2px; pointer-events: none;
   background: conic-gradient(from var(--ts-a), transparent 0 62%, var(--accent-hi) 80%, #ffd2bf 86%, transparent 94%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.top-stack.ts-flash::before { animation: ts-spin 2.2s linear 2, ts-flash 4.4s ease-in-out both; }
-.top-stack.ts-flash { box-shadow: 0 12px 32px rgb(0 0 0 / calc(.18 + .3 * var(--shade))), 0 0 90px 24px rgb(0 0 0 / calc(.1 + .2 * var(--shade))), 0 0 26px color-mix(in srgb, var(--accent) 24%, transparent); }
+.top-stack:not(.empty)::before { animation: ts-spin 2.2s linear infinite; }
 @keyframes ts-spin { to { --ts-a: 360deg; } }
-@keyframes ts-flash { 0% { opacity: 0; } 8%, 82% { opacity: 1; } 100% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .top-stack.ts-flash::before { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .top-stack::before { animation: none !important; } }
 body.term-full .top-stack { z-index: 105; } /* 크게 보기(z 100~101) 위 */
 .ts-head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; margin: 0 -6px 4px; padding-left: 16px; padding-right: 16px; font-size: 12.5px; border-bottom: 1px solid var(--line); }
 .ts-head b { color: var(--text); font-weight: 700; letter-spacing: .01em; }

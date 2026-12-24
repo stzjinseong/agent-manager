@@ -55,7 +55,7 @@ const EN = {
   '+ 테마 만들기': '+ Make a theme',
   '서버만 껐다 켜요 · 워커는 그대로': 'Restarts only the server · workers keep running',
   '워커는 계속 실행 · 다음에 켜면 다시 붙어요': 'Workers keep running · they reattach next time',
-  'Claude 세션도 모두 끝나요 · 다음에 켜면 켜져 있던 워커를 다시 띄워요': 'Ends all Claude sessions too · running workers come back next time you start',
+  'PC 를 끄기 전에 꼭 눌러 주세요': 'Be sure to press this before shutting down your PC',
   '내 테마 만들기': 'Make your own theme',
   '테마는 프로젝트 <code>themes</code> 폴더 안의 폴더 하나예요. <code>theme.css</code> 로 색·배경을 바꾸고, 이 컴퓨터에만 있어 저장소에 올라가지 않아요.': 'A theme is one folder inside the project\'s <code>themes</code> folder. <code>theme.css</code> changes colors and backgrounds; it stays on this computer and never goes into the repo.',
   '테마 이름': 'Theme name',

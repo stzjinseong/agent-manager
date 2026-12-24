@@ -1373,11 +1373,6 @@ function wsAdd(w, st) {
   if (WS_AUTO_MS[st]) row._t = setTimeout(() => wsRemove(row), WS_AUTO_MS[st]);
   tsHead.after(row);
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) row.animate(WS_ENTER, { duration: 380, easing: 'cubic-bezier(.2, .9, .3, 1.1)' });
-  topStack.classList.remove('ts-flash');
-  void topStack.offsetWidth; // 이어서 온 소식도 처음부터 다시 돌게
-  topStack.classList.add('ts-flash');
-  clearTimeout(topStack._flash);
-  topStack._flash = setTimeout(() => topStack.classList.remove('ts-flash'), 4500);
 }
 topStack.addEventListener('click', (e) => {
   const row = e.target.closest('.ws-row');
@@ -7253,7 +7248,7 @@ try { const z = Number(localStorage.getItem(CHAT_ZOOM_KEY)); if (CHAT_ZOOMS.incl
 function setChatZoom(z) {
   const list = $('#cv-list'), keep = list.scrollHeight - list.scrollTop - list.clientHeight < 60; // 맨 아래를 보고 있었으면 그대로 맨 아래
   chatZoom = z;
-  list.style.zoom = z === 1 ? '' : String(z);
+  for (const x of [list, $('#cv-ask'), $('#cv-cli')]) x.style.zoom = z === 1 ? '' : String(z); // 질문 · 선택 카드도 같은 배율
   // 입력칸 글자도 같은 배율 — zoom 대신 글자 크기로(textarea 커서 · 선택 위치가 어긋나지 않게). style.css --cv-zoom
   $('#chat-form').style.setProperty('--cv-zoom', String(z));
   try { chatGrow(); } catch {} // 처음 불릴 땐 chatForm 이 아직 없다 — 그땐 입력칸이 빈 상태라 높이 다시 잴 필요 없음
